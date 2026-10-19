@@ -380,7 +380,7 @@ recipe 裡的 `risk.undo` 只是「還原的依據」，不會自動執行。
 
 1. **過濾**：排除 `requires` 不符的（保留下來，供「需要先安裝 X」使用）
 2. **三路打分**：
-   - 關鍵字：FTS5（trigram，中英都可以）比對 `keywords`、`title`、`summary`、`examples`
+   - 關鍵字：FTS5 比對（中文先切成重疊的二字詞、英文整個字，再用 unicode61；見「已決定」） `keywords`、`title`、`summary`、`examples`
    - 語意：查詢句的 embedding 對每個 `example`、`summary` 取最高相似度
    - 情境：`match.context` 符合時加分（例如選取了 .svg 檔）
 3. **融合**：用 RRF（reciprocal rank fusion）合併排名，取前 k 個
@@ -435,8 +435,11 @@ LLM 不只在使用者發問時才出現；匯入和更新 recipe 時也會用�
   chat / followup）、`expect`（recipe id 或 `none`；可以是還沒寫的 recipe）、選填 `context`
   （§3 的情境來源名稱）、`follow`（followup 才有，指向先前的 id）、`slots`、`note`。
   `pod-dev eval check` 驗證格式並列出還沒寫的 recipe 各被幾句需要
+- FTS 斷詞用中文二字切分（`bigram`），不用 trigram（2026-10-19，`pod-dev eval recall --tokenizer all`）：
+  trigram 對「截圖」「網路」這類單獨的兩字查詢完全沒有結果；單字切分（`char`）讓「的」「這」之類的雜訊
+  也算命中，負例過門檻的句數是 bigram 的兩倍。欄位權重先全部設為 1：語料只有 4 份 recipe，
+  調權重量不出差別。門檻要等 recipe 增加到幾十份再量
 
-## 待決定
 
 - [ ] 快速通道的門檻與差距值（需要評估資料集）
 - [ ] 召回的 k 值、RRF 各路權重
