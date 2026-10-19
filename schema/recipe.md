@@ -411,10 +411,11 @@ recipe 裡的 `risk.undo` 只是「還原的依據」，不會自動執行。
 
 #### 兩路都有時（預設，`Thresholds.fusion = "hybrid"`）
 
-- 語意 Direct：cosine 第一名 ≥ `C_abs = 0.9`，且領先第二名 ≥ `margin = 0.05`
+- 語意 Direct：cosine 第一名 ≥ `C_abs = 0.825`，且領先第二名 ≥ `margin = 0.1`
 - FTS Direct：bm25 第一名 ≥ `T_abs = 30`，且第一名 ÷ 第二名 ≥ `R = 2.0`（與只用 FTS 時相同）
-- NoMatch：cosine 第一名 < `C_min = 0.9` **且** bm25 第一名 < `T_min = 30`（`fused_t_min`）
-- 兩路的第一名是同一份 recipe 時，`C_abs` 與 `C_min` 各降 `boost = 0.025`
+- NoMatch：cosine 第一名 < `C_min = 0.8` **且** bm25 第一名 < `T_min = 30`（`fused_t_min`）
+- 兩路的第一名是同一份 recipe 時，`C_abs` 與 `C_min` 各降 `boost = 0.05`
+- 上面的數字是接上模型後、以標記二重掃的結果（§12「小模型判斷」2026-10-19 晚的決定）；下面「預設值取在代價 7 的平台」是接上模型之前的紀錄
 - Clarify 的候選依 RRF（k = 60）合併兩路的名次，取前 3
 
 語意分數是查詢對 recipe 每一句 examples、title、summary 的最高 cosine（Qwen3-Embedding-0.6B Q8_0，
@@ -516,7 +517,7 @@ user 訊息是句子、情境（只有 §3 的來源名稱，每個值截到 200
 每句先問一次模型（候選與門檻無關），回應以請求的雜湊快取，掃門檻時重複使用。兩種標記：
 
 - 標記一：使用者確認的 `eval/router.jsonl`，「recipe 尚未寫」的句子正確答案是 NoMatch
-- 標記二（`eval/router-accept.json`，**Claude 標的，使用者還沒確認**）：11 句「尚未寫」的句子，有已有的 recipe 真的能完成時，
+- 標記二（`eval/router-accept.json`，Claude 標的，**2026-10-19 使用者確認，是正式的評估標準**）：11 句「尚未寫」的句子，有已有的 recipe 真的能完成時，
   選到它也算對：r008 nmcli 顯示密碼、r014 nvidia-smi --query、r020 調暗亮度的 bind、r024 upower --dump、r028 pacman -Scc、
   r029 pacman -Syu、r033 lsof -i、r038 yt-dlp --extract-audio、r041 gs／qpdf 合併、r042 magick -resize 50%、r052 ufw status
 
@@ -541,6 +542,13 @@ user 訊息是句子、情境（只有 §3 的來源名稱，每個值截到 200
 - `judge_k = 3`；**門檻不變**：標記一（使用者確認的）掃出來的最低點就是目前的平台
 - 「接近 NoMatch」的那一段（cosine 在 `C_min` 之下的一段）**不**交給模型：等於把 `C_min` 降低，標記一變差。
   如果使用者認可標記二（tldr 能做到就算對），`C_min` 0.8 加上模型是兩種標記裡比較好的折衷，要重新決定
+
+決定（2026-10-19 晚，使用者確認標記二之後；以修好 review 問題的程式重掃，`pod-dev eval route --judge --accept eval/router-accept.json --grid`）：
+
+- 標記二是正式標準。加上模型後代價 18 的平台有 98 組（`C_abs` 0.8–0.825、`margin` 0.1–0.15、`C_min` 0.8、`boost` 不影響），
+  取 `C_abs = 0.825`、`margin = 0.1`、`C_min = 0.8`、`boost = 0.05`。這組門檻下沒有 Direct 錯誤，也沒有剩下要反問的句子；
+  模型沒回應時退回只有規則，代價 26（只有規則的最低點是 25）
+- 等於「接近 NoMatch」的句子也交給模型了：cosine 0.8–0.825 之間、或兩路不一致的句子都進 Clarify，再由模型選
 - 階段一 Direct 但該問的 slot 沒填到時，**不**另外呼叫模型抽 slot：評估資料裡只有 r006「csie 的網路一直斷」需要，
   模型回空的；自己寫的「實驗室的 csie-5G 一直連不上」抽到了 ssid。r001、r002、r058 的檔案不存在，抽到也會被檢查丟掉。
   量的方式留在 `eval route --judge` 的 [slot 抽取]（「只抽 slot」那幾行），之後有更多句子再看
@@ -632,7 +640,7 @@ LLM 不只在使用者發問時才出現；匯入和更新 recipe 時也會用�
 ## 待決定
 
 - [x] 快速通道的門檻與差距值：見 §12「規則的判斷」；接上模型後重掃過，標記一的最低點不變（§12「小模型判斷」）
-- [ ] 評估資料要不要接受「tldr 真的能做到」的答案（`eval/router-accept.json`，Claude 標的 11 句）？接受的話 `C_min` 要重新決定
+- [x] 評估資料接受「tldr 真的能做到」的答案（`eval/router-accept.json`，2026-10-19 使用者確認）；門檻已重掃（§12）
 - [x] 召回的 k 值、RRF 各路權重：兩路各取前 10；RRF 只用來排 Clarify 的候選（k = 60、權重相同），
       判斷看 cosine 與 bm25（§12）。情境路做了之後再看要不要加權
 - [ ] 建置階段用 LLM 補齊 examples 時，要不要人工抽查？抽查比例？

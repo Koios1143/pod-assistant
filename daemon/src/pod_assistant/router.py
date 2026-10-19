@@ -37,10 +37,10 @@ class Thresholds:
     ratio: float = 2.0
     t_min: float = 22.0
     fusion: Fusion = "hybrid"
-    c_abs: float = 0.9
-    c_margin: float = 0.05
-    c_min: float = 0.9
-    agree_boost: float = 0.025
+    c_abs: float = 0.825
+    c_margin: float = 0.1
+    c_min: float = 0.8
+    agree_boost: float = 0.05
     fused_t_min: float = 30.0
     rrf_k: int = 60
     clarify_k: int = 3
