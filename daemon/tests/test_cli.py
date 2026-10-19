@@ -49,3 +49,16 @@ def test_default_roots_do_not_depend_on_cwd():
 def test_schema_command_prints_json(capsys):
     assert main(["recipe", "schema"]) == 0
     assert json.loads(capsys.readouterr().out)["title"] == "Pod recipe"
+
+
+def test_eval_recall_reports_every_tokenizer_and_the_context_caveat(capsys):
+    assert main(["eval", "recall", "--tokenizer", "all"]) == 0
+    out = capsys.readouterr().out
+    for name in ("trigram", "bigram", "char"):
+        assert f"== tokenizer: {name} ==" in out
+    assert "context 欄位尚未使用" in out
+    assert "recall@1" in out and "MRR" in out
+
+
+def test_eval_recall_rejects_malformed_weights(capsys):
+    assert main(["eval", "recall", "--weights", "1,2"]) == 2

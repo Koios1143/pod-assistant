@@ -4,7 +4,7 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from . import evalset, lint
+from . import evalset, index, lint, recall
 from .recipe import recipe_json_schema
 
 _SEVERITY_ZH = {"error": "錯誤", "warning": "警告"}
@@ -82,6 +82,33 @@ def cmd_eval_check(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_eval_recall(args: argparse.Namespace) -> int:
+    root = _require_root()
+    if root is None:
+        return 2
+    path = root / "eval" / "router.jsonl"
+    report = evalset.check_file(path)
+    if report.errors:
+        print(f"{_display(path, root)} 有 {len(report.errors)} 個錯誤，請先跑 pod-dev eval check", file=sys.stderr)
+        return 1
+    try:
+        parts = [float(x) for x in args.weights.split(",")]
+        weights = index.Weights(*parts)
+    except (TypeError, ValueError):
+        print("--weights 需要 5 個以逗號分隔的數字（id,title,summary,keywords,examples）", file=sys.stderr)
+        return 2
+
+    recipes = index.load_recipes(lint.default_roots(root))
+    names = list(index.TOKENIZERS) if args.tokenizer == "all" else [args.tokenizer]
+    for i, name in enumerate(names):
+        idx = index.RecipeIndex(recipes, name, weights)
+        result = recall.evaluate(report.entries, recipes, idx, args.k)
+        if i:
+            print()
+        print("\n".join(recall.render(result, name)))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="pod-dev", description="Pod 虛擬助理")
     top = parser.add_subparsers(dest="group", required=True)
@@ -97,6 +124,11 @@ def build_parser() -> argparse.ArgumentParser:
     p = ev.add_parser("check", help="驗證評估資料集並統計涵蓋率")
     p.add_argument("file", nargs="?", help="預設為 eval/router.jsonl")
     p.set_defaults(func=cmd_eval_check)
+    p = ev.add_parser("recall", help="量階段一關鍵字路（FTS5）的 recall")
+    p.add_argument("--k", type=int, default=5)
+    p.add_argument("--tokenizer", choices=[*index.TOKENIZERS, "all"], default="bigram")
+    p.add_argument("--weights", default="1,1,1,1,1", help="bm25 欄位權重：id,title,summary,keywords,examples")
+    p.set_defaults(func=cmd_eval_recall)
     return parser
 
 
