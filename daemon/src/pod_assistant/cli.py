@@ -5,6 +5,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from . import evalset, index, lint, recall
+from .importers import emit, hyprland, navi, tldr
 from .recipe import recipe_json_schema
 
 _SEVERITY_ZH = {"error": "錯誤", "warning": "警告"}
@@ -114,6 +115,32 @@ def cmd_eval_recall(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_import(args: argparse.Namespace) -> int:
+    root = _require_root()
+    if root is None:
+        return 2
+    if args.source == "hyprland":
+        config = Path(args.config or hyprland.DEFAULT_CONFIG).expanduser()
+        if not config.is_file():
+            print(f"找不到 Hyprland 設定檔：{config}", file=sys.stderr)
+            return 2
+        result = hyprland.import_hyprland(config, hyprctl=hyprland.read_hyprctl_binds())
+    elif args.source == "tldr":
+        pages = Path(args.pages or tldr.DEFAULT_PAGES).expanduser()
+        if not (pages / "common").is_dir():
+            print(f"找不到 tldr 頁面目錄：{pages}（需要 common/ 子目錄）", file=sys.stderr)
+            return 2
+        result = tldr.import_tldr(pages)
+    else:
+        result = navi.import_navi([Path(p) for p in args.cheats] or None)
+    out = Path(args.out) if args.out else root / "private_data" / "recipes" / args.source
+    for note in result.notes:
+        print(note)
+    count = emit.write_tree(out, result.recipes)
+    print(f"已寫入 {count} 份 recipe 到 {out}")
+    return 0
+
+
 def cmd_serve(args: argparse.Namespace) -> int:
     from . import server
 
@@ -142,6 +169,18 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--root", action="append", default=[], help="改用這些 recipe 目錄當語料（可重複）；預設為 recipes/ 與 private_data/recipes/")
     p.add_argument("--weights", default="1,1,1,1,1", help="bm25 欄位權重：id,title,summary,keywords,examples")
     p.set_defaults(func=cmd_eval_recall)
+
+    imp = top.add_parser("import", help="從本機設定或外部知識產生 recipe").add_subparsers(dest="source", required=True)
+    for name, helptext in (("hyprland", "hyprland.lua 的快捷鍵"), ("tldr", "tldr-pages（只匯入已安裝的指令）"), ("navi", "navi 的 .cheat 檔")):
+        p = imp.add_parser(name, help=helptext)
+        p.add_argument("--out", help=f"輸出目錄（整個目錄會被換掉）；預設 <專案根目錄>/private_data/recipes/{name}/")
+        p.set_defaults(func=cmd_import)
+        if name == "hyprland":
+            p.add_argument("--config", help="預設 ~/.config/hypr/hyprland.lua")
+        elif name == "tldr":
+            p.add_argument("--pages", help="預設 ~/.cache/tlrc/pages.en")
+        else:
+            p.add_argument("--cheats", action="append", default=[], help="cheat 目錄（可重複）；預設問 navi info cheats-path")
 
     p = top.add_parser("serve", help="啟動 daemon（目前只有 --fake 劇本大腦）")
     p.add_argument("--fake", action="store_true", required=True, help="使用劇本式假大腦")

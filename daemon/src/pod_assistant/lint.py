@@ -168,7 +168,7 @@ _TEMPLATE_KEYS = {"text", "argv", "shell", "default", "focus", "undo", "exists",
 _REGEX_KEYS = {"match", "regex", "grep"}
 _FILTERS = {"dir", "name", "stem", "ext"}
 # 數字開頭的 {2,3} 是 regex 量詞，不是引用。
-_REF = re.compile(r"(?<!\$)\{([A-Za-z_][A-Za-z0-9_]*)(?:\|([A-Za-z0-9_]+))?\}")
+REF = re.compile(r"(?<!\$)\{([A-Za-z_][A-Za-z0-9_]*)(?:\|([A-Za-z0-9_]+))?\}")
 
 
 def _template_strings(dump: dict[str, Any]) -> Iterator[tuple[tuple, str]]:
@@ -186,7 +186,7 @@ def _template_strings(dump: dict[str, Any]) -> Iterator[tuple[tuple, str]]:
 def template_refs(item: Loaded, corpus: Corpus) -> Iterable[Finding]:
     names = item.recipe.scope_names()
     for loc, text in _template_strings(item.dump()):
-        for m in _REF.finditer(text):
+        for m in REF.finditer(text):
             if m[1] not in names:
                 yield item.finding("error", "template-ref", f"模板引用了不存在的名稱 {{{m[1]}}}", loc)
             if m[2] and m[2] not in _FILTERS:
@@ -207,7 +207,7 @@ def regexes_compile(item: Loaded, corpus: Corpus) -> Iterable[Finding]:
     for loc, key, value in walk(item.dump()):
         if isinstance(value, str) and key in _REGEX_KEYS and loc[0] != "match":
             try:
-                re.compile(_REF.sub(re.escape("SLOT"), value))
+                re.compile(REF.sub(re.escape("SLOT"), value))
             except re.error as exc:
                 yield item.finding("error", "regex", f"regex 無法編譯：{exc}", loc)
 

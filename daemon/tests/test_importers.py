@@ -1,0 +1,399 @@
+import os
+from pathlib import Path
+
+import pytest
+
+from pod_assistant import lint
+from pod_assistant.cli import main
+from pod_assistant.importers import emit, hyprland, navi, tldr
+from pod_assistant.importers.shellcmd import infer_risk, needs_shell, to_form
+
+LUA = '''\
+local mainMod = "SUPER"
+local terminal = "kitty"
+local home = os.getenv("HOME")
+
+-- Example binds, see https://wiki.hypr.land/Configuring/Basics/Binds/
+hl.bind(mainMod .. " + Q", hl.dsp.exec_cmd(terminal))
+--[[hl.bind(mainMod .. " + Z", hl.dsp.window.close())]]--
+local closeBind = hl.bind(mainMod .. " + C", hl.dsp.window.close())
+-- hl.bind("ALT + Tab", hl.dsp.window.cycle_next())
+hl.bind(mainMod .. " + J", hl.dsp.layout("togglesplit"))    -- dwindle only
+
+-- Screenshot selected area, copy and save
+hl.bind("Print", hl.dsp.exec_cmd("grimblast --freeze copysave area " .. home .. "/shots/$(date +%s).png"))
+hl.bind("ALT + SHIFT + S", hl.dsp.exec_cmd("grimblast --freeze copysave area " .. home .. "/shots/$(date +%s).png"))
+-- Screenshot whole screen
+hl.bind(mainMod .. " + Print", hl.dsp.exec_cmd("grimblast --freeze copysave screen " .. home .. "/shots/$(date +%s).png"))
+
+hl.bind("switch:on:Lid Switch", hl.dsp.exec_cmd('hyprctl keyword monitor "eDP-1,disable"'), { locked = true })
+hl.bind(mainMod .. " + mouse:272", hl.dsp.window.drag(), { mouse = true })
+hl.bind(mainMod .. " + G", function()
+    local w = hl.get_active_window()
+    if not w then return end
+end)
+hl.bind(mainMod .. " + X", hl.dsp.window.center({}))
+
+-- Switch workspaces with mainMod + [0-9]
+-- Move active window to a workspace with mainMod + SHIFT + [0-9]
+for i = 1, 3 do
+    local key = i % 10
+    hl.bind(mainMod .. " + " .. key,         hl.dsp.focus({ workspace = i }))
+    hl.bind(mainMod .. " + SHIFT + " .. key, hl.dsp.window.move({ workspace = i }))
+end
+'''
+
+
+def getenv(name: str) -> str | None:
+    return {"HOME": "/home/t"}.get(name)
+
+
+@pytest.fixture
+def config(tmp_path: Path) -> Path:
+    path = tmp_path / "hyprland.lua"
+    path.write_text(LUA, encoding="utf-8")
+    os.utime(path, (1_700_000_000, 1_700_000_000))
+    return path
+
+
+def by_id(result):
+    return {r.id: r for r in result.recipes}
+
+
+def test_hyprland_parses_every_bind_shape(config):
+    parsed = hyprland.parse_binds(LUA, getenv)
+    keys = [b.keys for b in parsed.binds]
+    assert "SUPER + Z" not in keys and "ALT + Tab" not in keys
+    assert keys.count("SUPER + 1") == 1 and "SUPER + SHIFT + 3" in keys
+    assert len(parsed.binds) == 16
+    assert parsed.skipped == []
+
+
+def test_hyprland_groups_identical_actions_into_one_recipe(config):
+    recipes = by_id(hyprland.import_hyprland(config, getenv))
+    shot = recipes["hyprland-bind/screenshot-area"]
+    assert shot.answer.data["keys"] == "Print 或 Alt + Shift + S"
+    assert shot.answer.data["comment"] == "Screenshot selected area, copy and save"
+    assert shot.match.examples[0] == "Screenshot selected area, copy and save"
+    assert "hyprland-bind/screenshot-screen" in recipes
+
+
+def test_hyprland_offer_reproduces_the_bind_exactly(config):
+    recipes = by_id(hyprland.import_hyprland(config, getenv))
+    close = recipes["hyprland-bind/window-close"].answer.offer.run
+    assert close.argv == ["hyprctl", "dispatch", "hl.dsp.window.close()"]
+    assert close.risk == "write"
+    shot = recipes["hyprland-bind/screenshot-area"].answer.offer.run
+    assert shot.argv[2] == 'hl.dsp.exec_cmd("grimblast --freeze copysave area /home/t/shots/$(date +%s).png")'
+    assert recipes["hyprland-bind/open-terminal"].answer.offer.run.argv[2] == 'hl.dsp.exec_cmd("kitty")'
+
+
+def test_hyprland_closures_mouse_binds_and_mixed_groups_have_no_offer(config):
+    recipes = by_id(hyprland.import_hyprland(config, getenv))
+    closure = recipes["hyprland-bind/custom-super-g"]
+    assert closure.answer.offer is None
+    assert "get_active_window" in closure.explain.concept
+    assert recipes["hyprland-bind/window-drag"].answer.offer is None
+    assert recipes["hyprland-bind/move-to-workspace"].answer.offer is None
+
+
+def test_hyprland_loop_binds_become_one_recipe_per_pattern(config):
+    recipes = by_id(hyprland.import_hyprland(config, getenv))
+    switch = recipes["hyprland-bind/switch-workspace"]
+    assert switch.answer.data["keys"] == "Super + 1、Super + 2 或 Super + 3"
+    assert "Super + SHIFT + 3" not in switch.answer.data["keys"]
+    move = recipes["hyprland-bind/move-to-workspace"]
+    assert move.answer.data["keys"] == "Super + Shift + 1、Super + Shift + 2 或 Super + Shift + 3"
+    assert "workspace = 3" in move.explain.concept
+
+
+def test_hyprland_unknown_dispatcher_is_system_risk(config):
+    recipe = by_id(hyprland.import_hyprland(config, getenv))["hyprland-bind/window-center"]
+    assert recipe.answer.offer.run.risk == "system"
+
+
+def test_hyprland_trailing_comment_is_a_description_but_urls_and_code_are_not(config):
+    recipes = by_id(hyprland.import_hyprland(config, getenv))
+    assert recipes["hyprland-bind/layout-togglesplit"].answer.data["comment"] == "dwindle only"
+    assert "comment" not in recipes["hyprland-bind/open-terminal"].answer.data
+    assert "comment" not in recipes["hyprland-bind/window-close"].answer.data
+
+
+def test_hyprland_generated_at_is_the_source_mtime_not_now(config):
+    recipes = hyprland.import_hyprland(config, getenv).recipes
+    assert {int(r.source.generated_at.timestamp()) for r in recipes} == {1_700_000_000}
+
+
+def test_hyprland_cross_check_reports_what_the_parser_missed(config):
+    hypr = [{"modmask": 64, "key": "Q"}, {"modmask": 64, "key": "F11"}]
+    notes = hyprland.import_hyprland(config, getenv, hyprctl=hypr).notes
+    assert any("hyprctl 回報 2 個" in n for n in notes)
+    assert any("hyprctl 有、來源沒解析到：mask=64 key=f11" in n for n in notes)
+
+
+def test_hyprland_unresolvable_loop_is_reported_not_silently_dropped():
+    src = 'for k, v in pairs(t) do\n  hl.bind("SUPER + " .. k, hl.dsp.window.close())\nend\n'
+    parsed = hyprland.parse_binds(src, getenv)
+    assert parsed.binds == [] and "迴圈" in parsed.skipped[0]
+
+
+def lint_dir(path: Path):
+    return lint.lint_paths([path])
+
+
+def test_all_importers_produce_lint_clean_recipes(config, tmp_path):
+    emit.write_tree(tmp_path / "out" / "hyprland", hyprland.import_hyprland(config, getenv).recipes)
+    result = lint_dir(tmp_path / "out")
+    assert result.files == len(list((tmp_path / "out").rglob("*.toml"))) > 10
+    assert result.errors == [] and result.warnings == []
+
+
+# ---------------------------------------------------------------- tldr
+
+PAGE = '''\
+# tar
+
+> Archiving utility.
+> More information: <https://example.org>.
+
+- [c]reate an archive and write it to a [f]ile:
+
+`tar cf {{path/to/target.tar}} {{path/to/file1 path/to/file2 ...}}`
+
+- Show the first {{5}} lines, with a long option:
+
+`head {{[-n|--lines]}} {{5}} {{path/to/file}}`
+
+- Count matching lines in a file:
+
+`grep {{pattern}} {{path/to/file}} | wc -l`
+
+- Print an awk field:
+
+`awk '{print}' {{path/to/file}}`
+
+- Update the system:
+
+`sudo apt update`
+'''
+
+
+@pytest.fixture
+def pages(tmp_path: Path) -> Path:
+    root = tmp_path / "pages"
+    (root / "common").mkdir(parents=True)
+    (root / "linux").mkdir()
+    (root / "common" / "tar.md").write_text(PAGE, encoding="utf-8")
+    (root / "common" / "ls.md").write_text("# ls\n\n- List files:\n\n`ls {{path/to/dir}}`\n", encoding="utf-8")
+    (root / "linux" / "ls.md").write_text("# ls\n\n- List files, the linux way:\n\n`ls --color {{path/to/dir}}`\n", encoding="utf-8")
+    (root / "common" / "nothere.md").write_text("# nothere\n\n- Do it:\n\n`nothere --now`\n", encoding="utf-8")
+    (root / "common" / "git-log.md").write_text("# git-log\n\n- Show history:\n\n`git log --oneline`\n", encoding="utf-8")
+    return root
+
+
+def which(name: str) -> str | None:
+    return f"/usr/bin/{name}" if name in {"tar", "ls", "head", "grep", "awk", "apt", "git", "sudo"} else None
+
+
+def test_tldr_only_imports_pages_whose_command_is_installed(pages):
+    ids = set(by_id(tldr.import_tldr(pages, which)))
+    assert not any(i.startswith("tldr/nothere/") for i in ids)
+    assert any(i.startswith("tldr/git-log/") for i in ids), "子指令頁以範例的第一個字（git）判斷"
+
+
+def test_tldr_linux_page_wins_over_common(pages):
+    recipes = tldr.import_tldr(pages, which).recipes
+    ls = [r for r in recipes if r.id.startswith("tldr/ls/")]
+    assert len(ls) == 1 and ls[0].source.ref == "tldr:linux/ls.md#1"
+    assert ls[0].run.argv == ["ls", "--color", "{dir}"]
+
+
+def test_tldr_placeholders_become_typed_slots(pages):
+    recipes = by_id(tldr.import_tldr(pages, which))
+    head = recipes["tldr/tar/show-the-first-5-lines-with"]
+    assert head.run.argv == ["head", "--lines", "{arg_5}", "{file}"]
+    assert head.slots["arg_5"].type == "int" and head.slots["arg_5"].default == 5
+    assert head.slots["file"].type == "path" and head.slots["file"].required
+
+
+def test_tldr_variadic_placeholder_is_one_string_slot_and_says_so(pages):
+    tar = by_id(tldr.import_tldr(pages, which))["tldr/tar/create-an-archive-and-write-it"]
+    assert tar.run.argv == ["tar", "cf", "{target_tar}", "{file1}"]
+    assert tar.slots["file1"].type == "string"
+    assert "多個值" in tar.explain.concept
+    assert tar.slots["target_tar"].type == "path"
+    assert tar.match.examples == ["create an archive and write it to a file"]
+
+
+def test_tldr_pipe_uses_shell_and_plain_command_uses_argv(pages):
+    recipes = by_id(tldr.import_tldr(pages, which))
+    pipe = recipes["tldr/tar/count-matching-lines-in-a-file"]
+    assert pipe.run.shell == "grep {pattern} {file} | wc -l" and pipe.run.argv is None
+    assert recipes["tldr/tar/update-the-system"].run.argv == ["sudo", "apt", "update"]
+
+
+def test_tldr_risk_is_conservative(pages):
+    recipes = by_id(tldr.import_tldr(pages, which))
+    assert recipes["tldr/tar/update-the-system"].risk.level == "sudo"
+    assert recipes["tldr/tar/create-an-archive-and-write-it"].risk.level == "write"
+    assert recipes["tldr/ls/list-files-the-linux-way"].risk.level == "read"
+
+
+def test_tldr_literal_braces_that_look_like_slots_are_skipped_and_reported(pages):
+    result = tldr.import_tldr(pages, which)
+    assert not any(r.id.startswith("tldr/tar/print-an-awk") for r in result.recipes)
+    assert any("{print}" in n for n in result.notes)
+
+
+def test_tldr_source_ref_and_keywords(pages):
+    r = by_id(tldr.import_tldr(pages, which))["tldr/tar/show-the-first-5-lines-with"]
+    assert r.source.ref == "tldr:common/tar.md#2"
+    assert r.source.type == "tldr" and r.trust == "imported" and r.requires.cmd == ["tar"]
+    assert r.match.keywords[0] == "tar" and "--lines" in r.match.keywords
+
+
+# ---------------------------------------------------------------- navi
+
+CHEAT = '''\
+% git, code
+
+# Switch branch
+git checkout <branch>
+
+# Say hello (long command)
+echo hello \\
+  <name>
+
+; a comment
+$ branch: git branch | awk '{print $NF}' --- --column 1
+'''
+
+
+def test_navi_variable_lines_become_enum_slots_with_choices_cmd(tmp_path):
+    (tmp_path / "git.cheat").write_text(CHEAT, encoding="utf-8")
+    recipes = by_id(navi.import_navi([tmp_path]))
+    switch = recipes["navi/git/switch-branch"]
+    slot = switch.slots["branch"]
+    assert slot.type == "enum" and slot.choices_cmd == ["sh", "-c", "git branch | awk '{print $NF}'"]
+    assert switch.run.argv == ["git", "checkout", "{branch}"]
+    assert switch.match.keywords[:2] == ["git", "code"]
+    hello = recipes["navi/git/say-hello-long-command"]
+    assert hello.run.argv == ["echo", "hello", "{name}"] and hello.slots["name"].type == "string"
+
+
+def test_navi_with_no_cheats_says_so_plainly(tmp_path, capsys):
+    result = navi.import_navi([tmp_path / "missing"])
+    assert result.recipes == []
+    assert "找不到任何 .cheat 檔" in result.notes[0] and str(tmp_path / "missing") in result.notes[0]
+
+
+# ---------------------------------------------------------------- 寫出
+
+def test_second_run_is_byte_identical(pages, tmp_path):
+    out = tmp_path / "out"
+
+    def snapshot():
+        return {p.relative_to(out): p.read_bytes() for p in sorted(out.rglob("*.toml"))}
+
+    emit.write_tree(out, tldr.import_tldr(pages, which).recipes)
+    first = snapshot()
+    emit.write_tree(out, tldr.import_tldr(pages, which).recipes)
+    assert snapshot() == first and first
+
+
+def test_rerun_removes_recipes_whose_source_disappeared(pages, tmp_path):
+    out = tmp_path / "out"
+    emit.write_tree(out, tldr.import_tldr(pages, which).recipes)
+    (pages / "common" / "git-log.md").unlink()
+    emit.write_tree(out, tldr.import_tldr(pages, which).recipes)
+    assert not (out / "git-log").exists()
+
+
+def test_failed_write_leaves_the_previous_output_and_no_temp_dir(pages, tmp_path):
+    out = tmp_path / "out"
+    recipes = tldr.import_tldr(pages, which).recipes
+    emit.write_tree(out, recipes)
+    before = sorted(p.name for p in out.rglob("*.toml"))
+    with pytest.raises(ValueError):
+        emit.write_tree(out, [*recipes, recipes[0]])
+    assert sorted(p.name for p in out.rglob("*.toml")) == before
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["out", "pages"]
+
+
+def test_stale_temp_dirs_from_a_crash_are_cleaned_on_the_next_run(pages, tmp_path):
+    out = tmp_path / "out"
+    (tmp_path / ".out.new").mkdir()
+    (tmp_path / ".out.new" / "junk.toml").write_text("x")
+    emit.write_tree(out, tldr.import_tldr(pages, which).recipes)
+    assert not (tmp_path / ".out.new").exists()
+
+
+def test_refuses_to_replace_a_directory_that_holds_other_files(pages, tmp_path):
+    out = tmp_path / "notes"
+    out.mkdir()
+    (out / "diary.txt").write_text("keep me")
+    with pytest.raises(SystemExit):
+        emit.write_tree(out, tldr.import_tldr(pages, which).recipes)
+    assert (out / "diary.txt").read_text() == "keep me"
+
+
+def test_written_files_load_back_as_the_same_recipes(pages, tmp_path):
+    result = tldr.import_tldr(pages, which)
+    emit.write_tree(tmp_path / "out", result.recipes)
+    loaded = {i.recipe.id: i.recipe for i in lint.load_files(lint.toml_files([tmp_path / "out"])).loaded}
+    assert loaded == by_id(result)
+
+
+def test_cli_import_hyprland_writes_lint_clean_output(config, tmp_path, capsys):
+    out = tmp_path / "hypr"
+    assert main(["import", "hyprland", "--config", str(config), "--out", str(out)]) == 0
+    assert "已寫入" in capsys.readouterr().out
+    assert main(["recipe", "lint", str(out)]) == 0
+
+
+def test_cli_import_missing_source_is_a_usage_error(tmp_path, capsys):
+    assert main(["import", "tldr", "--pages", str(tmp_path), "--out", str(tmp_path / "o")]) == 2
+
+
+# ---------------------------------------------------------------- shell 判斷
+
+@pytest.mark.parametrize(
+    ("command", "shell"),
+    [
+        ("tar xf {file}", False),
+        (r"find . -name '*.pyc' -exec rm {} \;", False),
+        ("echo 'a | b'", False),
+        ("cat a | wc -l", True),
+        ("echo hi > out.txt", True),
+        ("echo $(date)", True),
+        ('echo "$HOME"', True),
+        ("ls *.txt", True),
+        ("cd ~/src", True),
+        ("FOO=1 make", True),
+        ("make --jobs=4", False),
+        ("cp file.{a,b}", True),
+    ],
+)
+def test_needs_shell(command, shell):
+    assert needs_shell(command) is shell
+
+
+@pytest.mark.parametrize(
+    ("command", "risk"),
+    [
+        ("ls -la {dir}", "read"),
+        ("grep foo {file} | wc -l", "read"),
+        ("cat {file} > copy", "write"),
+        ("find . -delete", "write"),
+        ("sudo ls", "sudo"),
+        ("docker run --help", "read"),
+        ("rm {file}", "write"),
+    ],
+)
+def test_infer_risk(command, risk):
+    assert infer_risk(command) == risk
+
+
+def test_to_form_falls_back_to_shell_when_argv_would_lose_information():
+    assert to_form("echo ''").shell == "echo ''"
+    assert to_form("ls {dir}").argv == ["ls", "{dir}"]
