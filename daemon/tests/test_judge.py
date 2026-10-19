@@ -281,14 +281,34 @@ def test_accept_runs_untrusted_values_through_the_user_reply_checks(tmp_path, ca
     (tmp_path / "logo.svg").write_text("<svg/>")
     (tmp_path / "photo.png").write_text("")
     conv = cands[0]
-    ok, dropped = slots.accept(conv.slots, {"input": "logo.svg", "width": 512, "mode": "best"}, tmp_path)
+    ok, dropped = slots.accept(conv.slots, {"input": "logo.svg", "width": 512, "mode": "best"}, tmp_path, ["轉 logo.svg"])
     assert ok == {"input": str(tmp_path / "logo.svg"), "width": 512, "mode": "best"} and dropped == {}
-    ok, dropped = slots.accept(conv.slots, {"input": "photo.png", "mode": "slow", "width": "wide"}, tmp_path)
+    ok, dropped = slots.accept(conv.slots, {"input": "photo.png", "mode": "slow", "width": "wide"}, tmp_path, ["photo.png"])
     assert ok == {} and set(dropped) == {"input", "mode", "width"}
-    ok, _ = slots.accept(conv.slots, {"input": "missing.svg"}, tmp_path)
+    ok, _ = slots.accept(conv.slots, {"input": "missing.svg"}, tmp_path, ["missing.svg"])
     assert ok == {}
 
 
 def test_accept_drops_a_path_the_filesystem_cannot_even_stat(tmp_path, cands):
-    ok, dropped = slots.accept(cands[0].slots, {"input": "x" * 5000 + ".svg"}, tmp_path)
+    ok, dropped = slots.accept(cands[0].slots, {"input": "x" * 5000 + ".svg"}, tmp_path, ["x" * 5000 + ".svg"])
     assert ok == {} and set(dropped) == {"input"} and len(dropped["input"]) < 300
+
+
+def test_accept_takes_free_text_values_only_from_the_users_words(tmp_path, cands):
+    (tmp_path / "secret.svg").write_text("<svg/>")
+    (tmp_path / "ctx.svg").write_text("<svg/>")
+    conv = cands[0]
+    words = slots.user_words("把 ctx.svg 轉一下", {"clipboard.text": "ssid-home", "window.cwd": str(tmp_path), "n": 3})
+    ok, dropped = slots.accept(conv.slots, {"input": "secret.svg", "ssid": "ssid-evil"}, tmp_path, words)
+    assert ok == {} and set(dropped) == {"input", "ssid"}
+    ok, dropped = slots.accept(conv.slots, {"input": "ctx.svg", "ssid": "ssid-home", "width": 512, "mode": "best"}, tmp_path, words)
+    assert ok == {"input": str(tmp_path / "ctx.svg"), "ssid": "ssid-home", "width": 512, "mode": "best"} and dropped == {}
+
+
+def test_judged_values_force_a_confirmation():
+    from pod_assistant.actions import Gate, gate
+
+    assert gate("curated", "read", "auto") is Gate.AUTO
+    assert gate("curated", "read", "auto", from_judge=True) is Gate.CONFIRM
+    assert gate("config", "read", "never", from_judge=True) is Gate.CONFIRM
+    assert gate("curated", "sudo", "auto", from_judge=True) is Gate.MANUAL

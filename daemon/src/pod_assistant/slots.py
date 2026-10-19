@@ -9,7 +9,7 @@
 import fnmatch
 import os
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -166,8 +166,21 @@ def from_context(slot: Slot, context: Context) -> Scalar | None:
     return None
 
 
-def accept(slots: Mapping[str, Slot], raw: Mapping[str, Scalar], base: Path) -> tuple[Values, dict[str, str]]:
-    """小模型抽出的值是不可信的輸入：和使用者的回答走同一個 parse_value。回傳（採用的值, 丟掉的 slot → 原因）。"""
+def user_words(query: str, context: Context) -> list[str]:
+    """使用者實際說出或給出的字：句子，以及情境裡的字串值（選取的檔案、剪貼簿……）。"""
+    return [query, *(v for v in context.values() if isinstance(v, str))]
+
+
+def _free_text(slot: Slot) -> bool:
+    """值沒有固定集合可以檢查的 slot：模型只能從使用者的字裡拿，不能自己編。"""
+    return isinstance(slot, (PathSlot, StringSlot)) or (isinstance(slot, EnumSlot) and not slot.choices)
+
+
+def accept(slots: Mapping[str, Slot], raw: Mapping[str, Scalar], base: Path, words: Sequence[str]) -> tuple[Values, dict[str, str]]:
+    """小模型抽出的值是不可信的輸入。回傳（採用的值, 丟掉的 slot → 原因）。
+
+    path／string／沒有固定選項的 enum：值要逐字出現在 words（句子或情境）裡，否則丟掉；模型選對 recipe
+    之後還能編一個「看起來合理」的路徑或字串，進到指令裡。其餘型別走和使用者回答一樣的 parse_value。"""
     accepted: Values = {}
     dropped: dict[str, str] = {}
     for name, value in raw.items():
@@ -175,6 +188,9 @@ def accept(slots: Mapping[str, Slot], raw: Mapping[str, Scalar], base: Path) -> 
         if slot is None:
             continue
         text = str(value).lower() if isinstance(value, bool) else str(value)
+        if _free_text(slot) and not (text.strip() and any(text.strip() in w for w in words)):
+            dropped[name] = "句子與情境裡找不到這個值"
+            continue
         parsed = parse_value(slot, text, base)
         if isinstance(parsed, Invalid):
             dropped[name] = parsed.message
@@ -183,21 +199,27 @@ def accept(slots: Mapping[str, Slot], raw: Mapping[str, Scalar], base: Path) -> 
     return accepted, dropped
 
 
-def prefill(slots: Mapping[str, Slot], given: Values, text: str, context: Context, judged: Values | None = None) -> Values:
-    """句子與情境能填的都先填上；default 與 ask 留給 complete。
+def prefill(
+    slots: Mapping[str, Slot], given: Values, text: str, context: Context, judged: Values | None = None
+) -> tuple[Values, frozenset[str]]:
+    """句子與情境能填的都先填上；default 與 ask 留給 complete。回傳（值, 值來自模型判斷的 slot 名稱）。
 
     句子這一步先用小模型抽出、已經過 accept 的值（judged），沒有的再用確定的抽取。模型優先，因為確定的抽取
     只看空白切開的詞：「把 my logo.svg 轉成 png」時它拿到 logo.svg，而 logo.svg 剛好也存在。"""
     values = dict(given)
-    extracted = {**from_sentence(slots, text, context), **(judged or {})}
+    from_judge: set[str] = set()
+    sentence = from_sentence(slots, text, context)
     for name, slot in slots.items():
         if name in values:
             continue
-        if name in extracted:
-            values[name] = extracted[name]
+        if judged and name in judged:
+            values[name] = judged[name]
+            from_judge.add(name)
+        elif name in sentence:
+            values[name] = sentence[name]
         elif (v := from_context(slot, context)) is not None:
             values[name] = v
-    return values
+    return values, frozenset(from_judge)
 
 
 def apply_defaults(slots: Mapping[str, Slot], values: Values) -> Values:

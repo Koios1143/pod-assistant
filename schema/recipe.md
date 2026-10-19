@@ -169,7 +169,8 @@ undo    = ["rm", "{output}"]   # 可以還原時寫上，記錄到操作紀錄�
 | `system` | 改變系統狀態（網路、服務、螢幕設定） | 先提案、要確認 |
 | `sudo` | 需要 root | **永遠**要確認，且一定顯示完整指令 |
 
-`imported` 和 `draft` 等級的 recipe 一律視為 `confirm = "always"`。
+`imported` 和 `draft` 等級的 recipe 一律視為 `confirm = "always"`。有任何 slot 值來自小模型的判斷時也一律要確認，
+不管 `confirm` 寫什麼（見 §12「小模型判斷」）；`sudo` 照舊不代為執行。
 
 ---
 
@@ -478,8 +479,14 @@ Clarify 含正解 1），四種模式各自掃門檻後的最低點：
 | none | NoMatch |
 | 連不上、逾時（20 秒，涵蓋冷啟動）、輸出不合格 | 照舊 Clarify 讓使用者選；log 一行，60 秒內不再呼叫（同語意路） |
 
-模型抽出的 slot 是**不可信的輸入**：每個值都走和使用者回答一樣的 `parse_value`（有 glob 的 path 要存在且符合、
-int 要能解析、enum 要在 choices 裡），不合格的丟掉（記在 routing.jsonl 的 `dropped`），照一般順序往下（情境 → default → ask）。
+模型抽出的 slot 是**不可信的輸入**（`slots.accept`）：
+- `path`、`string`、沒有固定選項的 `enum`（`choices_cmd` 或沒寫 choices）：值要**逐字出現在使用者的句子，或 `Query.context` 的某個字串值裡**，
+  否則丟掉。模型選對了 recipe 之後，仍可能編一個「看起來合理」的路徑或字串（例如存在的 `~/.ssh/id_rsa`）送進指令
+- `int`、`float`、`bool`、有固定選項的 `enum`：走和使用者回答一樣的 `parse_value`（int 要能解析、enum 要在 choices 裡）
+- 有 glob 的 path 還要通過 `parse_value`：存在且符合 glob
+- 不合格的丟掉（記在 routing.jsonl 的 `dropped`），照一般順序往下（情境 → default → ask）
+- **只要提案裡有任何一個 slot 值來自模型，這個動作就一定要確認**：即使 §5 的表會直接執行（curated／config、read、`confirm = "auto"`，
+  甚至 `never`）也先提案。值來自句子的確定抽取或情境的，不受影響
 句子這一步模型的值優先於確定的抽取：確定的抽取只看空白切開的詞，「把 my logo.svg 轉成 png」時拿到的是剛好也存在的 logo.svg。
 
 **呼叫方式**：llama-swap 的 `qwen3-4b-instruct`（RTX 4060），`/v1/chat/completions`，temperature 0、max_tokens 160。
@@ -614,7 +621,7 @@ LLM 不只在使用者發問時才出現；匯入和更新 recipe 時也會用�
   daemon 直接呼叫 OpenAI 相容的 `/v1/embeddings`（標準函式庫，不加 HTTP 套件）。查詢與文件都不加指令前綴。
   組合方式與門檻見 §12「兩路都有時」；向量快取只是快取，可刪掉重建
 - 階段二的小模型判斷（2026-10-19）：只在規則判成 Clarify 時呼叫，候選取前 3 名，門檻不變；模型的 slot 值當不可信輸入檢查；
-  模型不通時退回讓使用者選。「接近 NoMatch」的一段與「Direct 但 slot 沒填到」都量過，目前不交給模型（§12「小模型判斷」）
+  模型不通時退回讓使用者選。模型給的 path／string 值必須逐字出現在句子或情境裡，用了模型的值就一定要確認（§12）。「接近 NoMatch」的一段與「Direct 但 slot 沒填到」都量過，目前不交給模型（§12「小模型判斷」）
 - FTS 斷詞用中文二字切分（`bigram`），不用 trigram（2026-10-19，`pod-dev eval recall --tokenizer all`）：
   trigram 對「截圖」「網路」這類單獨的兩字查詢完全沒有結果；單字切分（`char`）讓「的」「這」之類的雜訊
   也算命中，負例過門檻的句數是 bigram 的兩倍。欄位權重先全部設為 1：語料只有 4 份 recipe，

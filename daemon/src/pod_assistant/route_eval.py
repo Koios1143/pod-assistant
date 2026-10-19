@@ -22,7 +22,7 @@ from .index import RecipeIndex, TrustPrior
 from .judge import JudgeFailure, Verdict, asked_slots, resolve
 from .recipe import RecipeBase
 from .router import FUSIONS, Clarify, Decision, Direct, NoMatch, Ranked, Recall, Thresholds, decide_fts, rrf
-from .slots import Values, accept, apply_defaults, base_dir, prefill
+from .slots import Values, accept, apply_defaults, base_dir, prefill, user_words
 
 Mode = Literal["fts", "semantic", "rrf", "hybrid"]
 MODES: tuple[Mode, ...] = ("fts", "semantic", "rrf", "hybrid")
@@ -387,7 +387,7 @@ def slot_cases(rows: list[Row], recipes: Mapping[str, RecipeBase], extract: Extr
             continue
         recipe = recipes[r.decision.recipe_id]
         ctx = r.entry.context or {}
-        filled = apply_defaults(recipe.slots, prefill(recipe.slots, {}, r.entry.query, ctx))
+        filled = apply_defaults(recipe.slots, prefill(recipe.slots, {}, r.entry.query, ctx)[0])
         missing = [n for n in asked_slots(recipe) if n not in filled]
         if isinstance(r.stage1, Clarify) and isinstance(r.verdict, Verdict):
             source, verdict = "判斷時一起抽", r.verdict
@@ -396,7 +396,7 @@ def slot_cases(rows: list[Row], recipes: Mapping[str, RecipeBase], extract: Extr
         else:
             continue
         raw = dict(verdict.slots) if isinstance(verdict, Verdict) else None
-        accepted, dropped = accept(recipe.slots, raw or {}, base_dir(ctx))
+        accepted, dropped = accept(recipe.slots, raw or {}, base_dir(ctx), user_words(r.entry.query, ctx))
         out.append(SlotCase(r.entry, recipe.id, source, missing, raw, accepted, dropped))
     return out
 

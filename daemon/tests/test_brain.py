@@ -513,7 +513,7 @@ UNSURE = Thresholds(t_abs=0.0, ratio=1e9, t_min=0.0)
 async def test_judge_pick_is_handled_as_direct_with_its_checked_slots(tmp_path, svg):
     judge = FakeJudge(Verdict("demo-convert", {"input": str(svg), "width": 64}, latency_ms=300, prompt_tokens=400))
     h = Harness(tmp_path, FakeExecutor(), UNSURE, judge=judge)
-    say = say_of(await h.query("把那張圖 轉檔 一下 狀態"))
+    say = say_of(await h.query(f"把 {svg} 轉檔 一下 狀態"))
     assert judge.calls and "demo-convert" in judge.calls[0][1] and len(judge.calls[0][1]) == 3
     png = svg.with_suffix(".png")
     assert texts(say) == [
@@ -522,7 +522,7 @@ async def test_judge_pick_is_handled_as_direct_with_its_checked_slots(tmp_path, 
         f"proposal:執行 converter -w 64 -o '{png}' '{svg}'",
     ]
     [line] = h.routing()
-    assert line["query"] == "把那張圖 轉檔 一下 狀態" and line["stage1"]["kind"] == "clarify"
+    assert line["query"] == f"把 {svg} 轉檔 一下 狀態" and line["stage1"]["kind"] == "clarify"
     assert line["judge"]["choice"] == "demo-convert" and line["judge"]["latency_ms"] == 300 and line["judge"]["dropped"] == {}
     assert line["outcome"] == {"kind": "direct", "recipe": "demo-convert"}
     assert line["fts"] and line["sem"] is None
@@ -630,3 +630,45 @@ async def test_routing_record_clips_long_values_and_is_private(tmp_path):
     assert all(len(v) <= 500 for v in line["judge"]["dropped"].values())
     assert stat.S_IMODE(h.routing_path.stat().st_mode) == 0o600
     assert stat.S_IMODE(h.routing_path.parent.stat().st_mode) == 0o700
+
+
+READ_WITH_SLOT = recipe("demo-peek", "command", "窺看", """
+[slots.target]
+type     = "string"
+required = true
+ask      = "看哪一個？"
+
+[run]
+argv = ["peeker", "{target}"]
+
+[risk]
+level = "read"
+""")
+
+
+async def test_judge_cannot_invent_a_path_the_user_never_mentioned(tmp_path):
+    work = tmp_path / "work"
+    work.mkdir()
+    (work / "secret.svg").write_text("<svg/>")
+    (work / "other.svg").write_text("<svg/>")
+    judge = FakeJudge(Verdict("demo-convert", {"input": "secret.svg"}))
+    h = Harness(tmp_path, FakeExecutor(), UNSURE, judge=judge)
+    say = say_of(await h.query("轉檔 狀態", {"window.cwd": str(work)}))
+    assert texts(say) == ["report:判斷你要的是「demo-convert」。", "query:要轉哪個 SVG 檔？"]
+    assert "input" in h.routing()[0]["judge"]["dropped"]
+
+
+async def test_judge_value_from_the_users_words_still_needs_confirmation_even_for_a_read(tmp_path):
+    ex = FakeExecutor()
+    judge = FakeJudge(Verdict("demo-peek", {"target": "alpha"}))
+    h = Harness(tmp_path, ex, UNSURE, texts=[READ_WITH_SLOT, CURATED_READ], judge=judge)
+    say = say_of(await h.query("窺看 alpha 狀態"))
+    assert texts(say)[-1] == "proposal:執行 peeker alpha" and option_ids(say)[0] == "run" and ex.calls == []
+    assert say_of(await h.choose(say.turn, "run")) and ex.calls == [["peeker", "alpha"]]
+
+
+async def test_a_read_without_judged_values_still_runs_directly(tmp_path):
+    ex = FakeExecutor()
+    h = Harness(tmp_path, ex, DIRECT, texts=[READ_WITH_SLOT, CURATED_READ])
+    await h.query("狀態")
+    assert ex.calls == [["statuser"]]

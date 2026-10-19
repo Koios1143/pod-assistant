@@ -35,11 +35,12 @@ class Gate(Enum):
 DEFAULT_RISK = Risk(level="write")
 
 
-def gate(trust: str, level: RiskLevel, confirm: str = "auto") -> Gate:
-    """§5 的表：sudo 永遠不代為執行；imported／draft 一律確認；其餘 auto 時只有 read 直接執行。"""
+def gate(trust: str, level: RiskLevel, confirm: str = "auto", from_judge: bool = False) -> Gate:
+    """§5 的表：sudo 永遠不代為執行；imported／draft 一律確認；其餘 auto 時只有 read 直接執行。
+    有任何 slot 值來自小模型的判斷時也一律確認（§12 小模型判斷），不管 recipe 寫 never 還是 auto。"""
     if level == "sudo":
         return Gate.MANUAL
-    if trust in ("imported", "draft") or confirm == "always":
+    if trust in ("imported", "draft") or confirm == "always" or from_judge:
         return Gate.CONFIRM
     if confirm == "never":
         return Gate.AUTO

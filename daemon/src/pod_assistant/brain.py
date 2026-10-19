@@ -46,7 +46,7 @@ from .recipe import (
 )
 from .recipe import Say as RecipeSay
 from .router import Clarify, Decision, Direct, NoMatch, Ranked, Recall, Thresholds, decide
-from .slots import Filled, Invalid, Need, Unfillable, Values, accept, apply_defaults, as_path, base_dir, complete, parse_value, prefill
+from .slots import Filled, Invalid, Need, Unfillable, Values, accept, apply_defaults, as_path, base_dir, complete, parse_value, prefill, user_words
 from .template import Scope, Unbound, render_argv, render_regex, render_text
 
 Send = Callable[[ServerMessage], Awaitable[None]]
@@ -66,6 +66,7 @@ class Task:
     query: str
     context: Mapping[str, Any]
     values: Values
+    judged: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -319,7 +320,7 @@ class RouterBrain:
         judged: Values = {}
         dropped: dict[str, str] = {}
         if isinstance(final, Direct) and isinstance(verdict, judging.Verdict):
-            judged, dropped = accept(self.recipes[final.recipe_id].slots, verdict.slots, base_dir(ctx))
+            judged, dropped = accept(self.recipes[final.recipe_id].slots, verdict.slots, base_dir(ctx), user_words(q.text, ctx))
         self._record_routing(q, fts, sem, stage1, verdict, dropped, final)
         match final:
             case Direct(recipe_id=rid):
@@ -355,11 +356,13 @@ class RouterBrain:
         reply.add("report", "沒有 recipe 的請求本來會交給本地模型帶工具處理，但本地模型還沒有接上這個功能。")
 
     async def _handle(
-        self, turn: str, reply: Reply, recipe: RecipeBase, q: Query, seed: Values | None = None, judged: Values | None = None
+        self, turn: str, reply: Reply, recipe: RecipeBase, q: Query, seed: Values | None = None, judged: Values | None = None,
+        seed_judged: frozenset[str] = frozenset(),
     ) -> TaskState:
         ctx = q.context or {}
         given = {k: v for k, v in (seed or {}).items() if k in recipe.slots}
-        task = Task(recipe, q.text, ctx, prefill(recipe.slots, given, q.text, ctx, judged))
+        values, from_judge = prefill(recipe.slots, given, q.text, ctx, judged)
+        task = Task(recipe, q.text, ctx, values, from_judge | (seed_judged & given.keys()))
         missing = [c for c in recipe.requires.cmd if not self.executor.has_command(c)]
         if isinstance(recipe, AnswerRecipe):
             return self._answer(turn, reply, task, recipe, missing)
@@ -432,7 +435,7 @@ class RouterBrain:
             reply.add("report", f"「{offer.label}」{_install_line(r, missing)}")
             return Idle()
         cmds = (actions.command(offer.run, scope),)
-        if gate(r.trust, offer.run.risk) is Gate.MANUAL:
+        if gate(r.trust, offer.run.risk, from_judge=bool(task.judged)) is Gate.MANUAL:
             self._manual(reply, cmds)
             return Idle()
         reply.add("proposal", f"要{offer.label}嗎？")
@@ -463,7 +466,7 @@ class RouterBrain:
         if r.trust in ("imported", "draft"):
             reply.add("report", _untrusted_note(r))
         p = Proposal(task, cmds, risk.level, r.explain, bool(concept), after=r.after, undo=undo)
-        match gate(r.trust, risk.level, risk.confirm):
+        match gate(r.trust, risk.level, risk.confirm, bool(task.judged)):
             case Gate.MANUAL:
                 self._manual(reply, cmds)
                 return Idle()
@@ -564,7 +567,7 @@ class RouterBrain:
                             return AwaitingSlot(task, name, resume)
                     case RunStep():
                         p = Proposal(task, (actions.command(step, scope),), step.risk, resume=resume)
-                        match gate(r.trust, step.risk):
+                        match gate(r.trust, step.risk, from_judge=bool(task.judged)):
                             case Gate.MANUAL:
                                 self._manual(reply, p.commands)
                                 return Idle()
@@ -600,11 +603,11 @@ class RouterBrain:
                 if target is None:
                     reply.add("report", f"修正用的 recipe「{rid}」還沒有寫，目前只能說明到這裡。")
                     return Idle()
-                return await self._handle(turn, reply, target, Query(text=task.query, context=dict(task.context)), seed=task.values)
+                return await self._handle(turn, reply, target, Query(text=task.query, context=dict(task.context)), seed=task.values, seed_judged=task.judged)
             case fix:
                 cmds = (actions.command(fix, scope),)
                 p = Proposal(task, cmds, fix.risk)
-                match gate(r.trust, fix.risk):
+                match gate(r.trust, fix.risk, from_judge=bool(task.judged)):
                     case Gate.MANUAL:
                         self._manual(reply, cmds)
                         return Idle()
