@@ -2,11 +2,10 @@ import argparse
 import json
 import sys
 from collections.abc import Sequence
+from dataclasses import replace
 from pathlib import Path
 
-from dataclasses import replace
-
-from . import embed, evalset, index, lint, recall, route_eval, router
+from . import embed, evalset, index, judge, lint, recall, route_eval, router
 from .importers import emit, hyprland, navi, tldr
 from .recipe import recipe_json_schema
 
@@ -137,11 +136,33 @@ def _semantic_for_eval(root: Path, recipes: list, url: str) -> route_eval.Semant
     return search
 
 
+def _judge_for_eval(cache_path: Path, url: str, fresh_ms: list[float]) -> judge.HttpJudge:
+    """回應以請求內容的雜湊快取在 cache_path：掃門檻、重跑都不會再呼叫模型。錯誤不快取。"""
+    import time
+
+    cache: dict[str, dict] = json.loads(cache_path.read_text()) if cache_path.is_file() else {}
+    post = judge.http_transport(url, timeout=60.0)
+
+    def transport(body: dict) -> dict:
+        key = judge.body_key(body)
+        if key not in cache:
+            start = time.perf_counter()
+            resp = post(body)
+            ms = (time.perf_counter() - start) * 1000
+            fresh_ms.append(ms)
+            cache[key] = {**resp, "_wall_ms": ms}
+            cache_path.parent.mkdir(parents=True, exist_ok=True)
+            cache_path.write_text(json.dumps(cache, ensure_ascii=False))
+        return cache[key]
+
+    return judge.HttpJudge(url, transport=transport)
+
+
 def cmd_eval_route(args: argparse.Namespace) -> int:
     root = _require_root()
     if root is None:
         return 2
-    path = root / "eval" / "router.jsonl"
+    path = Path(args.file) if args.file else root / "eval" / "router.jsonl"
     report = evalset.check_file(path)
     if report.errors:
         print(f"{_display(path, root)} 有 {len(report.errors)} 個錯誤，請先跑 pod-dev eval check", file=sys.stderr)
@@ -153,7 +174,10 @@ def cmd_eval_route(args: argparse.Namespace) -> int:
     overrides = {k: getattr(args, k) for k in fields if getattr(args, k) is not None}
     if args.imported_prior is not None:
         overrides["prior"] = index.TrustPrior(imported=args.imported_prior, draft=args.imported_prior)
+    if args.judge_k is not None:
+        overrides["judge_k"] = args.judge_k
     th = replace(router.Thresholds(), **overrides)
+    accept = json.loads(Path(args.accept).read_text()) if args.accept else None
     modes = route_eval.MODES if args.mode == "all" else (args.mode,)
     semantic = _semantic_for_eval(root, recipes, args.url) if modes != ("fts",) else None
     if semantic is None:
@@ -161,7 +185,9 @@ def cmd_eval_route(args: argparse.Namespace) -> int:
     print(f"語料 {len(recipes)} 份 recipe；FTS 分數是 bm25（隨語料改變），語意分數是 cosine")
 
     entries = report.entries
-    baseline = route_eval.evaluate(entries, route_eval.rank_all(entries, idx, th), known, th, "fts")
+    if args.judge:
+        return _eval_route_judge(args, root, entries, recipes, idx, known, th, semantic, accept, modes[0])
+    baseline = route_eval.evaluate(entries, route_eval.rank_all(entries, idx, th), known, th, "fts", accept=accept)
     for mode in modes:
         chosen = th
         if args.grid:
@@ -170,12 +196,62 @@ def cmd_eval_route(args: argparse.Namespace) -> int:
             print("\n".join(route_eval.render_grid(points)))
             chosen = points[0].th
         recalls = route_eval.rank_all(entries, idx, chosen, None if mode == "fts" else semantic)
-        rows = route_eval.evaluate(entries, recalls, known, chosen, mode)
+        rows = route_eval.evaluate(entries, recalls, known, chosen, mode, accept=accept)
         print()
         print("\n".join(route_eval.render(rows, chosen, verbose=not args.quiet, mode=mode)))
         if mode != "fts":
             print()
             print("\n".join(route_eval.render_diff(baseline, rows, mode)))
+    return 0
+
+
+def _eval_route_judge(args, root, entries, recipes, idx, known, th, semantic, accept, mode) -> int:
+    """階段一單獨 vs 加上模型判斷；每句都先問一次模型（候選與門檻無關），掃門檻時重複使用。"""
+    by_id = {r.id: r for r in recipes}
+    fresh_ms: list[float] = []
+    cache = Path(args.judge_cache) if args.judge_cache else lint.private_data_dir(root) / "index" / "judge-cache.json"
+    j = _judge_for_eval(cache, args.judge_url, fresh_ms)
+    recalls = route_eval.rank_all(entries, idx, th, None if mode == "fts" else semantic)
+    verdicts: dict[str, route_eval.Judged] = {}
+    for e, rc in zip(entries, recalls, strict=True):
+        pool = [by_id[i] for i in route_eval.pool_for(mode, rc, th)]
+        try:
+            verdicts[e.id] = j.judge(e.query, e.context or {}, pool) if pool else judge.Verdict(None)
+        except judge.JudgeError as err:
+            verdicts[e.id] = judge.JudgeFailure(str(err))
+    failures = sum(isinstance(v, judge.JudgeFailure) for v in verdicts.values())
+    print(f"模型判斷：k={th.judge_k}，{len(verdicts)} 句，失敗 {failures}；快取 {cache}")
+
+    stage1_th = judged_th = th
+    if args.grid:
+        for label, vs in (("只有階段一", None), ("加上模型判斷", verdicts)):
+            points = route_eval.grid(mode, entries, idx, known, th, semantic, vs, accept)
+            print(f"\n（{label}）")
+            print("\n".join(route_eval.render_grid(points)))
+            if vs is None:
+                stage1_th = points[0].th
+            else:
+                judged_th = points[0].th
+    base = route_eval.evaluate(entries, recalls, known, stage1_th, mode, accept=accept)
+    rows = route_eval.evaluate(entries, recalls, known, judged_th, mode, verdicts, accept)
+    print()
+    print("\n".join(route_eval.render(base, stage1_th, verbose=False, mode=mode, label="（只有階段一）")))
+    print()
+    print("\n".join(route_eval.render(rows, judged_th, verbose=not args.quiet, mode=mode, label=f"（加上模型判斷 k={th.judge_k}）")))
+    print()
+    print("\n".join(route_eval.render_diff(base, rows, "加上模型判斷", "只有階段一")))
+    print()
+    all_judged = route_eval.evaluate(entries, recalls, known, th, mode, verdicts, accept)
+    print("\n".join(route_eval.render_judge(all_judged, fresh_ms)))
+
+    def extract(e, recipe):
+        try:
+            return j.judge(e.query, e.context or {}, [recipe], allow_none=False)
+        except judge.JudgeError as err:
+            return judge.JudgeFailure(str(err))
+
+    print()
+    print("\n".join(route_eval.render_slots(route_eval.slot_cases(rows, by_id, extract))))
     return 0
 
 
@@ -291,6 +367,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--imported-prior", type=float, help="imported 與 draft 的分數倍數")
     p.add_argument("--quiet", action="store_true", help="不列逐句結果")
     p.add_argument("--root", action="append", default=[], help="改用這些 recipe 目錄當語料（可重複）")
+    p.add_argument("--file", help="評估資料集；預設 eval/router.jsonl")
+    p.add_argument("--accept", help="第二種標記：JSON {句子 id: [也算對的 recipe id]}，給「recipe 尚未寫」的句子")
+    p.add_argument("--judge", action="store_true", help="加上階段二的模型判斷（呼叫 llama-swap；回應會快取）")
+    p.add_argument("--judge-k", type=int, help="交給模型的候選數，預設 Thresholds.judge_k")
+    p.add_argument("--judge-url", default=judge.DEFAULT_URL)
+    p.add_argument("--judge-cache", help="預設 private_data/index/judge-cache.json")
     p.set_defaults(func=cmd_eval_route)
 
     imp = top.add_parser("import", help="從本機設定或外部知識產生 recipe").add_subparsers(dest="source", required=True)

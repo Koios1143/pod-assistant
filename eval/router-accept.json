@@ -1,0 +1,13 @@
+{
+  "r008": ["tldr/nmcli-device/print-the-password-and-qr-code"],
+  "r014": ["tldr/nvidia-smi/display-more-detailed-gpu-information"],
+  "r020": ["hyprland-bind/brightness-down"],
+  "r024": ["tldr/upower/display-power-and-battery-information"],
+  "r028": ["tldr/pacman/empty-the-entire-pacman-cache"],
+  "r029": ["tldr/pacman/synchronize-and-update-all-packages"],
+  "r033": ["tldr/lsof/find-the-process-that-opened-a"],
+  "r038": ["tldr/yt-dlp/extract-audio-from-a-video-requires"],
+  "r041": ["tldr/gs/merge-pdf-files", "tldr/qpdf/merge-concatenate-all-the-pages-of"],
+  "r042": ["tldr/magick-convert/scale-an-image-to-50-of"],
+  "r052": ["tldr/ufw-status/show-whether-the-firewall-is-active"]
+}

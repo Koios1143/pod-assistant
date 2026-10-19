@@ -2,22 +2,43 @@
 
 每句的結果分成六類；「預期的 recipe 尚未寫」與 none 一樣，正確答案都是 NoMatch。
 四種模式：fts（只用關鍵字路，語意路不通時 daemon 的行為）與 router.FUSIONS 的三種組合。
+
+`--judge` 時每句先問一次小模型（候選是該模式排序的前 judge_k 名，與門檻無關），掃門檻時重複使用；
+階段一是 Clarify 的句子改用模型的選擇（`judge.resolve`，與 daemon 相同）。
+
+第二種標記（`--accept`）：「recipe 尚未寫」的句子，如果某份已有的 recipe（多半是 tldr）真的能完成，
+列在 accept 檔裡，選到它就算對；這些句子的正確答案從 NoMatch 變成那幾份 recipe。
 """
 
 import itertools
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from enum import Enum
 from typing import Literal
 
 from .evalset import EvalEntry
 from .index import RecipeIndex, TrustPrior
-from .router import FUSIONS, Clarify, Decision, Direct, NoMatch, Ranked, Recall, Thresholds, decide_fts
+from .judge import JudgeFailure, Verdict, asked_slots, resolve
+from .recipe import RecipeBase
+from .router import (
+    FUSIONS,
+    Clarify,
+    Decision,
+    Direct,
+    NoMatch,
+    Ranked,
+    Recall,
+    Thresholds,
+    decide_fts,
+    rrf,
+)
+from .slots import Values, accept, apply_defaults, base_dir, prefill
 
 Mode = Literal["fts", "semantic", "rrf", "hybrid"]
 MODES: tuple[Mode, ...] = ("fts", "semantic", "rrf", "hybrid")
 SemanticSearch = Callable[[str, int], Ranked | None]
+Judged = Verdict | JudgeFailure
 
 
 class Outcome(Enum):
@@ -47,29 +68,54 @@ COST = {
 class Row:
     entry: EvalEntry
     group: str  # hit | none | pending
+    answers: frozenset[str]  # 算對的 recipe；空集合代表正確答案是 NoMatch
     recall: Recall
+    pool: tuple[str, ...]  # 交給模型的候選
+    stage1: Decision
+    verdict: Judged | None
     decision: Decision
     outcome: Outcome
 
     @property
     def cost(self) -> int:
-        return COST[("hit" if self.group == "hit" else "none", self.outcome)]
+        return COST[("hit" if self.answers else "none", self.outcome)]
 
 
-def classify(expect_known: bool, expect: str, decision: Decision) -> Outcome:
+def classify(answers: frozenset[str], decision: Decision) -> Outcome:
     match decision:
         case Direct(recipe_id=rid):
-            return Outcome.DIRECT_CORRECT if expect_known and rid == expect else Outcome.DIRECT_WRONG
+            return Outcome.DIRECT_CORRECT if rid in answers else Outcome.DIRECT_WRONG
         case Clarify(candidates=cands):
-            return Outcome.CLARIFY_HIT if expect_known and expect in cands else Outcome.CLARIFY_MISS
+            return Outcome.CLARIFY_HIT if answers & set(cands) else Outcome.CLARIFY_MISS
         case NoMatch():
-            return Outcome.NOMATCH_WRONG if expect_known else Outcome.NOMATCH_CORRECT
+            return Outcome.NOMATCH_WRONG if answers else Outcome.NOMATCH_CORRECT
 
 
 def group_of(entry: EvalEntry, known: set[str]) -> str:
     if entry.expect in known:
         return "hit"
     return "none" if entry.expect == "none" else "pending"
+
+
+Accept = dict[str, list[str]]
+
+
+def answers_of(entry: EvalEntry, known: set[str], accept: Accept | None) -> frozenset[str]:
+    if entry.expect in known:
+        return frozenset({entry.expect})
+    return frozenset(rid for rid in (accept or {}).get(entry.id, []) if rid in known)
+
+
+def pool_for(mode: Mode, rc: Recall, th: Thresholds) -> tuple[str, ...]:
+    """與 router 的 Clarify 同一個排序：fts 用 bm25、semantic 用 cosine、rrf 與 hybrid 用 RRF。"""
+    match mode:
+        case "fts":
+            ranked = rc.fts
+        case "semantic":
+            ranked = rc.sem or []
+        case _:
+            ranked = rrf([rc.fts, rc.sem or []], th.rrf_k)
+    return tuple(rid for rid, _ in ranked[: th.judge_k])
 
 
 def rank_all(
@@ -85,12 +131,23 @@ def decide_as(mode: Mode, rc: Recall, th: Thresholds) -> Decision:
     return decide_fts(rc, th) if mode == "fts" else FUSIONS[mode](rc, th)
 
 
-def evaluate(entries: list[EvalEntry], recalls: list[Recall], known: set[str], th: Thresholds, mode: Mode = "fts") -> list[Row]:
+def evaluate(
+    entries: list[EvalEntry],
+    recalls: list[Recall],
+    known: set[str],
+    th: Thresholds,
+    mode: Mode = "fts",
+    verdicts: dict[str, Judged] | None = None,
+    accept: Accept | None = None,
+) -> list[Row]:
     rows = []
     for e, rc in zip(entries, recalls, strict=True):
-        d = decide_as(mode, rc, th)
-        g = group_of(e, known)
-        rows.append(Row(e, g, rc, d, classify(g == "hit", e.expect, d)))
+        stage1 = decide_as(mode, rc, th)
+        verdict = (verdicts or {}).get(e.id)
+        d = resolve(stage1, verdict)
+        answers = answers_of(e, known, accept)
+        pool = pool_for(mode, rc, th)
+        rows.append(Row(e, group_of(e, known), answers, rc, pool, stage1, verdict, d, classify(answers, d)))
     return rows
 
 
@@ -117,8 +174,11 @@ BOOST = (0.0, 0.025, 0.05, 0.075, 0.1)
 FUSED_T_MIN = (18.0, 22.0, 25.0, 30.0, 35.0, 40.0)
 
 
-def _point(mode: Mode, entries: list[EvalEntry], recalls: list[Recall], known: set[str], th: Thresholds) -> GridPoint:
-    rows = evaluate(entries, recalls, known, th, mode)
+def _point(
+    mode: Mode, entries: list[EvalEntry], recalls: list[Recall], known: set[str], th: Thresholds,
+    verdicts: dict[str, Judged] | None, accept: Accept | None,
+) -> GridPoint:
+    rows = evaluate(entries, recalls, known, th, mode, verdicts, accept)
     return GridPoint(mode, th, sum(r.cost for r in rows), Counter(r.outcome for r in rows))
 
 
@@ -157,14 +217,17 @@ def grid(
     known: set[str],
     base: Thresholds,
     semantic: SemanticSearch | None = None,
+    verdicts: dict[str, Judged] | None = None,
+    accept: Accept | None = None,
 ) -> list[GridPoint]:
-    """fts 另外掃 imported 的 trust 倍數（要重新排 FTS）；其餘模式用同一份召回結果掃 cosine 門檻。"""
-    priors = IMPORTED_PRIOR if mode == "fts" else (base.prior.imported,)
+    """fts 另外掃 imported 的 trust 倍數（要重新排 FTS）；其餘模式用同一份召回結果掃 cosine 門檻。
+    有 verdicts 時不掃 trust 倍數：模型的判斷是用預設倍數的候選問的。"""
+    priors = IMPORTED_PRIOR if mode == "fts" and verdicts is None else (base.prior.imported,)
     points = []
     for imp in priors:
         b = replace(base, prior=TrustPrior(imported=imp, draft=imp))
         recalls = rank_all(entries, index, b, None if mode == "fts" else semantic)
-        points.extend(_point(mode, entries, recalls, known, th) for th in _candidates(mode, b))
+        points.extend(_point(mode, entries, recalls, known, th, verdicts, accept) for th in _candidates(mode, b))
     return sorted(points, key=GridPoint.key)
 
 
@@ -199,8 +262,19 @@ def _decision(d: Decision) -> str:
             return "NoMatch"
 
 
-def render(rows: list[Row], th: Thresholds, verbose: bool = True, mode: Mode = "fts") -> list[str]:
-    out = [f"模式 {mode}；門檻：{_th(th, mode)}", ""]
+def _verdict(v: Judged | None) -> str:
+    match v:
+        case None:
+            return ""
+        case JudgeFailure(reason=reason):
+            return f"判斷失敗：{reason}"
+        case Verdict(choice=choice, slots=slots):
+            extra = f" slots={dict(slots)}" if slots else ""
+            return f"判斷 {choice or 'none'}{extra}（{v.latency_ms:.0f} ms）"
+
+
+def render(rows: list[Row], th: Thresholds, verbose: bool = True, mode: Mode = "fts", label: str = "") -> list[str]:
+    out = [f"模式 {mode}{label}；門檻：{_th(th, mode)}", ""]
     labels = {"hit": "預期已有的 recipe", "none": "預期 none", "pending": "預期的 recipe 尚未寫"}
     for group in ("hit", "none", "pending"):
         rs = [r for r in rows if r.group == group]
@@ -213,11 +287,16 @@ def render(rows: list[Row], th: Thresholds, verbose: bool = True, mode: Mode = "
         f"[none ＋ 尚未寫，一起算] n={len(negatives)}："
         + "、".join(f"{o.value} {counts[o]}" for o in Outcome if counts[o])
     )
+    accepted = [r for r in rows if r.group == "pending" and r.answers]
+    if accepted:
+        out.append(f"[第二種標記] {len(accepted)} 句「尚未寫」改成以已有的 recipe 為正解：" + "、".join(r.entry.id for r in accepted))
     out.append(f"總代價 {sum(r.cost for r in rows)}（Direct 錯誤 3、漏掉已有 recipe 2、Clarify 不含正解 2/1、Clarify 含正解 1）")
     if verbose:
         out.append("\n[逐句]")
         for r in rows:
             out.append(f"  {r.entry.id} {r.outcome.value:<14} {r.entry.query!r} 預期 {r.entry.expect}")
+            if r.stage1 != r.decision or r.verdict is not None:
+                out.append(f"      階段一 {_decision(r.stage1)}；{_verdict(r.verdict) or '沒有判斷'}")
             out.append(f"      → {_decision(r.decision)}")
             out.append(f"        FTS {_top(r.recall.fts)}")
             if r.recall.sem is not None:
@@ -244,9 +323,9 @@ def render_grid(points: list[GridPoint], n: int = 15) -> list[str]:
     return out
 
 
-def render_diff(base: list[Row], rows: list[Row], label: str) -> list[str]:
-    """逐句列出和基準（只用 FTS）結果不同的句子；代價變化為負代表變好。"""
-    out = [f"[{label} 與 FTS 基準不同的句子]"]
+def render_diff(base: list[Row], rows: list[Row], label: str, base_label: str = "FTS 基準") -> list[str]:
+    """逐句列出和基準結果不同的句子；代價變化為負代表變好。"""
+    out = [f"[{label} 與{base_label}不同的句子]"]
     changed = [(b, r) for b, r in zip(base, rows, strict=True) if _decision(b.decision) != _decision(r.decision)]
     for b, r in changed:
         delta = r.cost - b.cost
@@ -257,4 +336,90 @@ def render_diff(base: list[Row], rows: list[Row], label: str) -> list[str]:
     better = sum(1 for b, r in changed if r.cost < b.cost)
     worse = sum(1 for b, r in changed if r.cost > b.cost)
     out.append(f"  共 {len(changed)} 句不同：變好 {better}、變差 {worse}、代價相同 {len(changed) - better - worse}")
+    return out
+
+
+def _pct(xs: list[float], p: float) -> float:
+    xs = sorted(xs)
+    return xs[min(len(xs) - 1, int(round(p * (len(xs) - 1))))]
+
+
+def render_judge(rows: list[Row], fresh_ms: list[float]) -> list[str]:
+    """假設每一句都交給模型（不看門檻）時，它選得對不對；以及延遲。"""
+    out = ["[模型判斷，假設每一句都交給它]"]
+    tally: Counter[str] = Counter()
+    for r in rows:
+        v = r.verdict
+        if not isinstance(v, Verdict):
+            tally["判斷失敗"] += 1
+            continue
+        in_pool = bool(r.answers & set(r.pool))
+        if not r.answers:
+            tally["應 none：判 none" if v.choice is None else "應 none：選了某份（錯）"] += 1
+        elif v.choice in r.answers:
+            tally["應命中：選對"] += 1
+        elif not in_pool:
+            tally["應命中但正解不在候選裡：" + ("判 none" if v.choice is None else "選了別的")] += 1
+        else:
+            tally["應命中：" + ("判 none（錯）" if v.choice is None else "選錯")] += 1
+    for k, n in sorted(tally.items()):
+        out.append(f"  {k}：{n}")
+    verdicts = [r.verdict for r in rows if isinstance(r.verdict, Verdict)]
+    lat = [v.latency_ms for v in verdicts]
+    toks = [v.prompt_tokens for v in verdicts if v.prompt_tokens is not None]
+    if lat:
+        out.append(f"  延遲（每句第一次呼叫時量的，n={len(lat)}）：中位數 {_pct(lat, 0.5):.0f} ms、p90 {_pct(lat, 0.9):.0f} ms、最大 {max(lat):.0f} ms")
+    if fresh_ms:
+        out.append(f"  這次實際呼叫 {len(fresh_ms)} 次：中位數 {_pct(fresh_ms, 0.5):.0f} ms、p90 {_pct(fresh_ms, 0.9):.0f} ms")
+    if toks:
+        out.append(f"  prompt token：中位數 {_pct(toks, 0.5):.0f}、最大 {max(toks)}")
+    return out
+
+
+@dataclass(frozen=True)
+class SlotCase:
+    entry: EvalEntry
+    recipe_id: str
+    source: str  # 判斷時一起抽 | 只抽 slot
+    missing: list[str]  # 會問使用者、但確定的抽取與情境都填不到的 slot
+    raw: Mapping[str, object] | None
+    accepted: Values
+    dropped: dict[str, str]
+
+
+Extract = Callable[[EvalEntry, RecipeBase], Judged]
+
+
+def slot_cases(rows: list[Row], recipes: Mapping[str, RecipeBase], extract: Extract | None) -> list[SlotCase]:
+    """最後是 Direct 的句子：模型選的就看它一起抽的 slot；階段一 Direct 的，有該問的 slot 沒填到才另外問（extract）。"""
+    out = []
+    for r in rows:
+        if not isinstance(r.decision, Direct):
+            continue
+        recipe = recipes[r.decision.recipe_id]
+        ctx = r.entry.context or {}
+        filled = apply_defaults(recipe.slots, prefill(recipe.slots, {}, r.entry.query, ctx))
+        missing = [n for n in asked_slots(recipe) if n not in filled]
+        if isinstance(r.stage1, Clarify) and isinstance(r.verdict, Verdict):
+            source, verdict = "判斷時一起抽", r.verdict
+        elif missing and extract is not None:
+            source, verdict = "只抽 slot", extract(r.entry, recipe)
+        else:
+            continue
+        raw = dict(verdict.slots) if isinstance(verdict, Verdict) else None
+        accepted, dropped = accept(recipe.slots, raw or {}, base_dir(ctx))
+        out.append(SlotCase(r.entry, recipe.id, source, missing, raw, accepted, dropped))
+    return out
+
+
+def render_slots(cases: list[SlotCase]) -> list[str]:
+    out = ["[slot 抽取]"]
+    for c in cases:
+        still = [n for n in c.missing if n not in c.accepted]
+        out.append(f"  {c.entry.id} {c.entry.query!r} → {c.recipe_id}（{c.source}）")
+        out.append(f"      模型 {c.raw if c.raw is not None else '（失敗）'}；檢查後採用 {c.accepted}"
+                   + (f"；丟掉 {c.dropped}" if c.dropped else ""))
+        out.append(f"      本來會問 {c.missing or '（無）'}；仍要問 {still or '（無）'}；標記的 slots {c.entry.slots or '（無）'}")
+    if len(out) == 1:
+        out.append("  （沒有需要的句子）")
     return out
