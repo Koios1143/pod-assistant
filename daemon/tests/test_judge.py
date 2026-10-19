@@ -1,4 +1,6 @@
 import json
+import threading
+import time
 import tomllib
 import urllib.request
 from http.client import BadStatusLine, IncompleteRead, RemoteDisconnected
@@ -191,7 +193,8 @@ def test_http_exceptions_that_are_not_oserror_become_judge_errors(monkeypatch, c
         HttpJudge().judge("q", {}, cands)
 
 
-def test_leg_returns_failure_and_opens_retry_window_for_malformed_replies(cands):
+@pytest.mark.asyncio
+async def test_leg_returns_failure_and_opens_retry_window_for_malformed_replies(cands):
     now = [0.0]
     calls = []
 
@@ -200,8 +203,8 @@ def test_leg_returns_failure_and_opens_retry_window_for_malformed_replies(cands)
         return {"choices": [{"message": {"content": None}, "finish_reason": "stop"}]}
 
     leg = JudgeLeg(HttpJudge(transport=transport), retry_after=60, clock=lambda: now[0])
-    assert isinstance(leg.ask("q", {}, cands), JudgeFailure)
-    assert isinstance(leg.ask("q", {}, cands), JudgeFailure) and len(calls) == 1
+    assert isinstance(await leg.ask("q", {}, cands), JudgeFailure)
+    assert isinstance(await leg.ask("q", {}, cands), JudgeFailure) and len(calls) == 1
 
 
 def test_none_is_rejected_when_not_allowed(cands):
@@ -222,15 +225,40 @@ class Flaky:
         return Verdict("conv")
 
 
-def test_leg_waits_before_retrying_after_a_failure(cands):
+class Stalled:
+    """A server that trickles bytes: each socket read is within the timeout, the call as a whole never ends."""
+
+    def __init__(self):
+        self.release = threading.Event()
+        self.calls = 0
+
+    def judge(self, query, context, candidates, allow_none=True):
+        self.calls += 1
+        self.release.wait(5)
+        return Verdict("conv")
+
+
+@pytest.mark.asyncio
+async def test_total_deadline_turns_a_stalled_call_into_a_failure_and_a_retry_window(cands):
+    inner = Stalled()
+    leg = JudgeLeg(inner, retry_after=60, deadline=0.05)
+    start = time.monotonic()
+    assert isinstance(await leg.ask("q", {}, cands), JudgeFailure)
+    assert time.monotonic() - start < 1
+    assert isinstance(await leg.ask("q", {}, cands), JudgeFailure) and inner.calls == 1
+    inner.release.set()
+
+
+@pytest.mark.asyncio
+async def test_leg_waits_before_retrying_after_a_failure(cands):
     now = [0.0]
     inner = Flaky()
     leg = JudgeLeg(inner, retry_after=60, clock=lambda: now[0])
-    assert isinstance(leg.ask("q", {}, cands), JudgeFailure)
-    assert isinstance(leg.ask("q", {}, cands), JudgeFailure) and inner.calls == 1
+    assert isinstance(await leg.ask("q", {}, cands), JudgeFailure)
+    assert isinstance(await leg.ask("q", {}, cands), JudgeFailure) and inner.calls == 1
     inner.fail = False
     now[0] = 61
-    assert leg.ask("q", {}, cands) == Verdict("conv")
+    assert await leg.ask("q", {}, cands) == Verdict("conv")
 
 
 def test_resolve():

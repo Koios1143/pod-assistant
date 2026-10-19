@@ -304,7 +304,7 @@ class RouterBrain:
         verdict = None
         if isinstance(stage1, Clarify) and self.judge is not None:
             pool = [self.recipes[i] for i in stage1.pool]
-            verdict = await asyncio.to_thread(self.judge.ask, q.text, ctx, pool)
+            verdict = await self.judge.ask(q.text, ctx, pool)
         final = judging.resolve(stage1, verdict)
         judged: Values = {}
         dropped: dict[str, str] = {}
@@ -620,7 +620,8 @@ def build(root: Path, thresholds: Thresholds = Thresholds()) -> RouterBrain:
     leg = embed.SemanticLeg(embedder, sem)
     if missing:
         leg.fill_in_background(recipes, cache)
+    http_judge = judging.HttpJudge()
     return RouterBrain(
         recipes, ProcessExecutor(), JsonlLog(history / "actions.jsonl"), thresholds, leg,
-        judging.JudgeLeg(judging.HttpJudge()), JsonlLog(history / "routing.jsonl"),
+        judging.JudgeLeg(http_judge, deadline=http_judge.timeout), JsonlLog(history / "routing.jsonl"),
     )

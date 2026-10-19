@@ -1,4 +1,5 @@
 import json
+import threading
 from pathlib import Path
 
 import pytest
@@ -583,3 +584,17 @@ async def test_malformed_judge_reply_gives_the_clarify_list(tmp_path, response):
     say = say_of(await h.query("轉檔 狀態"))
     assert texts(say) == ["query:你是指哪一個？"] and option_ids(say)[-1] == "none"
     assert "error" in h.routing()[0]["judge"]
+
+
+async def test_stalled_judge_hits_the_total_deadline_and_the_user_gets_the_clarify_list(tmp_path):
+    class Stalled:
+        def judge(self, query, context, candidates, allow_none=True):
+            release.wait(5)
+            return Verdict("demo-convert")
+
+    release = threading.Event()
+    h = Harness(tmp_path, FakeExecutor(), UNSURE, judge=Stalled())
+    h.brain.judge.deadline = 0.05
+    say = say_of(await h.query("轉檔 狀態"))
+    release.set()
+    assert texts(say) == ["query:你是指哪一個？"] and "超過總時限" in h.routing()[0]["judge"]["error"]

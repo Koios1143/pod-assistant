@@ -11,6 +11,7 @@
   （`slots.accept`）。句子與情境放在 user 訊息裡，當資料，不當指令
 """
 
+import asyncio
 import hashlib
 import http.client
 import json
@@ -257,28 +258,39 @@ class HttpJudge:
 
 
 class JudgeLeg:
-    """daemon 用的判斷：失敗時回 JudgeFailure，之後 retry_after 秒內不再呼叫（同 embed.SemanticLeg）。"""
+    """daemon 用的判斷：失敗時回 JudgeFailure，之後 retry_after 秒內不再呼叫（同 embed.SemanticLeg）。
 
-    def __init__(self, judge: Judge, retry_after: float = 60.0, clock: Callable[[], float] = time.monotonic) -> None:
+    deadline 是整個呼叫的總時限（HttpJudge.timeout 只限單次 socket 讀取，伺服器一直慢慢吐資料時擋不住）。
+    逾時後執行緒會自己跑完（socket timeout 會收掉它），它的結果不採用，也不動重試的時間窗。"""
+
+    def __init__(
+        self, judge: Judge, retry_after: float = 60.0, clock: Callable[[], float] = time.monotonic, deadline: float | None = None
+    ) -> None:
         self.judge = judge
         self.retry_after = retry_after
+        self.deadline = deadline
         self._clock = clock
         self._down_until: float | None = None
 
-    def ask(self, query: str, context: Mapping[str, Any], candidates: Sequence[RecipeBase], allow_none: bool = True) -> Verdict | JudgeFailure:
+    async def ask(self, query: str, context: Mapping[str, Any], candidates: Sequence[RecipeBase], allow_none: bool = True) -> Verdict | JudgeFailure:
         if self._down_until is not None and self._clock() < self._down_until:
             return JudgeFailure("judge unavailable; waiting to retry")
         try:
-            verdict = self.judge.judge(query, context, candidates, allow_none)
+            verdict = await asyncio.wait_for(asyncio.to_thread(self.judge.judge, query, context, candidates, allow_none), self.deadline)
+        except TimeoutError:
+            return self._failed(JudgeError(f"超過總時限 {self.deadline:g} 秒"))
         except JudgeError as e:
-            if self._down_until is None:
-                log.warning("judge unavailable, falling back to asking the user: %s", e)
-            self._down_until = self._clock() + self.retry_after
-            return JudgeFailure(str(e))
+            return self._failed(e)
         if self._down_until is not None:
             log.info("judge available again")
             self._down_until = None
         return verdict
+
+    def _failed(self, e: JudgeError) -> JudgeFailure:
+        if self._down_until is None:
+            log.warning("judge unavailable, falling back to asking the user: %s", e)
+        self._down_until = self._clock() + self.retry_after
+        return JudgeFailure(str(e))
 
 
 def resolve(decision: Decision, verdict: Verdict | JudgeFailure | None) -> Decision:
