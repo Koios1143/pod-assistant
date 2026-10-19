@@ -1,8 +1,9 @@
 # llama-swap config for Pod. Served by config/systemd/llama-swap.service on 127.0.0.1:8080.
 # Models come from the Hugging Face cache (`-hf repo:quant --offline`); download one once with
 # `llama-server -hf <repo>:<quant>` before listing it here.
-# All models run on the CPU (-ngl 0): the llama.cpp build has no CUDA backend, and keeping
-# models off the RTX 4060 lets the dGPU stay asleep.
+# The 4B chat models run on the RTX 4060 (-ngl 99) and unload after their ttl so the dGPU can sleep.
+# The embedding model stays on the CPU: it is loaded all the time and every Pod query uses it, so on
+# the GPU it would keep the dGPU awake for good.
 
 healthCheckTimeout: 120
 logLevel: info
@@ -13,15 +14,18 @@ performance:
   disabled: true
 
 macros:
-  "llama-server": "${env.HOME}/llama.cpp/build/bin/llama-server --host 127.0.0.1 --port ${PORT} --offline -ngl 0"
+  "llama-server": "${env.HOME}/llama.cpp/build/bin/llama-server --host 127.0.0.1 --port ${PORT} --offline"
 
 models:
   "qwen3-embedding":
     name: "Qwen3-Embedding-0.6B Q8_0"
     # Recipe texts and queries are short. The KV cache is shared by the slots, so 2048 tokens keep
     # it near 230 MB; --ubatch-size must hold a whole input, since one input is one micro-batch.
+    # Hiding CUDA keeps this always-loaded process from opening the dGPU at all.
+    env:
+      - "CUDA_VISIBLE_DEVICES="
     cmd: |
-      ${llama-server}
+      ${llama-server} -ngl 0 --device none
       -hf Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0
       --embedding --pooling last
       --ctx-size 2048 --parallel 4 --batch-size 2048 --ubatch-size 2048
@@ -31,7 +35,7 @@ models:
   "qwen3-4b-instruct":
     name: "Qwen3-4B-Instruct-2507 Q4_K_M"
     cmd: |
-      ${llama-server}
+      ${llama-server} -ngl 99 -fa on
       -hf unsloth/Qwen3-4B-Instruct-2507-GGUF:Q4_K_M
       --jinja --ctx-size 8192 --parallel 1
       --temp 0.7 --top-p 0.8 --top-k 20 --min-p 0
@@ -40,7 +44,7 @@ models:
   "qwen3-4b-thinking":
     name: "Qwen3-4B-Thinking-2507 Q4_K_M"
     cmd: |
-      ${llama-server}
+      ${llama-server} -ngl 99 -fa on
       -hf unsloth/Qwen3-4B-Thinking-2507-GGUF:Q4_K_M
       --jinja --ctx-size 16384 --parallel 1
       --temp 0.6 --top-p 0.95 --top-k 20 --min-p 0
@@ -58,7 +62,7 @@ routing:
           exclusive: false
           members:
             - "qwen3-embedding"
-        # Only one 4B model at a time; RAM is the limit on this laptop.
+        # Only one 4B model at a time; both together would not fit in the 8 GB of VRAM with their KV caches.
         "chat":
           swap: true
           exclusive: false
