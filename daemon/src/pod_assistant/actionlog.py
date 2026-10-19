@@ -1,11 +1,20 @@
-"""操作紀錄（§11）：Pod 每執行一個有副作用的指令，就在 actions.jsonl 追加一行。"""
+"""private_data/history/ 底下的紀錄，一行一筆 JSON：
+
+- actions.jsonl（§11）：Pod 每執行一個有副作用的指令追加一行（ActionRecord）
+- routing.jsonl（§12）：每句交給 router 的 query 追加一行（RoutingRecord）：階段一的結果與分數、模型判斷、最後的結果
+"""
 
 import json
 from dataclasses import asdict, dataclass
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 from .recipe import RiskLevel
+
+
+def now() -> str:
+    return datetime.now().astimezone().isoformat(timespec="seconds")
 
 
 @dataclass(frozen=True)
@@ -22,14 +31,25 @@ class ActionRecord:
 
     @staticmethod
     def now() -> str:
-        return datetime.now().astimezone().isoformat(timespec="seconds")
+        return now()
 
 
-class ActionLog:
+@dataclass(frozen=True)
+class RoutingRecord:
+    ts: str
+    query: str
+    fts: list[tuple[str, float]]
+    sem: list[tuple[str, float]] | None
+    stage1: dict[str, Any]
+    judge: dict[str, Any] | None
+    outcome: dict[str, Any]
+
+
+class JsonlLog:
     def __init__(self, path: Path) -> None:
         self.path = path
 
-    def append(self, record: ActionRecord) -> None:
+    def append(self, record: ActionRecord | RoutingRecord) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self.path.open("a", encoding="utf-8") as f:
             f.write(json.dumps(asdict(record), ensure_ascii=False) + "\n")

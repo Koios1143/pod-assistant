@@ -125,11 +125,11 @@ async def test_hello_gets_current_state(server):
 
 
 async def test_router_brain_over_the_socket(tmp_path):
-    from pod_assistant.actionlog import ActionLog
+    from pod_assistant.actionlog import JsonlLog
     from pod_assistant.brain import RouterBrain
     from pod_assistant.executor import ProcessExecutor
 
-    brain = RouterBrain([], ProcessExecutor(), ActionLog(tmp_path / "actions.jsonl"))
+    brain = RouterBrain([], ProcessExecutor(), JsonlLog(tmp_path / "actions.jsonl"))
     s = Server(tmp_path / "pod" / "daemon.sock", brain)
     await s.start()
     try:

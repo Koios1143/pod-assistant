@@ -1,9 +1,10 @@
 """真的大腦：召回 → 判斷 → 依 recipe 的 kind 處理，並維護精簡的任務狀態。
 
-還沒有 LLM。spec 要用 LLM 的地方，這裡做不用 LLM 的誠實版本，並讓 Pod 說出來：
+LLM 目前只接上階段二的判斷。其餘 spec 要用 LLM 的地方，這裡做不用 LLM 的誠實版本，並讓 Pod 說出來：
 - 階段一召回 → FTS ＋ embedding（語意路不通時只用 FTS）
-- 階段二判斷 → router.decide 的 Clarify（列出前幾名讓使用者選）
-- 從句子抽 slot → slots.from_sentence 只做確定的抽取，其餘用 ask
+- 階段二判斷 → router.decide；規則沒把握（Clarify）時交給 4B Instruct（judge.py）選一個或判定 none，
+  同時抽 slot。模型不通時才把前幾名列給使用者選
+- 從句子抽 slot → slots.from_sentence 只做確定的抽取；模型判斷時一起抽的值經過 slots.accept 才採用；其餘用 ask
 - playbook 的 interpret → 略過；escalate → 列出裁切後的證據，說明本地模型與地堡還沒有接上
 - after.on_fail = escalate → 回報 exit code 與 stderr 的最後幾行
 """
@@ -17,9 +18,17 @@ from pathlib import Path
 from typing import Any
 
 from . import actions, embed, index, lint
-from .actionlog import ActionLog, ActionRecord
+from . import judge as judging
+from .actionlog import ActionRecord, JsonlLog, RoutingRecord, now
 from .actions import DEFAULT_RISK, Gate, display, explain_lines, gate
-from .executor import COLLECT_TIMEOUT, DEFAULT_TIMEOUT, Command, Executor, ProcessExecutor, Result
+from .executor import (
+    COLLECT_TIMEOUT,
+    DEFAULT_TIMEOUT,
+    Command,
+    Executor,
+    ProcessExecutor,
+    Result,
+)
 from .playbook import case_holds, trim
 from .protocol import Choose, Option, Query, Say, Segment, ServerMessage, State
 from .recipe import (
@@ -42,8 +51,30 @@ from .recipe import (
     Slot,
 )
 from .recipe import Say as RecipeSay
-from .router import Clarify, Direct, NoMatch, Recall, Thresholds, decide
-from .slots import Filled, Invalid, Need, Unfillable, Values, apply_defaults, as_path, base_dir, complete, parse_value, prefill
+from .router import (
+    Clarify,
+    Decision,
+    Direct,
+    NoMatch,
+    Ranked,
+    Recall,
+    Thresholds,
+    decide,
+)
+from .slots import (
+    Filled,
+    Invalid,
+    Need,
+    Unfillable,
+    Values,
+    accept,
+    apply_defaults,
+    as_path,
+    base_dir,
+    complete,
+    parse_value,
+    prefill,
+)
 from .template import Scope, Unbound, render_argv, render_regex, render_text
 
 Send = Callable[[ServerMessage], Awaitable[None]]
@@ -197,18 +228,49 @@ def _tail(text: str, n: int) -> str:
     return "\n".join(text.strip().splitlines()[-n:])
 
 
+def _decision_json(d: Decision) -> dict[str, Any]:
+    match d:
+        case Direct(recipe_id=rid):
+            return {"kind": "direct", "recipe": rid}
+        case Clarify(candidates=cands, pool=pool):
+            return {"kind": "clarify", "candidates": list(cands), "pool": list(pool)}
+        case NoMatch():
+            return {"kind": "nomatch"}
+
+
+def _verdict_json(v: "judging.Verdict | judging.JudgeFailure | None", dropped: Mapping[str, str]) -> dict[str, Any] | None:
+    match v:
+        case None:
+            return None
+        case judging.JudgeFailure(reason=reason):
+            return {"error": reason}
+        case judging.Verdict():
+            return {
+                "choice": v.choice, "slots": dict(v.slots), "dropped": dict(dropped),
+                "latency_ms": round(v.latency_ms), "prompt_tokens": v.prompt_tokens,
+            }
+
+
+def _top(r: Ranked | None, n: int = 3) -> list[tuple[str, float]] | None:
+    return None if r is None else [(rid, round(score, 4)) for rid, score in r[:n]]
+
+
 class RouterBrain:
     def __init__(
         self,
         recipes: list[RecipeBase],
         executor: Executor,
-        log: ActionLog,
+        log: JsonlLog,
         thresholds: Thresholds = Thresholds(),
         semantic: embed.SemanticLeg | None = None,
+        judge: judging.JudgeLeg | None = None,
+        routing: JsonlLog | None = None,
     ) -> None:
         self.recipes = {r.id: r for r in recipes}
         self.index = index.RecipeIndex(recipes)
         self.semantic = semantic
+        self.judge = judge
+        self.routing = routing
         self.executor = executor
         self.log = log
         self.th = thresholds
@@ -263,11 +325,32 @@ class RouterBrain:
 
 
     async def _route(self, turn: str, reply: Reply, q: Query) -> TaskState:
+        """on_query 已經先送出 thinking，所以模型冷啟動（約 3 秒）時 Pod 看起來在想，不是當掉。"""
+        ctx = q.context or {}
         fts = self.index.search(q.text, self.th.recall_k, self.th.prior)
         sem = await asyncio.to_thread(self.semantic.search, q.text, self.th.recall_k) if self.semantic else None
-        match decide(Recall(fts, sem), self.th):
+        stage1 = decide(Recall(fts, sem), self.th)
+        verdict = None
+        if isinstance(stage1, Clarify) and self.judge is not None:
+            pool = [self.recipes[i] for i in stage1.pool]
+            verdict = await asyncio.to_thread(self.judge.ask, q.text, ctx, pool)
+        final = judging.resolve(stage1, verdict)
+        judged: Values = {}
+        dropped: dict[str, str] = {}
+        if isinstance(final, Direct) and isinstance(verdict, judging.Verdict):
+            judged, dropped = accept(self.recipes[final.recipe_id].slots, verdict.slots, base_dir(ctx))
+        if self.routing is not None:
+            self.routing.append(
+                RoutingRecord(
+                    ts=now(), query=q.text, fts=_top(fts) or [], sem=_top(sem), stage1=_decision_json(stage1),
+                    judge=_verdict_json(verdict, dropped), outcome=_decision_json(final),
+                )
+            )
+        match final:
             case Direct(recipe_id=rid):
-                return await self._handle(turn, reply, self.recipes[rid], q)
+                if verdict is not None:
+                    reply.add("report", f"判斷你要的是「{self.recipes[rid].title}」。")
+                return await self._handle(turn, reply, self.recipes[rid], q, judged=judged)
             case Clarify(candidates=ids):
                 reply.add("query", "你是指哪一個？")
                 return AwaitingChoice(turn, ClarifyChoice(tuple(self.recipes[i] for i in ids), q))
@@ -277,12 +360,14 @@ class RouterBrain:
 
     def _no_match(self, reply: Reply) -> None:
         reply.add("report", "沒有找到符合這個需求的 recipe。")
-        reply.add("report", "這類請求本來會交給本地模型處理，但本地模型還沒有接上這個功能。")
+        reply.add("report", "沒有 recipe 的請求本來會交給本地模型帶工具處理，但本地模型還沒有接上這個功能。")
 
-    async def _handle(self, turn: str, reply: Reply, recipe: RecipeBase, q: Query, seed: Values | None = None) -> TaskState:
+    async def _handle(
+        self, turn: str, reply: Reply, recipe: RecipeBase, q: Query, seed: Values | None = None, judged: Values | None = None
+    ) -> TaskState:
         ctx = q.context or {}
         given = {k: v for k, v in (seed or {}).items() if k in recipe.slots}
-        task = Task(recipe, q.text, ctx, prefill(recipe.slots, given, q.text, ctx))
+        task = Task(recipe, q.text, ctx, prefill(recipe.slots, given, q.text, ctx, judged))
         missing = [c for c in recipe.requires.cmd if not self.executor.has_command(c)]
         if isinstance(recipe, AnswerRecipe):
             return self._answer(turn, reply, task, recipe, missing)
@@ -557,11 +642,14 @@ class RouterBrain:
 def build(root: Path, thresholds: Thresholds = Thresholds()) -> RouterBrain:
     """向量快取裡缺的 recipe 在背景補算；補完之前它們只能靠 FTS 找到。"""
     recipes = index.load_recipes(index.router_roots(root))
-    log = ActionLog(lint.private_data_dir(root) / "history" / "actions.jsonl")
+    history = lint.private_data_dir(root) / "history"
     cache = embed.VectorCache(embed.cache_path(root))
     embedder = embed.HttpEmbedder(timeout=10.0)
     sem, missing = embed.load_index(recipes, embedder.model, cache)
     leg = embed.SemanticLeg(embedder, sem)
     if missing:
         leg.fill_in_background(recipes, cache)
-    return RouterBrain(recipes, ProcessExecutor(), log, thresholds, leg)
+    return RouterBrain(
+        recipes, ProcessExecutor(), JsonlLog(history / "actions.jsonl"), thresholds, leg,
+        judging.JudgeLeg(judging.HttpJudge()), JsonlLog(history / "routing.jsonl"),
+    )

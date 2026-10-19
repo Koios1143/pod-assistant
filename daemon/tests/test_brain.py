@@ -5,9 +5,10 @@ import pytest
 from fake_embed import FakeEmbedder
 
 from pod_assistant import embed, lint
-from pod_assistant.actionlog import ActionLog
+from pod_assistant.actionlog import JsonlLog
 from pod_assistant.brain import RouterBrain
 from pod_assistant.executor import Result
+from pod_assistant.judge import JudgeError, JudgeLeg, Verdict
 from pod_assistant.protocol import Choose, Query, Say, State
 from pod_assistant.router import Thresholds
 
@@ -193,7 +194,7 @@ class FakeExecutor:
 
 
 class Harness:
-    def __init__(self, tmp_path: Path, executor: FakeExecutor, thresholds: Thresholds, texts=ALL, embedder=None):
+    def __init__(self, tmp_path: Path, executor: FakeExecutor, thresholds: Thresholds, texts=ALL, embedder=None, judge=None):
         for i, text in enumerate(texts):
             (tmp_path / "recipes" / f"r{i}.toml").parent.mkdir(parents=True, exist_ok=True)
             (tmp_path / "recipes" / f"r{i}.toml").write_text(text, encoding="utf-8")
@@ -207,7 +208,9 @@ class Harness:
             cache = embed.VectorCache(tmp_path / "private" / "index" / "embeddings.sqlite")
             embed.fill_missing(recipes, embedder, cache)
             semantic = embed.SemanticLeg(embedder, embed.load_index(recipes, embedder.model, cache)[0])
-        self.brain = RouterBrain(recipes, executor, ActionLog(self.log_path), thresholds, semantic)
+        self.routing_path = tmp_path / "private" / "history" / "routing.jsonl"
+        leg = JudgeLeg(judge) if judge is not None else None
+        self.brain = RouterBrain(recipes, executor, JsonlLog(self.log_path), thresholds, semantic, leg, JsonlLog(self.routing_path))
         self.sent: list = []
 
     async def send(self, msg):
@@ -222,6 +225,9 @@ class Harness:
         start = len(self.sent)
         await self.brain.on_choose(Choose(turn=turn, option=option), self.send)
         return self.sent[start:]
+
+    def routing(self) -> list[dict]:
+        return [json.loads(line) for line in self.routing_path.read_text().splitlines()]
 
     def actions(self) -> list[dict]:
         if not self.log_path.exists():
@@ -481,3 +487,73 @@ async def test_embedder_failure_falls_back_to_keywords(tmp_path):
     emb.fail = True
     assert texts(say_of(await h.query("截圖")))[0] == "report:截圖要按 Print。"
     assert texts(say_of(await h.query("截一張圖")))[0] == "report:沒有找到符合這個需求的 recipe。"
+
+
+class FakeJudge:
+    """The model's side of judge.py: returns a fixed verdict (or raises) and records what it was shown."""
+
+    def __init__(self, verdict=None, error=None):
+        self.verdict = verdict
+        self.error = error
+        self.calls: list[tuple[str, list[str]]] = []
+
+    def judge(self, query, context, candidates, allow_none=True):
+        self.calls.append((query, [r.id for r in candidates]))
+        if self.error:
+            raise JudgeError(self.error)
+        return self.verdict
+
+
+UNSURE = Thresholds(t_abs=0.0, ratio=1e9, t_min=0.0)
+
+
+async def test_judge_pick_is_handled_as_direct_with_its_checked_slots(tmp_path, svg):
+    judge = FakeJudge(Verdict("demo-convert", {"input": str(svg), "width": 64}, latency_ms=300, prompt_tokens=400))
+    h = Harness(tmp_path, FakeExecutor(), UNSURE, judge=judge)
+    say = say_of(await h.query("把那張圖 轉檔 一下 狀態"))
+    assert judge.calls and "demo-convert" in judge.calls[0][1] and len(judge.calls[0][1]) == 3
+    png = svg.with_suffix(".png")
+    assert texts(say) == [
+        "report:判斷你要的是「demo-convert」。",
+        "report:向量圖要先點陣化。",
+        f"proposal:執行 converter -w 64 -o '{png}' '{svg}'",
+    ]
+    [line] = h.routing()
+    assert line["query"] == "把那張圖 轉檔 一下 狀態" and line["stage1"]["kind"] == "clarify"
+    assert line["judge"]["choice"] == "demo-convert" and line["judge"]["latency_ms"] == 300 and line["judge"]["dropped"] == {}
+    assert line["outcome"] == {"kind": "direct", "recipe": "demo-convert"}
+    assert line["fts"] and line["sem"] is None
+
+
+async def test_judge_slot_that_fails_the_checks_is_dropped_and_asked(tmp_path):
+    judge = FakeJudge(Verdict("demo-convert", {"input": str(tmp_path / "missing.svg")}))
+    h = Harness(tmp_path, FakeExecutor(), UNSURE, judge=judge)
+    say = say_of(await h.query("轉檔 狀態"))
+    assert texts(say) == ["report:判斷你要的是「demo-convert」。", "query:要轉哪個 SVG 檔？"]
+    assert "input" in h.routing()[0]["judge"]["dropped"]
+
+
+async def test_judge_none_is_no_match(tmp_path):
+    h = Harness(tmp_path, FakeExecutor(), UNSURE, judge=FakeJudge(Verdict(None)))
+    say = say_of(await h.query("轉檔 狀態"))
+    assert texts(say)[0] == "report:沒有找到符合這個需求的 recipe。"
+    assert h.routing()[0]["outcome"] == {"kind": "nomatch"}
+
+
+async def test_judge_failure_falls_back_to_asking_and_waits_before_retrying(tmp_path):
+    judge = FakeJudge(error="connection refused")
+    h = Harness(tmp_path, FakeExecutor(), UNSURE, judge=judge)
+    msgs = await h.query("轉檔 狀態")
+    assert msgs[0] == State(pod="thinking")
+    say = say_of(msgs)
+    assert texts(say) == ["query:你是指哪一個？"] and option_ids(say)[-1] == "none"
+    assert h.routing()[0]["judge"] == {"error": "connection refused"}
+    await h.query("轉檔 狀態")
+    assert len(judge.calls) == 1
+
+
+async def test_confident_stage_one_does_not_call_the_judge(tmp_path):
+    judge = FakeJudge(Verdict(None))
+    h = Harness(tmp_path, FakeExecutor(), DIRECT, judge=judge)
+    assert texts(say_of(await h.query("截圖")))[0] == "report:截圖要按 Print。"
+    assert judge.calls == [] and h.routing()[0]["judge"] is None
