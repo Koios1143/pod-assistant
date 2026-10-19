@@ -1,0 +1,45 @@
+# 範例：由 importers/tldr 自動產生（內容為示意），實際會放在
+# private_data/recipes/tldr/。
+# tldr 的 {{path/to/...}} 佔位符轉成 slot；型別依佔位符的字面推測。
+
+schema  = 1
+id      = "tldr/tar/extract"
+kind    = "command"
+title   = "tar：解開壓縮檔到目前目錄"
+summary = "Extract a (compressed) archive file into the current directory verbosely"
+tags    = ["tar", "archive"]
+trust   = "imported"
+
+[source]
+type = "tldr"
+ref  = "tldr:common/tar.md"
+generated_at = 2026-10-18T22:53:00+08:00
+
+[match]
+examples = [
+  "Extract a (compressed) archive file into the current directory verbosely",
+  # ↓ LLM 增補
+  "解壓縮這個 tar.gz",
+  "怎麼解開 tar 檔",
+]
+keywords = ["tar", "解壓縮", "tar.gz", "tgz", "extract"]   # tldr 的指令名＋ LLM 增補的中文
+
+[requires]
+cmd = ["tar"]
+
+[slots.source]
+type     = "path"
+required = true
+glob     = "*.tar*"
+from     = ["selection.file", "clipboard.file", "window.cwd_pick"]
+ask      = "要解開哪個檔案？"
+
+[run]
+argv = ["tar", "xvf", "{source}"]
+
+[risk]
+level = "write"       # imported 一律需要確認，不論 level
+
+[explain]
+args = { "x" = "extract，解開", "v" = "verbose，列出每個檔案", "f" = "後面接檔名" }
+see_also = ["tldr:tar", "man:tar(1)"]

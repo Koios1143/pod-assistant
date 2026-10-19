@@ -1,0 +1,199 @@
+# 設計紀錄
+
+整理自 2026-10-18～19 在 dotfiles session 中的討論。決定事項的摘要在 `CLAUDE.md`；
+這份保留脈絡、理由與尚未展開的想法。
+
+---
+
+## 1. 環境
+
+| 項目 | 內容 |
+|---|---|
+| 機器 | 筆電；i5-13500HX、32GB RAM |
+| GPU | Intel UHD（內顯，eDP）＋ NVIDIA RTX 4060 Laptop 8GB（獨顯，**HDMI 接在這上面**） |
+| 已知問題 | 鏡像到 HDMI 會閃爍，要用延伸模式 |
+| 桌面 | Arch Linux、Hyprland（**Lua 設定**：`~/.config/hypr/hyprland.lua`）、Quickshell |
+| 既有 Quickshell 元件 | nierbar、nier-launcher、nier-clipboard、nier-lock、nierintro、powermenu |
+| 其他 | kitty、yazi、zsh（p10k）、fcitx5 |
+| dotfiles | `~/dotfiles`（GNU Stow 管理）；`dump.sh` 會產生 pkglist、services 等快照 |
+
+dotfiles 只負責「接上 Pod」的部分（Hyprland bind、exec-once 或 systemd user unit），
+Pod 本身不依賴 dotfiles。
+
+---
+
+## 2. 架構
+
+```
+┌──────────── Quickshell (QML) ────────────┐
+│  Pod 3D 模型 / 對話框 / 選項 / 音效       │
+└───────────────┬──────────────────────────┘
+                │ Unix socket (JSON lines)
+┌───────────────▼──────────────────────────┐
+│  pod-daemon (Python, systemd user service)│
+│   Router → 處理器 → 工具執行（受風險管控）  │
+│   KB：SQLite (FTS5 + sqlite-vec)          │
+└───────────────┬──────────────────────────┘
+                │ HTTP（OpenAI 相容）
+┌───────────────▼──────────────────────────┐
+│  llama-swap → llama.cpp server             │
+│  Instruct 4B / Thinking 4B / embedding     │
+└──────────────────────────────────────────┘
+另有 CLI：pod "怎麼把 svg 轉 png"
+```
+
+### 預定的目錄結構
+
+```
+~/pod-assistant/
+├── daemon/        Python（uv）
+├── ui/            Quickshell 設定
+├── collectors/    收集機器事實的 shell scripts
+├── importers/     各種來源 → recipe
+├── recipes/       通用、curated 的 recipe
+├── schema/        recipe 等格式定義
+├── config/        模型、門檻、llama-swap 設定範本
+├── docs/
+└── private_data/  （gitignored）facts/、recipes/、history/、index.db
+```
+
+`private_data/` 之後可以在裡面另外 `git init`，推到 private remote；外層已 ignore，不需要 submodule。
+SQLite 是二進位檔不適合進 git：**JSONL / markdown 是真正的資料來源，index.db 隨時可重建**。
+
+---
+
+## 3. 模型
+
+- 4B 的 GGUF Q4/Q8 在 4060 上很輕鬆；兩個 4B Q4 約 5GB，可同時常駐（llama-swap group）
+- 使用者原本考慮 `Qwen3-4B-Thinking-2507-FP8`，但 FP8 safetensors 是給 vLLM/SGLang 用的，
+  llama.cpp 要用 GGUF
+- Thinking 版回答前會產生大量推理 token，不適合分類、抽參數、閒聊這類要秒回的工作，
+  所以分工：Instruct 處理快的、Thinking 處理難的
+- Thinking 推理期間播 Pod 的 thinking 動畫，延遲變成角色表現
+- 更大的選項：MoE（如 Qwen3-30B-A3B）用 `--n-cpu-moe` 把 expert 放 CPU，32GB RAM 可行，需實測
+- **省電**：llama-swap 設 TTL 閒置卸載；模型常駐會讓 dGPU 無法休眠。用電池時考慮降級
+- 外接 HDMI 時，顯示也會佔用一點 dGPU 的 VRAM
+- Qwen 容易輸出簡體與中國用語 → OpenCC `s2twp`
+- 之後可比較 Breeze、TAIDE 的繁中表現（可當報告中的小實驗）
+- 免費的遠端額度（Gemini、Groq、OpenRouter 免費模型等）通常允許拿資料訓練，條款常變；只送遮蔽過的資料
+
+---
+
+## 4. 分層處理
+
+### 兩個軸
+- **請求類型**（決定處理器）：查事實 / 問作法 / 要我做 / 診斷 / 閒聊，加上「延續上一個任務的追問」
+- **處理成本**（處理器內部逐層升級）：規則 → recipe → 知識庫 → 4B Instruct → 4B Thinking → 地堡（遠端）
+
+### LLM 在哪裡
+LLM 不是被省掉，而是被移到便宜的位置：
+
+| 階段 | 模型 | 頻率 |
+|---|---|---|
+| 建置（init/update） | 4B Instruct 補 examples / keywords / 中文說明 | 背景、有變動才跑 |
+| 召回 | 無（embedding ＋ 關鍵字） | 每次 |
+| 判斷＋抽參數 | 4B Instruct，JSON schema 約束解碼 | 大部分請求 |
+| 無 recipe 符合 / 解讀 log | 4B Thinking | 少數 |
+| 地堡 | 遠端（optional） | 極少數 |
+
+### 升級訊號（不靠模型自評信心）
+- embedding / 關鍵字分數低於門檻
+- 知識庫查無結果
+- JSON 解析失敗、工具呼叫失敗、指令 exit code ≠ 0
+- interpret 的 evidence 對不上原文，或 confidence = low
+- 使用者主動要求
+
+### 學習迴圈
+沒有 recipe 符合 → Thinking 模型帶工具解決 → 成功後提議「記錄成 recipe 嗎」→
+模型整理成 draft → 使用者確認後存進 `private_data/recipes/learned/`（trust = curated）。
+學術上可對照 Voyager（skill library）與 LATM（LLMs as Tool Makers）。
+
+### 假想案例
+- **查事實**「我的顯卡是什麼」→ 查 facts → 套模板回答
+- **要我做**（反白 `logo.svg`）「把這個轉成 png」→ 召回 svg-to-png → slot 從 selection 填好 →
+  報告（點陣化的概念）→ 提案（指令＋參數解說）→ 執行 → 報告結果。追問「那 jpg 呢」靠任務狀態改 format
+- **問作法**「怎麼透過 HDMI 分享螢幕」→ recipe 要求先收集 `hyprctl monitors -j` 和 monitors.lua →
+  說明延伸 vs 鏡像，並警告本機鏡像會閃爍
+- **診斷**「連不上實驗室 WiFi」→ playbook：rfkill → 掃描 → 認證 → DHCP 四關，規則判斷，
+  沒命中才 interpret，再不行提議地堡
+- **未知**「把螢幕錄成 gif」→ Thinking 模型帶工具（查已裝套件：wf-recorder、ffmpeg）→ 成功後進學習迴圈
+- **閒聊**「Pod，今天好累」→ 「報告：已確認使用者疲勞狀態。提案：休息。」
+
+### 參考專案
+| 專案 | 參考點 |
+|---|---|
+| OpenVoiceOS（Mycroft 後繼） | 依信心分級的 intent pipeline，LLM 是 fallback skill；骨架最接近 |
+| Home Assistant Assist（hassil） | 本地句型模板優先，比對不到才交給 LLM |
+| semantic-router（aurelio-labs） | embedding 路由，對應召回階段 |
+| RouteLLM（lm-sys）、Arch-Router（katanemo） | 強弱模型路由、小模型專職路由 |
+| Voyager、LATM | 學習迴圈 |
+| navi | 帶參數的 cheatsheet，可匯入 |
+| aichat | Rust CLI，多模型、RAG、function calling |
+| Open-LLM-VTuber、AIRI | LLM 虛擬角色的「虛擬人」部分 |
+| end-4 dots-hyprland | Quickshell 寫 AI 介面的 QML 參考（但 UX 不採用側邊欄） |
+| Open Interpreter、ShellGPT | 自然語言轉指令的確認流程 |
+
+---
+
+## 5. 情境感知
+
+Wayland 下 Pod 一拿到 focus，前景視窗就變成 Pod 自己。解法：**按下快捷鍵時，先由
+`pod-summon` 拍下情境快照，再叫出 Pod**。Quickshell 的 Hyprland 模組也能追蹤「最後一個非 Pod 的視窗」當備援。
+
+| 前景 | 拿得到 | 方法 |
+|---|---|---|
+| 任何視窗 | class、title、所在螢幕 | `hyprctl activewindow -j` |
+| 任何視窗 | 反白的文字 | primary selection：`wl-paste -p`（最實用） |
+| 任何視窗 | 剪貼簿 | `wl-paste`；file URI 轉路徑 |
+| kitty | cwd、上一個指令的輸出 | `/proc/<pid>` 找 shell 子程序的 cwd；`kitty @ get-text --extent last_cmd_output`（需開 remote control 和 shell integration） |
+| yazi | hover / 選取的檔案 | 寫 yazi plugin 發出路徑 |
+| Dolphin / Thunar | 選取的檔案 | 較難；Ctrl+C 後讀剪貼簿 |
+| 其他 | 畫面內容 | `grim -g` 擷取 → VLM（延後） |
+
+---
+
+## 6. 知識庫與 init / update
+
+### 三類資料
+| 類型 | 來源 | 更新 |
+|---|---|---|
+| 機器事實 | fastfetch JSON、lspci、lsblk、`hyprctl monitors -j`、systemctl | 定期重收；不 migrate，換機器重收 |
+| 工具知識 | `pacman -Qi`、whatis/man、tldr-pages（部分 zh_TW）、arch-wiki-docs（離線 Arch Wiki） | 套件變動時 |
+| 個人歷史 | Pod 的操作紀錄、問答、pacman.log、shell history | 持續累積 |
+
+### init / update 流程
+```
+① 收集事實（shell，無 LLM）              → private_data/facts/*.json
+② 從本機設定產生 recipe（無 LLM，trust=config）
+     hyprctl binds -j（描述取自 bind 上方註解）、.desktop＋MimeType、
+     ~/.local/bin 與 alias、systemd --user units、Quickshell IPC
+③ 匯入外部知識，只限已安裝的套件（trust=imported）：tldr、navi
+④ LLM 增補（背景、插電時）：examples、keywords、中文 title/summary/explain；
+     分析 shell history 的常用指令 → 提議新 recipe（需確認）
+⑤ 建索引
+```
+觸發：pacman hook（①③⑤）、dotfiles 變動（②⑤）、每日 timer（④）。
+增補結果以內容雜湊快取，來源沒變就不重跑。
+
+`requires` 讓 recipe 跨機器可用：同一個 recipe 庫，各機器依 facts 決定啟用哪些。
+
+最有價值的一點：「怎麼做 X」的答案常常是使用者自己設好的東西（例如截圖快捷鍵），
+所以 ② 的優先度很高。
+
+---
+
+## 7. 其他值得做（未排程）
+
+- **主動提醒**：電量、磁碟、失敗的 systemd unit、溫度；**`pacman -Syu` 前檢查 Arch News 是否需要手動介入**
+- **看螢幕**：截圖＋VLM，回答「這個錯誤視窗在說什麼」（跟課程的「遙視」相關）
+- **遠端存取**：Tailscale＋簡單的 web 或 Telegram 介面，用手機問 Pod 筆電狀態（另一種「遙視」）
+- **教學功能**：每條指令逐參數拆解、可調詳細程度；偵測重複提問並提議建 alias；每週學習摘要
+- **評估資料集**：量化路由準確率、延遲、隨時間的成本變化（課程報告用）
+- **語音輸入**（低優先）：faster-whisper / whisper.cpp ＋ Breeze-ASR-25（台灣華語、中英夾雜）
+
+## 8. 建議的開發順序
+
+1. P0：Quickshell Pod UI ↔ daemon 打通（先用假回應或本地模型），Pod 有幾個狀態動畫
+2. P1：機器事實、工具 spec、確認後才執行
+3. P2：recipe 庫、兩階段 router、本地模型、學習迴圈
+4. P3：主動提醒、看螢幕、評估實驗；語音最後

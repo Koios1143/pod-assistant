@@ -1,0 +1,49 @@
+# 範例：由 importers/hyprland-binds 自動產生，實際會放在
+# private_data/recipes/hyprland-binds/。
+# 描述來自 bind 上方的註解（"Screenshot selected area, copy and save"），
+# 中文說法由本地 LLM 增補（見 match.examples 的後半）。
+
+schema  = 1
+id      = "hyprland-bind/screenshot-area"
+kind    = "answer"
+title   = "區域截圖"
+summary = "Screenshot selected area, copy and save"
+tags    = ["screenshot", "keybind", "hyprland"]
+trust   = "config"
+
+[source]
+type = "hyprland-binds"
+ref  = "~/.config/hypr/hyprland.lua:506"
+generated_at = 2026-10-18T22:53:00+08:00
+
+[match]
+examples = [
+  "Screenshot selected area, copy and save",
+  # ↓ LLM 增補
+  "怎麼截圖",
+  "截圖快捷鍵是什麼",
+  "我要截一塊區域",
+  "截圖存在哪",
+]
+keywords = ["截圖", "screenshot", "grimblast", "Print", "螢幕擷取"]
+
+[requires]
+cmd = ["grimblast"]
+
+[answer]
+data = { keys = "Print 或 Alt + Shift + S", dir = "~/Pictures/screenshot/", file = "~/.config/hypr/hyprland.lua", line = 506 }
+say = [
+  { tag = "report", text = "區域截圖：按 {keys}，拖曳選取範圍。" },
+  { tag = "report", text = "圖片會同時複製到剪貼簿，並存到 {dir}。" },
+  { tag = "report", text = "其他截圖方式：Super + Print 截整個螢幕、Alt + Print 截目前視窗。" },
+]
+
+[answer.offer]
+label = "現在截圖"
+run   = { argv = ["grimblast", "--freeze", "copysave", "area"], risk = "write" }
+
+[explain]
+concept = """
+截圖工具是 grimblast，它把 grim（擷取畫面）和 slurp（選取區域）包成一個指令。
+--freeze 會在選取時先凍結畫面，避免選取過程中畫面變動。"""
+see_also = ["file:~/.config/hypr/hyprland.lua:505"]

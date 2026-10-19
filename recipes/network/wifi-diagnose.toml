@@ -1,0 +1,145 @@
+schema  = 1
+id      = "wifi-diagnose"
+kind    = "playbook"
+title   = "WiFi 連線診斷"
+summary = "連不上或找不到 WiFi 時，收集狀態並找出原因"
+tags    = ["network", "wifi", "diagnose"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "我連不上 WiFi",
+  "連不太上實驗室的網路",
+  "WiFi 一直斷線",
+  "找不到我要連的 WiFi",
+  "無線網路怪怪的，幫我看一下",
+  "wifi 密碼對但連不上",
+]
+keywords = ["wifi", "無線", "網路", "連不上", "斷線"]
+negative = [
+  "怎麼分享 WiFi 熱點",
+  "WiFi 密碼是什麼",
+]
+
+[requires]
+cmd = ["nmcli", "rfkill", "journalctl"]
+pkg = ["networkmanager"]
+
+[slots.ssid]
+type        = "enum"
+choices_cmd = ["nmcli", "-g", "SSID", "dev", "wifi", "list"]
+ask         = "是哪一個 WiFi？"
+
+[risk]
+level = "read"        # 整份 playbook 的收集階段；各 fix 自帶風險等級
+
+# ── 收集（全部唯讀） ──────────────────────────────
+
+[[steps]]
+do   = "collect"
+var  = "rfkill"
+argv = ["rfkill", "list", "wifi"]
+
+[[steps]]
+do = "rule"
+cases = [
+  { var = "rfkill", match = "Hard blocked: yes", goto = "hard_blocked" },
+  { var = "rfkill", match = "Soft blocked: yes", goto = "soft_blocked" },
+]
+
+[[steps]]
+do   = "collect"
+var  = "scan"
+argv = ["nmcli", "-f", "SSID,SIGNAL,SECURITY,CHAN", "dev", "wifi", "list", "--rescan", "yes"]
+
+[[steps]]
+do = "ask"
+slot = "ssid"         # 使用者句子裡沒提到 SSID 時才會真的問
+
+[[steps]]
+do   = "collect"
+var  = "nm_log"
+argv = ["journalctl", "-u", "NetworkManager", "--since", "-10min", "--no-pager", "-o", "short-iso"]
+trim = { grep = "(?i)warn|error|fail|reason=|state change|dhcp|auth", context = 1, dedupe = true, tail = 60, max_tokens = 1200 }
+
+# ── 規則判斷（不用 LLM） ──────────────────────────
+
+[[steps]]
+do = "rule"
+cases = [
+  { var = "scan",   match = "(?m)^{ssid}\\s",  negate = true, goto = "not_in_range" },
+  { var = "scan",   match = "(?m)^{ssid}\\s.*802\\.1X", goto = "enterprise" },
+  { var = "nm_log", match = "4-way handshake|reason=15|secrets were required", goto = "bad_password" },
+  { var = "nm_log", match = "DHCP.*(timeout|timed out)|ip-config-unavailable", goto = "dhcp_timeout" },
+]
+
+# ── 規則都沒命中：交給本地 LLM ────────────────────
+
+[[steps]]
+do     = "interpret"
+model  = "thinking"
+inputs = ["scan", "nm_log"]
+focus  = "使用者連不上 SSID「{ssid}」。找出最可能的原因，並提出下一步。"
+
+[[steps]]
+do = "escalate"       # 只有 interpret 也沒有結論時才會提議；redact 規則由全域設定提供
+
+# ── 結論 ─────────────────────────────────────────
+
+[conclusions.hard_blocked]
+say = [
+  { tag = "alert",    text = "WiFi 被硬體開關關閉了（Hard blocked）。" },
+  { tag = "report",   text = "這是實體開關或 BIOS/Fn 鍵控制的，軟體指令無法解除。" },
+  { tag = "proposal", text = "請檢查鍵盤上的飛航模式鍵（通常是 Fn + 某個 F 鍵）。" },
+]
+
+[conclusions.soft_blocked]
+say = [
+  { tag = "report",   text = "WiFi 被軟體關閉了（Soft blocked），常見於開過飛航模式。" },
+  { tag = "proposal", text = "用 rfkill 解除封鎖。" },
+]
+fix = { argv = ["rfkill", "unblock", "wifi"], risk = "system" }
+
+[conclusions.not_in_range]
+say = [
+  { tag = "report",   text = "掃描結果中沒有「{ssid}」。" },
+  { tag = "report",   text = "可能是訊號範圍外、名稱打錯，或是隱藏網路。" },
+  { tag = "proposal", text = "要看目前掃得到的網路清單嗎？" },
+]
+
+[conclusions.enterprise]
+say = [
+  { tag = "report",   text = "「{ssid}」使用 WPA2-Enterprise（802.1X），需要帳號密碼，不是單一密碼。" },
+  { tag = "report",   text = "學校、公司網路常用這種方式；直接輸入密碼會一直失敗。" },
+  { tag = "proposal", text = "用 nmcli 建立 Enterprise 連線設定（需要帳號、認證方式）。" },
+]
+fix = { recipe = "wifi-connect-enterprise" }
+
+[conclusions.bad_password]
+say = [
+  { tag = "alert",    text = "認證階段失敗（4-way handshake）。" },
+  { tag = "report",   text = "最常見的原因是密碼錯誤；也可能是已儲存的舊密碼過期。" },
+  { tag = "proposal", text = "刪除已儲存的設定後重新連線，會再詢問密碼。" },
+]
+fix = { shell = "nmcli connection delete id {ssid} && nmcli --ask dev wifi connect {ssid}", risk = "system" }
+
+[conclusions.dhcp_timeout]
+say = [
+  { tag = "report",   text = "已經連上基地台，但拿不到 IP（DHCP 逾時）。" },
+  { tag = "report",   text = "問題通常在路由器端，或是網路有 MAC 位址註冊等限制。" },
+  { tag = "proposal", text = "重新連線一次；若仍失敗，可能需要聯絡網管。" },
+]
+fix = { argv = ["nmcli", "connection", "up", "id", "{ssid}"], risk = "system" }
+
+[explain]
+concept = """
+WiFi 連線大致分成四關：
+1. 硬體／rfkill：網卡有沒有開
+2. 掃描：找不找得到這個網路
+3. 認證：密碼或帳號對不對（4-way handshake）
+4. 取得 IP：DHCP 有沒有發 IP 給你
+這份診斷就是依序檢查每一關。"""
+see_also = ["archwiki:NetworkManager", "archwiki:Network_configuration/Wireless", "man:nmcli(1)"]

@@ -1,0 +1,78 @@
+schema  = 1
+id      = "svg-to-png"
+kind    = "command"
+title   = "SVG 轉 PNG"
+summary = "把向量圖點陣化成指定大小的 PNG"
+tags    = ["image", "convert", "svg", "png"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "把這個 svg 轉成 png",
+  "svg 轉 png",
+  "幫我把 svg 輸出成圖片",
+  "向量圖轉成點陣圖",
+  "這張 svg 給我一個 1024 寬的 png",
+  "convert svg to png",
+]
+keywords = ["svg", "png", "點陣化", "rsvg"]
+negative = [
+  "png 轉 svg",
+  "把圖片向量化",
+  "svg 轉 pdf",
+]
+
+[match.context]
+mime = ["image/svg+xml"]
+
+[requires]
+cmd = ["rsvg-convert"]
+pkg = ["librsvg"]
+
+[slots.input]
+type     = "path"
+required = true
+glob     = "*.svg"
+from     = ["selection.file", "clipboard.file", "window.cwd_pick"]
+ask      = "要轉哪個 SVG 檔？"
+
+[slots.width]
+type = "int"
+ask  = "輸出寬度要多少像素？（留空 = 原始大小）"
+
+[slots.output]
+type    = "path"
+default = "{input|dir}/{input|stem}.png"
+
+[run]
+argv = [
+  "rsvg-convert",
+  { if = "width", argv = ["-w", "{width}"] },
+  "-o", "{output}",
+  "{input}",
+]
+
+[risk]
+level = "write"
+undo  = ["rm", "--", "{output}"]
+
+[explain]
+concept = """
+SVG 是向量圖：記錄的是「線條和形狀」，放大不會糊。
+PNG 是點陣圖：記錄的是「每個像素的顏色」。
+所以轉換時必須決定輸出的像素大小，這個過程叫「點陣化（rasterize）」。
+不指定寬度時，會使用 SVG 檔內宣告的原始尺寸。"""
+args = { "-w" = "輸出寬度（像素），高度會依比例計算；另有 -h 指定高度", "-o" = "輸出檔名；不加的話會輸出到標準輸出" }
+alternatives = [
+  { tool = "inkscape", when = "SVG 用到特殊字型、濾鏡，rsvg-convert 畫出來不對時" },
+  { tool = "magick",   when = "要順便做其他影像處理（裁切、加邊框）時；它內部其實也常呼叫 rsvg" },
+]
+see_also = ["man:rsvg-convert(1)"]
+
+[after]
+check   = { exists = "{output}" }
+say     = [{ tag = "report", text = "已輸出 {output|name}。" }]
+on_fail = "escalate"
