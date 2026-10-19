@@ -2,8 +2,9 @@ import json
 from pathlib import Path
 
 import pytest
+from fake_embed import FakeEmbedder
 
-from pod_assistant import lint
+from pod_assistant import embed, lint
 from pod_assistant.actionlog import ActionLog
 from pod_assistant.brain import RouterBrain
 from pod_assistant.executor import Result
@@ -192,7 +193,7 @@ class FakeExecutor:
 
 
 class Harness:
-    def __init__(self, tmp_path: Path, executor: FakeExecutor, thresholds: Thresholds, texts=ALL):
+    def __init__(self, tmp_path: Path, executor: FakeExecutor, thresholds: Thresholds, texts=ALL, embedder=None):
         for i, text in enumerate(texts):
             (tmp_path / "recipes" / f"r{i}.toml").parent.mkdir(parents=True, exist_ok=True)
             (tmp_path / "recipes" / f"r{i}.toml").write_text(text, encoding="utf-8")
@@ -200,7 +201,13 @@ class Harness:
         assert not loaded.findings, loaded.findings
         self.log_path = tmp_path / "private" / "history" / "actions.jsonl"
         self.executor = executor
-        self.brain = RouterBrain([i.recipe for i in loaded.loaded], executor, ActionLog(self.log_path), thresholds)
+        recipes = [i.recipe for i in loaded.loaded]
+        semantic = None
+        if embedder is not None:
+            cache = embed.VectorCache(tmp_path / "private" / "index" / "embeddings.sqlite")
+            embed.fill_missing(recipes, embedder, cache)
+            semantic = embed.SemanticLeg(embedder, embed.load_index(recipes, embedder.model, cache)[0])
+        self.brain = RouterBrain(recipes, executor, ActionLog(self.log_path), thresholds, semantic)
         self.sent: list = []
 
     async def send(self, msg):
@@ -456,3 +463,21 @@ async def test_dismiss_drops_a_pending_slot_question(tmp_path):
     assert texts(say_of(await h.query("轉檔"))) == ["query:要轉哪個 SVG 檔？"]
     await h.brain.on_dismiss()
     assert texts(say_of(await h.query("截圖")))[0] == "report:截圖要按 Print。"
+
+
+SEMANTIC = Thresholds(t_abs=0.0, ratio=1.0, t_min=0.0, fusion="semantic", c_abs=0.6, c_margin=0.05, c_min=0.3)
+
+
+async def test_semantic_leg_finds_a_recipe_the_keywords_miss(tmp_path):
+    fts_only = Harness(tmp_path / "a", FakeExecutor(), SEMANTIC)
+    assert texts(say_of(await fts_only.query("截一張圖")))[0] == "report:沒有找到符合這個需求的 recipe。"
+    h = Harness(tmp_path / "b", FakeExecutor(), SEMANTIC, embedder=FakeEmbedder())
+    assert texts(say_of(await h.query("截一張圖")))[0] == "report:截圖要按 Print。"
+
+
+async def test_embedder_failure_falls_back_to_keywords(tmp_path):
+    emb = FakeEmbedder()
+    h = Harness(tmp_path, FakeExecutor(), SEMANTIC, embedder=emb)
+    emb.fail = True
+    assert texts(say_of(await h.query("截圖")))[0] == "report:截圖要按 Print。"
+    assert texts(say_of(await h.query("截一張圖")))[0] == "report:沒有找到符合這個需求的 recipe。"

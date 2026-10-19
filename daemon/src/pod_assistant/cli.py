@@ -6,7 +6,7 @@ from pathlib import Path
 
 from dataclasses import replace
 
-from . import evalset, index, lint, recall, route_eval, router
+from . import embed, evalset, index, lint, recall, route_eval, router
 from .importers import emit, hyprland, navi, tldr
 from .recipe import recipe_json_schema
 
@@ -117,6 +117,26 @@ def cmd_eval_recall(args: argparse.Namespace) -> int:
     return 0
 
 
+def _semantic_for_eval(root: Path, recipes: list, url: str) -> route_eval.SemanticSearch | None:
+    """查詢句的向量只算一次（掃門檻時同一句會查很多次）；llama-swap 不通就回 None。"""
+    embedder = embed.HttpEmbedder(url)
+    sem, missing = embed.load_index(recipes, embedder.model, embed.VectorCache(embed.cache_path(root)))
+    if missing:
+        print(f"注意：{len(missing)} 份 recipe 沒有完整向量，語意路看不到它們；先跑 pod-dev index build", file=sys.stderr)
+    leg = embed.SemanticLeg(embedder, sem)
+    memo: dict[tuple[str, int], router.Ranked | None] = {}
+
+    def search(query: str, k: int) -> router.Ranked | None:
+        if (query, k) not in memo:
+            memo[(query, k)] = leg.search(query, k)
+        return memo[(query, k)]
+
+    if search("截圖", 1) is None:
+        print("語意路不通（llama-swap 沒有回應），只能量 fts 模式", file=sys.stderr)
+        return None
+    return search
+
+
 def cmd_eval_route(args: argparse.Namespace) -> int:
     root = _require_root()
     if root is None:
@@ -129,17 +149,33 @@ def cmd_eval_route(args: argparse.Namespace) -> int:
     recipes = index.load_recipes([Path(p) for p in args.root] or index.router_roots(root))
     known = {r.id for r in recipes}
     idx = index.RecipeIndex(recipes)
-    th = router.Thresholds()
-    overrides = {k: v for k, v in (("t_abs", args.t_abs), ("ratio", args.ratio), ("t_min", args.t_min)) if v is not None}
+    fields = ("t_abs", "ratio", "t_min", "c_abs", "c_margin", "c_min", "agree_boost", "fused_t_min")
+    overrides = {k: getattr(args, k) for k in fields if getattr(args, k) is not None}
     if args.imported_prior is not None:
         overrides["prior"] = index.TrustPrior(imported=args.imported_prior, draft=args.imported_prior)
-    th = replace(th, **overrides)
-    print(f"語料 {len(recipes)} 份 recipe；分數是 bm25，會隨語料改變")
-    if args.grid:
-        print("\n".join(route_eval.render_grid(route_eval.grid(report.entries, idx, known, th))))
+    th = replace(router.Thresholds(), **overrides)
+    modes = route_eval.MODES if args.mode == "all" else (args.mode,)
+    semantic = _semantic_for_eval(root, recipes, args.url) if modes != ("fts",) else None
+    if semantic is None:
+        modes = ("fts",)
+    print(f"語料 {len(recipes)} 份 recipe；FTS 分數是 bm25（隨語料改變），語意分數是 cosine")
+
+    entries = report.entries
+    baseline = route_eval.evaluate(entries, route_eval.rank_all(entries, idx, th), known, th, "fts")
+    for mode in modes:
+        chosen = th
+        if args.grid:
+            points = route_eval.grid(mode, entries, idx, known, th, semantic)
+            print()
+            print("\n".join(route_eval.render_grid(points)))
+            chosen = points[0].th
+        recalls = route_eval.rank_all(entries, idx, chosen, None if mode == "fts" else semantic)
+        rows = route_eval.evaluate(entries, recalls, known, chosen, mode)
         print()
-    rows = route_eval.evaluate(report.entries, route_eval.rank_all(report.entries, idx, th), known, th)
-    print("\n".join(route_eval.render(rows, th, verbose=not args.quiet)))
+        print("\n".join(route_eval.render(rows, chosen, verbose=not args.quiet, mode=mode)))
+        if mode != "fts":
+            print()
+            print("\n".join(route_eval.render_diff(baseline, rows, mode)))
     return 0
 
 
@@ -166,6 +202,35 @@ def cmd_import(args: argparse.Namespace) -> int:
         print(note)
     count = emit.write_tree(out, result.recipes)
     print(f"已寫入 {count} 份 recipe 到 {out}")
+    return 0
+
+
+def cmd_index_build(args: argparse.Namespace) -> int:
+    import time
+
+    root = _require_root()
+    if root is None:
+        return 2
+    recipes = index.load_recipes(index.router_roots(root))
+    embedder = embed.HttpEmbedder(args.url, args.model, timeout=120.0)
+    cache = embed.VectorCache(embed.cache_path(root))
+
+    def progress(done: int, total: int) -> None:
+        print(f"\r  {done}/{total}", end="", file=sys.stderr, flush=True)
+
+    start = time.perf_counter()
+    try:
+        n = embed.fill_missing(recipes, embedder, cache, args.batch, progress)
+    except embed.EmbedError as e:
+        print(f"\n無法取得 embedding：{e}\n請確認 llama-swap 在執行（systemctl --user status llama-swap.service）", file=sys.stderr)
+        return 1
+    elapsed = time.perf_counter() - start
+    if n:
+        print(file=sys.stderr)
+    sem, missing = embed.load_index(recipes, embedder.model, cache)
+    rate = f"，每秒 {n / elapsed:.0f} 句" if n else ""
+    print(f"新算 {n} 句，耗時 {elapsed:.1f} 秒{rate}；{len(sem)}/{len(recipes)} 份 recipe 有完整向量（{len(missing)} 份缺少）")
+    print(f"快取：{cache.path}")
     return 0
 
 
@@ -211,10 +276,18 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(func=cmd_eval_recall)
 
     p = ev.add_parser("route", help="量 router 的判斷（Direct／Clarify／NoMatch），可掃門檻")
-    p.add_argument("--grid", action="store_true", help="掃 T_abs、R、T_min 與 imported 倍數，列出代價最低的組合")
+    p.add_argument("--mode", choices=[*route_eval.MODES, "all"], default=router.Thresholds().fusion,
+                   help="fts＝只用關鍵字路；semantic／rrf／hybrid＝與語意路的組合方式；預設為 daemon 目前用的組合")
+    p.add_argument("--grid", action="store_true", help="掃該模式的門檻，列出代價最低的組合，並用最低點量逐句結果")
+    p.add_argument("--url", default=embed.DEFAULT_URL, help="embedding API")
     p.add_argument("--t-abs", type=float)
     p.add_argument("--ratio", type=float)
     p.add_argument("--t-min", type=float)
+    p.add_argument("--c-abs", type=float)
+    p.add_argument("--c-margin", type=float)
+    p.add_argument("--c-min", type=float)
+    p.add_argument("--agree-boost", type=float)
+    p.add_argument("--fused-t-min", type=float, help="有語意路時 FTS 的 NoMatch 門檻（rrf、hybrid）")
     p.add_argument("--imported-prior", type=float, help="imported 與 draft 的分數倍數")
     p.add_argument("--quiet", action="store_true", help="不列逐句結果")
     p.add_argument("--root", action="append", default=[], help="改用這些 recipe 目錄當語料（可重複）")
@@ -232,6 +305,13 @@ def build_parser() -> argparse.ArgumentParser:
             p.add_argument("--pages-zh", default=str(tldr.DEFAULT_PAGES_ZH), help="繁體中文頁面，預設 ~/.cache/tlrc/pages.zh_TW；目錄不存在就只用英文")
         else:
             p.add_argument("--cheats", action="append", default=[], help="cheat 目錄（可重複）；預設問 navi info cheats-path")
+
+    ix = top.add_parser("index", help="router 的索引").add_subparsers(dest="cmd", required=True)
+    p = ix.add_parser("build", help="補算 recipe 文字的 embedding 到 private_data/index/embeddings.sqlite")
+    p.add_argument("--url", default=embed.DEFAULT_URL, help=f"OpenAI 相容的 API，預設 {embed.DEFAULT_URL}")
+    p.add_argument("--model", default=embed.DEFAULT_MODEL)
+    p.add_argument("--batch", type=int, default=64)
+    p.set_defaults(func=cmd_index_build)
 
     p = top.add_parser("serve", help="啟動 daemon：召回＋門檻的 router 大腦（還沒有 LLM）")
     p.add_argument("--fake", action="store_true", help="改用劇本式假大腦（UI 開發用）")

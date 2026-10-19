@@ -1,12 +1,14 @@
 """真的大腦：召回 → 判斷 → 依 recipe 的 kind 處理，並維護精簡的任務狀態。
 
 還沒有 LLM。spec 要用 LLM 的地方，這裡做不用 LLM 的誠實版本，並讓 Pod 說出來：
+- 階段一召回 → FTS ＋ embedding（語意路不通時只用 FTS）
 - 階段二判斷 → router.decide 的 Clarify（列出前幾名讓使用者選）
 - 從句子抽 slot → slots.from_sentence 只做確定的抽取，其餘用 ask
 - playbook 的 interpret → 略過；escalate → 列出裁切後的證據，說明本地模型與地堡還沒有接上
 - after.on_fail = escalate → 回報 exit code 與 stderr 的最後幾行
 """
 
+import asyncio
 import os
 import re
 from collections.abc import Awaitable, Callable, Mapping
@@ -14,7 +16,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
-from . import actions, index, lint
+from . import actions, embed, index, lint
 from .actionlog import ActionLog, ActionRecord
 from .actions import DEFAULT_RISK, Gate, display, explain_lines, gate
 from .executor import COLLECT_TIMEOUT, DEFAULT_TIMEOUT, Command, Executor, ProcessExecutor, Result
@@ -40,7 +42,7 @@ from .recipe import (
     Slot,
 )
 from .recipe import Say as RecipeSay
-from .router import Clarify, Direct, NoMatch, Thresholds, decide
+from .router import Clarify, Direct, NoMatch, Recall, Thresholds, decide
 from .slots import Filled, Invalid, Need, Unfillable, Values, apply_defaults, as_path, base_dir, complete, parse_value, prefill
 from .template import Scope, Unbound, render_argv, render_regex, render_text
 
@@ -202,9 +204,11 @@ class RouterBrain:
         executor: Executor,
         log: ActionLog,
         thresholds: Thresholds = Thresholds(),
+        semantic: embed.SemanticLeg | None = None,
     ) -> None:
         self.recipes = {r.id: r for r in recipes}
         self.index = index.RecipeIndex(recipes)
+        self.semantic = semantic
         self.executor = executor
         self.log = log
         self.th = thresholds
@@ -259,8 +263,9 @@ class RouterBrain:
 
 
     async def _route(self, turn: str, reply: Reply, q: Query) -> TaskState:
-        ranked = self.index.search(q.text, self.th.recall_k, self.th.prior)
-        match decide(ranked, self.th):
+        fts = self.index.search(q.text, self.th.recall_k, self.th.prior)
+        sem = await asyncio.to_thread(self.semantic.search, q.text, self.th.recall_k) if self.semantic else None
+        match decide(Recall(fts, sem), self.th):
             case Direct(recipe_id=rid):
                 return await self._handle(turn, reply, self.recipes[rid], q)
             case Clarify(candidates=ids):
@@ -550,6 +555,13 @@ class RouterBrain:
 
 
 def build(root: Path, thresholds: Thresholds = Thresholds()) -> RouterBrain:
+    """向量快取裡缺的 recipe 在背景補算；補完之前它們只能靠 FTS 找到。"""
     recipes = index.load_recipes(index.router_roots(root))
     log = ActionLog(lint.private_data_dir(root) / "history" / "actions.jsonl")
-    return RouterBrain(recipes, ProcessExecutor(), log, thresholds)
+    cache = embed.VectorCache(embed.cache_path(root))
+    embedder = embed.HttpEmbedder(timeout=10.0)
+    sem, missing = embed.load_index(recipes, embedder.model, cache)
+    leg = embed.SemanticLeg(embedder, sem)
+    if missing:
+        leg.fill_in_background(recipes, cache)
+    return RouterBrain(recipes, ProcessExecutor(), log, thresholds, leg)
