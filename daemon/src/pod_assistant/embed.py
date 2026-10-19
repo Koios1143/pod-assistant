@@ -13,6 +13,7 @@
 import hashlib
 import json
 import logging
+import os
 import sqlite3
 import threading
 import time
@@ -22,7 +23,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
-import numpy as np
+# The embedding model runs on the same CPU. OpenBLAS worker threads keep spinning after each matrix
+# product and slowed the llama-server query embedding about 4x (118 ms → 31 ms median when limited to
+# one thread); one thread does the 18k×1024 product in about 3 ms anyway.
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+
+import numpy as np  # noqa: E402
 
 from . import lint
 from .recipe import RecipeBase
