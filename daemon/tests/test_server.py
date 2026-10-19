@@ -5,6 +5,7 @@ import pytest
 import pytest_asyncio
 
 from pod_assistant.protocol import Ack, Choose, Hello, Query, Say, State, parse_line, serialize
+from pod_assistant.fake_brain import FakeBrain
 from pod_assistant.server import Server
 
 pytestmark = pytest.mark.asyncio
@@ -12,7 +13,7 @@ pytestmark = pytest.mark.asyncio
 
 @pytest_asyncio.fixture
 async def server(tmp_path):
-    s = Server(tmp_path / "pod" / "daemon.sock", delay_scale=0.0)
+    s = Server(tmp_path / "pod" / "daemon.sock", FakeBrain(delay_scale=0.0))
     await s.start()
     yield s
     for w in list(s._clients):
@@ -106,7 +107,7 @@ async def test_stale_socket_replaced(tmp_path):
     path = tmp_path / "pod" / "daemon.sock"
     path.parent.mkdir()
     path.write_text("stale")
-    s = Server(path)
+    s = Server(path, FakeBrain())
     await s.start()
     reader, writer = await asyncio.open_unix_connection(str(path))
     writer.close()
@@ -121,3 +122,26 @@ async def test_hello_gets_current_state(server):
     await a.until_say()
     late = await Client.connect(server)
     assert late.initial == State(pod="report")
+
+
+async def test_router_brain_over_the_socket(tmp_path):
+    from pod_assistant.actionlog import ActionLog
+    from pod_assistant.brain import RouterBrain
+    from pod_assistant.executor import ProcessExecutor
+
+    brain = RouterBrain([], ProcessExecutor(), ActionLog(tmp_path / "actions.jsonl"))
+    s = Server(tmp_path / "pod" / "daemon.sock", brain)
+    await s.start()
+    try:
+        c = await Client.connect(s)
+        await c.send(Query(text="Pod，今天好累"))
+        assert await c.recv() == State(pod="thinking")
+        assert await c.recv() == State(pod="report")
+        said = await c.recv()
+        assert isinstance(said, Say) and said.options is None
+        assert await c.recv() == State(pod="idle")
+        await c.send(Choose(turn="t99", option="run"))
+        assert await c.recv() == State(pod="idle")
+        c.writer.close()
+    finally:
+        await s.stop()

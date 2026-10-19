@@ -1,0 +1,203 @@
+"""Slot 填值（§3）的不用 LLM 版本。
+
+順序：句子 → `from` 的情境來源 → `default` → `ask`。
+句子這一步本來是小模型抽參數；現在只做便宜、確定的抽取：存在的路徑（或符合 glob）、
+唯一的 int slot 配上句子裡唯一的整數、句子裡逐字出現的 enum 選項。抽不到的就交給 ask。
+"""
+
+import fnmatch
+import os
+import re
+from collections.abc import Mapping
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from .recipe import BoolSlot, EnumSlot, FloatSlot, IntSlot, PathSlot, Scalar, Slot, StringSlot
+from .template import Unbound, render_text
+
+Values = dict[str, Scalar]
+Context = Mapping[str, Any]
+
+
+@dataclass(frozen=True)
+class Invalid:
+    message: str
+
+
+@dataclass(frozen=True)
+class Filled:
+    values: Values
+
+
+@dataclass(frozen=True)
+class Need:
+    name: str
+    slot: Slot
+
+
+@dataclass(frozen=True)
+class Unfillable:
+    name: str
+
+
+Completion = Filled | Need | Unfillable
+
+
+def base_dir(context: Context) -> Path:
+    """相對路徑以前景終端機的 cwd 為準；沒有情境時用家目錄。"""
+    cwd = context.get("window.cwd")
+    if isinstance(cwd, str) and Path(cwd).is_dir():
+        return Path(cwd)
+    return Path.home()
+
+
+_QUOTES = "\"'`「」『』"
+
+
+def as_path(raw: str, base: Path) -> Path:
+    p = Path(os.path.expanduser(raw.strip().strip(_QUOTES)))
+    return Path(os.path.normpath(p if p.is_absolute() else base / p))
+
+
+_TRUE = {"true", "yes", "y", "1", "是", "對", "要", "好"}
+_FALSE = {"false", "no", "n", "0", "否", "不", "不要", "不用"}
+
+
+def parse_value(slot: Slot, raw: str, base: Path) -> Scalar | Invalid:
+    text = raw.strip()
+    if not text:
+        return Invalid("沒有收到值")
+    match slot:
+        case PathSlot(glob=glob):
+            path = as_path(text, base)
+            if glob is None:
+                return str(path)
+            if not path.exists():
+                return Invalid(f"找不到 {path}")
+            if not fnmatch.fnmatch(path.name, glob):
+                return Invalid(f"{path.name} 不符合 {glob}")
+            return str(path)
+        case StringSlot():
+            return text
+        case IntSlot():
+            try:
+                return int(text)
+            except ValueError:
+                return Invalid(f"「{text}」不是整數")
+        case FloatSlot():
+            try:
+                return float(text)
+            except ValueError:
+                return Invalid(f"「{text}」不是數字")
+        case BoolSlot():
+            if text.lower() in _TRUE:
+                return True
+            if text.lower() in _FALSE:
+                return False
+            return Invalid("請回答 是 或 否")
+        case EnumSlot(choices=None):
+            return text  # choices_cmd 的選項只是建議（例如掃不到的 SSID 也要能回答）
+        case EnumSlot(choices=choices):
+            for c in choices:
+                if c.lower() == text.lower():
+                    return c
+            return Invalid(f"只能是 {'、'.join(choices)}")
+
+
+_SPLIT = re.compile(r"[\s，。、！？；：「」『』（）()]+")
+_INT = re.compile(r"(?<![A-Za-z0-9_.\-/])\d+(?![A-Za-z0-9_./])")
+
+
+def _path_like(token: str) -> bool:
+    return any(ch in token for ch in "/.~")
+
+
+def from_sentence(slots: Mapping[str, Slot], text: str, context: Context) -> Values:
+    base = base_dir(context)
+    tokens = [t.strip(_QUOTES) for t in _SPLIT.split(text) if t.strip(_QUOTES)]
+    existing = list(dict.fromkeys(str(as_path(t, base)) for t in tokens if _path_like(t) and as_path(t, base).exists()))
+    out: Values = {}
+
+    path_slots = {n: s for n, s in slots.items() if isinstance(s, PathSlot)}
+    for name, slot in path_slots.items():
+        if slot.glob is not None:
+            hits = [p for p in existing if fnmatch.fnmatch(Path(p).name, slot.glob)]
+        else:
+            hits = existing if len(path_slots) == 1 else []
+        if len(hits) == 1:
+            out[name] = hits[0]
+
+    int_slots = [n for n, s in slots.items() if isinstance(s, IntSlot)]
+    numbers = _INT.findall(" ".join(t for t in tokens if not _path_like(t)))
+    if len(int_slots) == 1 and len(numbers) == 1:
+        out[int_slots[0]] = int(numbers[0])
+
+    lowered = text.lower()
+    for name, slot in slots.items():
+        if isinstance(slot, EnumSlot) and slot.choices:
+            mentioned = [c for c in slot.choices if c.lower() in lowered]
+            if len(mentioned) == 1:
+                out[name] = mentioned[0]
+    return out
+
+
+def from_context(slot: Slot, context: Context) -> Scalar | None:
+    base = base_dir(context)
+    for source in slot.from_:
+        if source == "window.cwd_pick":
+            glob = getattr(slot, "glob", None)
+            cwd = context.get("window.cwd")
+            if glob and isinstance(cwd, str) and Path(cwd).is_dir():
+                picks = [p for p in Path(cwd).glob(glob) if p.is_file()]
+                if len(picks) == 1:
+                    return str(picks[0])
+            continue
+        raw = context.get(source)
+        if isinstance(raw, str) and raw:
+            value = parse_value(slot, raw, base)
+            if not isinstance(value, Invalid):
+                return value
+    return None
+
+
+def prefill(slots: Mapping[str, Slot], given: Values, text: str, context: Context) -> Values:
+    """句子與情境能填的都先填上；default 與 ask 留給 complete。"""
+    values = dict(given)
+    extracted = from_sentence(slots, text, context)
+    for name, slot in slots.items():
+        if name in values:
+            continue
+        if name in extracted:
+            values[name] = extracted[name]
+        elif (v := from_context(slot, context)) is not None:
+            values[name] = v
+    return values
+
+
+def apply_defaults(slots: Mapping[str, Slot], values: Values) -> Values:
+    """default 可以引用其他 slot，所以反覆套用到不再變動為止。"""
+    out = dict(values)
+    changed = True
+    while changed:
+        changed = False
+        for name, slot in slots.items():
+            if name in out or slot.default is None:
+                continue
+            if isinstance(slot.default, str):
+                try:
+                    out[name] = render_text(slot.default, out)
+                except Unbound:
+                    continue
+            else:
+                out[name] = slot.default
+            changed = True
+    return out
+
+
+def complete(slots: Mapping[str, Slot], values: Values) -> Completion:
+    filled = apply_defaults(slots, values)
+    for name, slot in slots.items():
+        if slot.required and name not in filled:
+            return Need(name, slot) if slot.ask else Unfillable(name)
+    return Filled(filled)

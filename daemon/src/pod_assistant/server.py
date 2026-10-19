@@ -1,12 +1,13 @@
-"""Unix-socket JSON-lines server. The brain only supplies steps; this file moves bytes."""
+"""Unix-socket JSON-lines server. The brain decides what to say; this file moves bytes."""
 
 import asyncio
 import contextlib
 import logging
 import os
+from collections.abc import Awaitable, Callable
 from pathlib import Path
+from typing import Protocol
 
-from . import fake_brain
 from .protocol import Ack, Choose, ClientMessage, Dismiss, Error, Hello, Query, Say, ServerMessage, State, parse_line, serialize
 
 log = logging.getLogger("pod.server")
@@ -17,36 +18,23 @@ def default_socket_path() -> Path:
     return Path(runtime) / "pod" / "daemon.sock"
 
 
-class FakeBrain:
-    """Plays scripted turns. Replace with the real router behind the same two methods."""
+Send = Callable[[ServerMessage], Awaitable[None]]
 
-    def __init__(self) -> None:
-        self._count = 0
-        self._pending: dict[str, fake_brain.Script] = {}
 
-    async def on_query(self, text: str, play) -> None:
-        self._count += 1
-        turn = f"t{self._count}"
-        script = fake_brain.pick_script(text)
-        if script and script.choices:
-            self._pending[turn] = script
-        await play(turn, script.opening if script else fake_brain.FALLBACK)
+class Brain(Protocol):
+    """Every query and choose must end in a `say` or `state: idle` sent through `send` (protocol.md)."""
 
-    async def on_choose(self, turn: str, option: str, play) -> None:
-        script = self._pending.get(turn)
-        steps = script.choices.get(option) if script else None
-        if steps is None:
-            return
-        if option in ("run", "cancel"):
-            del self._pending[turn]
-        await play(turn, steps)
+    async def on_query(self, q: Query, send: Send) -> None: ...
+
+    async def on_choose(self, c: Choose, send: Send) -> None: ...
 
 
 class Server:
-    def __init__(self, path: Path, brain: FakeBrain | None = None, delay_scale: float = 1.0) -> None:
-        self.delay_scale = delay_scale
+    def __init__(self, path: Path, brain: Brain) -> None:
         self.path = path
-        self.brain = brain or FakeBrain()
+        self.brain = brain
+        # One task state, one writer: brain calls never interleave.
+        self._brain_lock = asyncio.Lock()
         self._clients: set[asyncio.StreamWriter] = set()
         self._tasks: set[asyncio.Task] = set()
         self._server: asyncio.Server | None = None
@@ -78,17 +66,17 @@ class Server:
             except ConnectionError:
                 self._clients.discard(w)
 
-    async def _play(self, turn: str, steps: list[fake_brain.Step]) -> None:
-        for step in steps:
-            if isinstance(step, float):
-                await asyncio.sleep(step * self.delay_scale)
-            elif isinstance(step, Say):
-                await self.broadcast(step.model_copy(update={"turn": turn}))
-            else:
-                await self.broadcast(step)
+    def _spawn(self, call: Callable[[], Awaitable[None]]) -> None:
+        async def serialized() -> None:
+            async with self._brain_lock:
+                try:
+                    await call()
+                except Exception:
+                    log.exception("brain failed")
+                    await self.broadcast(Error(message="brain failed; see daemon log"))
+                    await self.broadcast(State(pod="idle"))
 
-    def _spawn(self, coro) -> None:
-        task = asyncio.create_task(coro)
+        task = asyncio.create_task(serialized())
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
 
@@ -96,10 +84,10 @@ class Server:
         match msg:
             case Hello():
                 await self.broadcast_to(writer, self.pod_state)
-            case Query(text=text):
-                self._spawn(self.brain.on_query(text, self._play))
-            case Choose(turn=turn, option=option):
-                self._spawn(self.brain.on_choose(turn, option, self._play))
+            case Query():
+                self._spawn(lambda: self.brain.on_query(msg, self.broadcast))
+            case Choose():
+                self._spawn(lambda: self.brain.on_choose(msg, self.broadcast))
             case Ack() | Dismiss():
                 pass
 
@@ -125,7 +113,7 @@ class Server:
         await writer.drain()
 
 
-async def serve(path: Path, brain: FakeBrain | None = None) -> None:
+async def serve(path: Path, brain: Brain) -> None:
     server = Server(path, brain)
     await server.start()
     log.info("listening on %s", path)
@@ -135,7 +123,7 @@ async def serve(path: Path, brain: FakeBrain | None = None) -> None:
         await server.stop()
 
 
-def run(path: Path | None = None) -> None:
+def run(brain: Brain, path: Path | None = None) -> None:
     logging.basicConfig(level=logging.INFO)
     with contextlib.suppress(KeyboardInterrupt):
-        asyncio.run(serve(path or default_socket_path()))
+        asyncio.run(serve(path or default_socket_path(), brain))

@@ -1,0 +1,523 @@
+"""真的大腦：召回 → 判斷 → 依 recipe 的 kind 處理，並維護精簡的任務狀態。
+
+還沒有 LLM。spec 要用 LLM 的地方，這裡做不用 LLM 的誠實版本，並讓 Pod 說出來：
+- 階段二判斷 → router.decide 的 Clarify（列出前幾名讓使用者選）
+- 從句子抽 slot → slots.from_sentence 只做確定的抽取，其餘用 ask
+- playbook 的 interpret → 略過；escalate → 列出裁切後的證據，說明本地模型與地堡還沒有接上
+- after.on_fail = escalate → 回報 exit code 與 stderr 的最後幾行
+"""
+
+import re
+from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import dataclass, field, replace
+from pathlib import Path
+from typing import Any
+
+from . import actions, index, lint
+from .actionlog import ActionLog, ActionRecord
+from .actions import DEFAULT_RISK, Gate, display, explain_lines, gate
+from .executor import COLLECT_TIMEOUT, DEFAULT_TIMEOUT, Command, Executor, ProcessExecutor, Result
+from .playbook import case_holds, trim
+from .protocol import Choose, Option, Query, Say, Segment, ServerMessage, State
+from .recipe import (
+    After,
+    AnswerRecipe,
+    AskStep,
+    CollectStep,
+    CommandRecipe,
+    EscalateStep,
+    ExistsCheck,
+    Explain,
+    InterpretStep,
+    MatchCheck,
+    PlaybookRecipe,
+    RecipeBase,
+    RecipeRef,
+    RiskLevel,
+    RuleStep,
+    RunStep,
+    Slot,
+)
+from .recipe import Say as RecipeSay
+from .router import Clarify, Direct, NoMatch, Thresholds, decide
+from .slots import Filled, Invalid, Need, Unfillable, Values, apply_defaults, as_path, base_dir, complete, parse_value, prefill
+from .template import Scope, Unbound, render_argv, render_regex, render_text
+
+Send = Callable[[ServerMessage], Awaitable[None]]
+
+NO_LLM = "這一步本來會交給本地模型處理，但本地模型還沒有安裝。"
+CANCEL_WORDS = {"取消", "算了", "不用了", "cancel"}
+EVIDENCE_LINES = 5
+OUTPUT_LINES = 15
+
+
+@dataclass(frozen=True)
+class Task:
+    """使用者這次要做的事：哪份 recipe、原句、情境、目前填好的 slot。"""
+
+    recipe: RecipeBase
+    query: str
+    context: Mapping[str, Any]
+    values: Values
+
+
+@dataclass(frozen=True)
+class PlaybookCursor:
+    """playbook 停下來等使用者時，從哪一步繼續、收集到的變數、略過了哪些 interpret 的輸入。"""
+
+    step: int = 0
+    vars: Mapping[str, str] = field(default_factory=dict)
+    interpret_inputs: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class Proposal:
+    task: Task
+    commands: tuple[Command, ...]
+    level: RiskLevel
+    explain: Explain | None = None
+    told_concept: bool = False
+    explained: bool = False
+    after: After | None = None
+    undo: list[str] | None = None
+    resume: PlaybookCursor | None = None
+
+
+@dataclass(frozen=True)
+class ClarifyChoice:
+    candidates: tuple[RecipeBase, ...]
+    query: Query
+
+
+Pending = Proposal | ClarifyChoice
+
+
+@dataclass(frozen=True)
+class Idle:
+    pass
+
+
+@dataclass(frozen=True)
+class AwaitingChoice:
+    turn: str
+    pending: Pending
+
+
+@dataclass(frozen=True)
+class AwaitingSlot:
+    """下一則 query 整句就是這個 slot 的值。cursor 不是 None 時，填完後接著跑 playbook。"""
+
+    task: Task
+    slot: str
+    cursor: PlaybookCursor | None
+
+
+TaskState = Idle | AwaitingChoice | AwaitingSlot
+
+
+class Reply:
+    """一個 turn 這一輪要說的話；最後只送出一則 say（protocol：沒有 options 的 say 是 turn 的最後一段）。"""
+
+    def __init__(self) -> None:
+        self.segments: list[Segment] = []
+
+    def add(self, tag: str, text: str) -> None:
+        self.segments.append(Segment(tag=tag, text=text))  # type: ignore[arg-type]
+
+    def says(self, says: list[RecipeSay], scope: Scope) -> None:
+        for s in says:
+            try:
+                self.add(s.tag, render_text(s.text, scope))
+            except Unbound:
+                self.add(s.tag, s.text)
+
+
+_LABEL_MAX = 40
+
+
+def _label(text: str) -> str:
+    return text if len(text) <= _LABEL_MAX else text[: _LABEL_MAX - 1] + "…"
+
+
+def options_for(pending: Pending) -> list[Option]:
+    match pending:
+        case ClarifyChoice(candidates=cands):
+            return [Option(id=f"c{i}", label=_label(r.title)) for i, r in enumerate(cands)] + [Option(id="none", label="都不是")]
+        case Proposal(explain=explain, explained=explained):
+            opts = [Option(id="run", label="執行")]
+            if explain is not None and not explained:
+                opts.append(Option(id="explain", label="解說"))
+            return opts + [Option(id="cancel", label="取消")]
+
+
+def _ask_text(name: str, slot: Slot) -> str:
+    return slot.ask or f"請提供「{name}」。"
+
+
+def _install_line(recipe: RecipeBase, missing: list[str]) -> str:
+    what = recipe.requires.pkg or missing
+    return f"需要先安裝 {'、'.join(what)}：「{recipe.title}」要用到 {'、'.join(missing)}，目前在 PATH 上找不到。"
+
+
+def _untrusted_note(recipe: RecipeBase) -> str:
+    ref = f"（{recipe.source.ref}）" if recipe.source.ref else ""
+    return (
+        f"這個作法來自 {recipe.source.type}{ref}，trust 是 {recipe.trust}，還沒有經過確認。"
+        "參數本來要由本地模型檢查，這一步還沒有實作，請先看過指令再決定。"
+    )
+
+
+def _tail(text: str, n: int) -> str:
+    return "\n".join(text.strip().splitlines()[-n:])
+
+
+class RouterBrain:
+    def __init__(
+        self,
+        recipes: list[RecipeBase],
+        executor: Executor,
+        log: ActionLog,
+        thresholds: Thresholds = Thresholds(),
+    ) -> None:
+        self.recipes = {r.id: r for r in recipes}
+        self.index = index.RecipeIndex(recipes)
+        self.executor = executor
+        self.log = log
+        self.th = thresholds
+        self.state: TaskState = Idle()
+        self._turns = 0
+        self._send: Send | None = None
+
+    # ── 對外：server 依序呼叫，不會並行 ──────────────────
+
+    async def on_query(self, q: Query, send: Send) -> None:
+        self._send = send
+        self._turns += 1
+        turn = f"t{self._turns}"
+        await send(State(pod="thinking"))
+        reply = Reply()
+        if isinstance(self.state, AwaitingSlot):
+            nxt = await self._fill(turn, reply, self.state, q.text)
+        else:
+            nxt = await self._route(turn, reply, q)
+        await self._finish(turn, reply, nxt)
+
+    async def on_choose(self, c: Choose, send: Send) -> None:
+        self._send = send
+        state = self.state
+        nxt = None
+        reply = Reply()
+        if isinstance(state, AwaitingChoice) and state.turn == c.turn:
+            nxt = await self._choose(c.turn, reply, state.pending, c.option)
+        if nxt is None:
+            await send(State(pod="idle"))
+            return
+        await self._finish(c.turn, reply, nxt)
+
+    async def _finish(self, turn: str, reply: Reply, nxt: TaskState) -> None:
+        assert self._send is not None
+        self.state = nxt
+        options = options_for(nxt.pending) if isinstance(nxt, AwaitingChoice) else None
+        if reply.segments:
+            mood = "alert" if any(s.tag == "alert" for s in reply.segments) else "report"
+            await self._send(State(pod=mood))
+            await self._send(Say(turn=turn, segments=reply.segments, options=options))
+        if options is None:
+            await self._send(State(pod="idle"))
+
+    async def _run(self, cmd: Command, cwd: Path, timeout: float) -> Result:
+        assert self._send is not None
+        await self._send(State(pod="working"))
+        return await self.executor.run(cmd, cwd, timeout)
+
+    # ── 路由 ─────────────────────────────────────────
+
+    async def _route(self, turn: str, reply: Reply, q: Query) -> TaskState:
+        ranked = self.index.search(q.text, self.th.recall_k, self.th.prior)
+        match decide(ranked, self.th):
+            case Direct(recipe_id=rid):
+                return await self._handle(turn, reply, self.recipes[rid], q)
+            case Clarify(candidates=ids):
+                reply.add("query", "你是指哪一個？")
+                return AwaitingChoice(turn, ClarifyChoice(tuple(self.recipes[i] for i in ids), q))
+            case NoMatch():
+                self._no_match(reply)
+                return Idle()
+
+    def _no_match(self, reply: Reply) -> None:
+        reply.add("report", "沒有找到符合這個需求的 recipe。")
+        reply.add("report", "這類請求本來會交給本地模型處理，但本地模型還沒有安裝。")
+
+    async def _handle(self, turn: str, reply: Reply, recipe: RecipeBase, q: Query, seed: Values | None = None) -> TaskState:
+        ctx = q.context or {}
+        given = {k: v for k, v in (seed or {}).items() if k in recipe.slots}
+        task = Task(recipe, q.text, ctx, prefill(recipe.slots, given, q.text, ctx))
+        missing = [c for c in recipe.requires.cmd if not self.executor.has_command(c)]
+        if isinstance(recipe, AnswerRecipe):
+            return self._answer(turn, reply, task, recipe, missing)
+        if missing:
+            reply.add("report", _install_line(recipe, missing))
+            return Idle()
+        if isinstance(recipe, CommandRecipe):
+            return await self._command(turn, reply, task)
+        assert isinstance(recipe, PlaybookRecipe)
+        if recipe.explain and recipe.explain.concept:
+            reply.add("report", recipe.explain.concept.strip())
+        return await self._drive(turn, reply, task, PlaybookCursor())
+
+    async def _fill(self, turn: str, reply: Reply, st: AwaitingSlot, text: str) -> TaskState:
+        if text.strip().lower() in CANCEL_WORDS:
+            reply.add("report", "已取消。")
+            return Idle()
+        slot = st.task.recipe.slots[st.slot]
+        value = parse_value(slot, text, base_dir(st.task.context))
+        if isinstance(value, Invalid):
+            reply.add("alert", f"{value.message}。")
+            reply.add("query", _ask_text(st.slot, slot))
+            return st
+        task = replace(st.task, values={**st.task.values, st.slot: value})
+        if st.cursor is None:
+            return await self._command(turn, reply, task)
+        return await self._drive(turn, reply, task, st.cursor)
+
+    async def _choose(self, turn: str, reply: Reply, pending: Pending, option: str) -> TaskState | None:
+        match pending:
+            case ClarifyChoice(candidates=cands, query=q):
+                if option == "none":
+                    self._no_match(reply)
+                    return Idle()
+                m = re.fullmatch(r"c(\d+)", option)
+                if m is None or int(m[1]) >= len(cands):
+                    return None
+                return await self._handle(turn, reply, cands[int(m[1])], q)
+            case Proposal() as p:
+                if option == "cancel":
+                    reply.add("report", "已取消。")
+                    return Idle()
+                if option == "explain":
+                    for line in explain_lines(p.explain, p.commands, include_concept=not p.told_concept):
+                        reply.add("report", line)
+                    reply.add("proposal", "是否執行？")
+                    return AwaitingChoice(turn, replace(p, explained=True))
+                if option == "run":
+                    return await self._execute(turn, reply, p)
+                return None
+
+    # ── answer ───────────────────────────────────────
+
+    def _answer(self, turn: str, reply: Reply, task: Task, r: AnswerRecipe, missing: list[str]) -> TaskState:
+        scope = {**r.answer.data, **task.values}
+        reply.says(r.answer.say, scope)
+        offer = r.answer.offer
+        if offer is None:
+            return Idle()
+        if missing:
+            reply.add("report", f"「{offer.label}」{_install_line(r, missing)}")
+            return Idle()
+        cmds = (actions.command(offer.run, scope),)
+        if gate(r.trust, offer.run.risk) is Gate.MANUAL:
+            self._manual(reply, cmds)
+            return Idle()
+        reply.add("proposal", f"可以幫你「{offer.label}」，要執行嗎？")
+        return AwaitingChoice(turn, Proposal(task, cmds, offer.run.risk, explain=r.explain))
+
+    # ── command ──────────────────────────────────────
+
+    async def _command(self, turn: str, reply: Reply, task: Task) -> TaskState:
+        r = task.recipe
+        assert isinstance(r, CommandRecipe)
+        match complete(r.slots, task.values):
+            case Need(name=name, slot=slot):
+                reply.add("query", _ask_text(name, slot))
+                return AwaitingSlot(task, name, None)
+            case Unfillable(name=name):
+                reply.add("alert", f"必填參數「{name}」沒有任何方式取得（recipe 沒有寫 ask）。")
+                return Idle()
+            case Filled(values=values):
+                task = replace(task, values=values)
+        risk = r.risk or DEFAULT_RISK
+        cmds = actions.commands(r.run, task.values)
+        try:
+            undo = render_argv(risk.undo, task.values) if risk.undo else None
+        except Unbound:
+            undo = None
+        concept = r.explain.concept.strip() if r.explain and r.explain.concept else ""
+        if concept:
+            reply.add("report", concept)
+        if r.trust in ("imported", "draft"):
+            reply.add("report", _untrusted_note(r))
+        p = Proposal(task, cmds, risk.level, r.explain, bool(concept), after=r.after, undo=undo)
+        match gate(r.trust, risk.level, risk.confirm):
+            case Gate.MANUAL:
+                self._manual(reply, cmds)
+                return Idle()
+            case Gate.AUTO:
+                return await self._execute(turn, reply, p)
+            case Gate.CONFIRM:
+                reply.add("proposal", f"執行 {display(cmds)}")
+                return AwaitingChoice(turn, p)
+
+    def _manual(self, reply: Reply, cmds: tuple[Command, ...]) -> None:
+        reply.add("alert", f"這個指令需要 root 權限，Pod 不會代為執行。完整指令：{display(cmds)}")
+        reply.add("report", "確認內容沒問題的話，請自己在終端機執行。")
+
+    # ── 執行 ─────────────────────────────────────────
+
+    async def _execute(self, turn: str, reply: Reply, p: Proposal) -> TaskState:
+        if p.level == "sudo":  # sudo 不經過 executor，這裡守住最後一道
+            self._manual(reply, p.commands)
+            return Idle()
+        cwd = base_dir(p.task.context)
+        result = Result(0, "", "")
+        for cmd in p.commands:
+            result = await self._run(cmd, cwd, DEFAULT_TIMEOUT)
+            if p.level != "read":
+                self.log.append(
+                    ActionRecord(
+                        ts=ActionRecord.now(), recipe=p.task.recipe.id, trust=p.task.recipe.trust, query=p.task.query,
+                        argv=cmd.argv(), cwd=str(cwd), exit=result.exit, risk=p.level, undo=p.undo,
+                    )
+                )
+            if not result.ok:
+                break
+        if not (result.ok and self._check(p, result, cwd)):
+            self._failure(reply, p, result)
+            return Idle()
+        if p.after and p.after.say:
+            reply.says(p.after.say, p.task.values)
+        else:
+            reply.add("report", "已執行完成。")
+            if result.stdout.strip():
+                reply.add("report", "輸出的最後幾行：\n" + _tail(result.stdout, OUTPUT_LINES))
+        if p.resume is not None:
+            return await self._drive(turn, reply, p.task, p.resume)
+        return Idle()
+
+    def _check(self, p: Proposal, result: Result, cwd: Path) -> bool:
+        check = p.after.check if p.after else None
+        try:
+            match check:
+                case ExistsCheck(exists=path):
+                    return as_path(render_text(path, p.task.values), cwd).exists()
+                case MatchCheck(match=spec):
+                    text = {"stdout": result.stdout, "stderr": result.stderr}.get(spec.var, "")
+                    return re.search(render_regex(spec.regex, p.task.values), text) is not None
+                case _:
+                    return result.ok
+        except Unbound:
+            return False
+
+    def _failure(self, reply: Reply, p: Proposal, result: Result) -> None:
+        on_fail = p.after.on_fail if p.after else "escalate"
+        if result.timed_out:
+            reply.add("alert", f"指令執行超過 {DEFAULT_TIMEOUT:g} 秒，已經中止。")
+        elif result.ok:
+            reply.add("alert", "指令結束了，但執行後的檢查沒有通過。")
+        else:
+            reply.add("alert", f"執行失敗（exit {result.exit}）。")
+        if on_fail != "none" and result.stderr.strip():
+            reply.add("report", "錯誤訊息的最後幾行：\n" + _tail(result.stderr, EVIDENCE_LINES))
+        if on_fail == "escalate":
+            reply.add("report", "錯誤原因本來會交給本地模型解讀，但本地模型還沒有安裝。")
+
+    # ── playbook ─────────────────────────────────────
+
+    async def _drive(self, turn: str, reply: Reply, task: Task, cursor: PlaybookCursor) -> TaskState:
+        r = task.recipe
+        assert isinstance(r, PlaybookRecipe)
+        vars = dict(cursor.vars)
+        skipped = cursor.interpret_inputs
+        cwd = base_dir(task.context)
+        for i in range(cursor.step, len(r.steps)):
+            step = r.steps[i]
+            scope = {**task.values, **vars}
+            resume = PlaybookCursor(i + 1, dict(vars), skipped)
+            try:
+                match step:
+                    case CollectStep(var=var):
+                        result = await self._run(actions.command(step, scope), cwd, COLLECT_TIMEOUT)
+                        vars[var] = result.stdout
+                    case RuleStep(cases=cases):
+                        for case in cases:
+                            if case_holds(case, vars, scope):
+                                return await self._conclude(turn, reply, task, case.goto, vars)
+                    case AskStep(slot=name) if name not in task.values:
+                        filled = apply_defaults(r.slots, task.values)
+                        if name in filled:
+                            task = replace(task, values=filled)
+                        else:
+                            reply.add("query", _ask_text(name, r.slots[name]))
+                            return AwaitingSlot(task, name, resume)
+                    case RunStep():
+                        p = Proposal(task, (actions.command(step, scope),), step.risk, resume=resume)
+                        match gate(r.trust, step.risk):
+                            case Gate.MANUAL:
+                                self._manual(reply, p.commands)
+                                return Idle()
+                            case Gate.AUTO:
+                                return await self._execute(turn, reply, p)
+                            case Gate.CONFIRM:
+                                reply.add("proposal", f"下一步要執行 {display(p.commands)}")
+                                return AwaitingChoice(turn, p)
+                    case InterpretStep(inputs=inputs):
+                        skipped = (*skipped, *inputs)
+                    case EscalateStep():
+                        self._escalate(reply, r, vars, skipped)
+                        return Idle()
+            except Unbound as e:
+                reply.add("alert", f"第 {i + 1} 步用到了還沒有值的「{e.name}」，診斷中止。")
+                return Idle()
+        reply.add("report", "診斷步驟都跑完了，規則沒有找到已知的原因。")
+        if skipped:
+            reply.add("report", NO_LLM)
+        return Idle()
+
+    async def _conclude(self, turn: str, reply: Reply, task: Task, name: str, vars: Mapping[str, str]) -> TaskState:
+        r = task.recipe
+        assert isinstance(r, PlaybookRecipe)
+        c = r.conclusions[name]
+        scope = {**task.values, **vars}
+        reply.says(c.say, scope)
+        match c.fix:
+            case None:
+                return Idle()
+            case RecipeRef(recipe=rid):
+                target = self.recipes.get(rid)
+                if target is None:
+                    reply.add("report", f"修正用的 recipe「{rid}」還沒有寫，目前只能說明到這裡。")
+                    return Idle()
+                return await self._handle(turn, reply, target, Query(text=task.query, context=dict(task.context)), seed=task.values)
+            case fix:
+                cmds = (actions.command(fix, scope),)
+                p = Proposal(task, cmds, fix.risk)
+                match gate(r.trust, fix.risk):
+                    case Gate.MANUAL:
+                        self._manual(reply, cmds)
+                        return Idle()
+                    case Gate.AUTO:
+                        return await self._execute(turn, reply, p)
+                    case Gate.CONFIRM:
+                        reply.add("proposal", f"指令：{display(cmds)}")
+                        return AwaitingChoice(turn, p)
+
+    def _escalate(self, reply: Reply, r: PlaybookRecipe, vars: Mapping[str, str], inputs: tuple[str, ...]) -> None:
+        reply.add("report", "規則沒有找到已知的原因。")
+        trims = {s.var: s.trim for s in r.steps if isinstance(s, CollectStep) and s.trim}
+        shown = False
+        for name in dict.fromkeys(inputs or tuple(vars)):
+            spec = trims.get(name)
+            if spec is None or name not in vars:
+                continue
+            lines = trim(vars[name], spec)[-EVIDENCE_LINES:]
+            if lines:
+                reply.add("report", f"「{name}」裡最相關的幾行：\n" + "\n".join(lines))
+                shown = True
+        if not shown:
+            reply.add("report", "收集到的資料裡沒有明顯的錯誤訊息。")
+        reply.add("report", "這一步本來要交給本地模型解讀，必要時再向地堡請求支援；本地模型還沒有安裝，地堡支援也還沒有實作。")
+
+
+def build(root: Path, thresholds: Thresholds = Thresholds()) -> RouterBrain:
+    recipes = index.load_recipes(index.router_roots(root))
+    log = ActionLog(lint.private_data_dir(root) / "history" / "actions.jsonl")
+    return RouterBrain(recipes, ProcessExecutor(), log, thresholds)

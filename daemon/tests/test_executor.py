@@ -1,0 +1,26 @@
+import pytest
+
+from pod_assistant.executor import Argv, ProcessExecutor, Shell
+
+pytestmark = pytest.mark.asyncio
+
+
+async def test_argv_and_shell_capture_output_in_cwd(tmp_path):
+    ex = ProcessExecutor()
+    r = await ex.run(Argv(("pwd",)), tmp_path)
+    assert r.ok and r.stdout.strip() == str(tmp_path)
+    r = await ex.run(Shell("echo out; echo err >&2; exit 3"), tmp_path)
+    assert (r.exit, r.stdout, r.stderr) == (3, "out\n", "err\n")
+
+
+async def test_no_terminal_input_and_missing_command(tmp_path):
+    ex = ProcessExecutor()
+    r = await ex.run(Shell("read x; echo $?"), tmp_path)
+    assert r.stdout.strip() == "1"
+    r = await ex.run(Argv(("definitely-not-a-command-xyz",)), tmp_path)
+    assert r.exit == 127 and not ex.has_command("definitely-not-a-command-xyz")
+
+
+async def test_timeout_kills_the_process(tmp_path):
+    r = await ProcessExecutor().run(Shell("sleep 5"), tmp_path, timeout=0.2)
+    assert r.timed_out and not r.ok

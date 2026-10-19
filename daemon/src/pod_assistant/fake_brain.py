@@ -5,9 +5,11 @@ option id to the steps played on `choose`. A float step is a delay in seconds.
 `Say.turn` is overwritten with the live turn id when played.
 """
 
+import asyncio
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 
-from .protocol import Option, Say, Segment, ServerMessage, State
+from .protocol import Choose, Option, Query, Say, Segment, ServerMessage, State
 
 Step = ServerMessage | float
 
@@ -91,3 +93,42 @@ FALLBACK: list[Step] = [
 def pick_script(text: str) -> Script | None:
     lowered = text.lower()
     return next((s for s in SCRIPTS if any(k in lowered for k in s.keywords)), None)
+
+
+Send = Callable[[ServerMessage], Awaitable[None]]
+
+
+class FakeBrain:
+    """Plays scripted turns; `pod-dev serve --fake`. delay_scale 0 makes tests instant."""
+
+    def __init__(self, delay_scale: float = 1.0) -> None:
+        self.delay_scale = delay_scale
+        self._count = 0
+        self._pending: dict[str, Script] = {}
+
+    async def on_query(self, q: Query, send: Send) -> None:
+        self._count += 1
+        turn = f"t{self._count}"
+        script = pick_script(q.text)
+        if script and script.choices:
+            self._pending[turn] = script
+        await self._play(turn, script.opening if script else FALLBACK, send)
+
+    async def on_choose(self, c: Choose, send: Send) -> None:
+        script = self._pending.get(c.turn)
+        steps = script.choices.get(c.option) if script else None
+        if steps is None:
+            await send(State(pod="idle"))
+            return
+        if c.option in ("run", "cancel"):
+            del self._pending[c.turn]
+        await self._play(c.turn, steps, send)
+
+    async def _play(self, turn: str, steps: list[Step], send: Send) -> None:
+        for step in steps:
+            if isinstance(step, float):
+                await asyncio.sleep(step * self.delay_scale)
+            elif isinstance(step, Say):
+                await send(step.model_copy(update={"turn": turn}))
+            else:
+                await send(step)

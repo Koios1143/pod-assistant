@@ -1,0 +1,420 @@
+import json
+from pathlib import Path
+
+import pytest
+
+from pod_assistant import lint
+from pod_assistant.actionlog import ActionLog
+from pod_assistant.brain import RouterBrain
+from pod_assistant.executor import Result
+from pod_assistant.protocol import Choose, Query, Say, State
+from pod_assistant.router import Thresholds
+
+pytestmark = pytest.mark.asyncio
+
+HEADER = """\
+schema  = 1
+id      = "{id}"
+kind    = "{kind}"
+title   = "{title}"
+summary = "{title}"
+trust   = "{trust}"
+
+[source]
+type = "{source}"
+
+[match]
+examples = ["{word}", "{word} 一下", "幫我 {word}"]
+keywords = ["{word}"]
+"""
+
+
+def recipe(id, kind, word, body, trust="curated", title=None):
+    source = {"curated": "manual", "config": "hyprland-binds", "imported": "tldr"}[trust]
+    return HEADER.format(id=id, kind=kind, title=title or id, trust=trust, source=source, word=word) + body
+
+
+ANSWER = recipe("demo-shot", "answer", "截圖", """
+[answer]
+data = { keys = "Print" }
+say  = [{ tag = "report", text = "截圖要按 {keys}。" }]
+
+[answer.offer]
+label = "現在截圖"
+run   = { argv = ["shooter", "area"], risk = "write" }
+""", trust="config")
+
+CONVERT = recipe("demo-convert", "command", "轉檔", """
+[slots.input]
+type     = "path"
+required = true
+glob     = "*.svg"
+from     = ["selection.file", "window.cwd_pick"]
+ask      = "要轉哪個 SVG 檔？"
+
+[slots.width]
+type = "int"
+
+[slots.output]
+type    = "path"
+default = "{input|dir}/{input|stem}.png"
+
+[run]
+argv = ["converter", { if = "width", argv = ["-w", "{width}"] }, "-o", "{output}", "{input}"]
+
+[risk]
+level = "write"
+undo  = ["rm", "--", "{output}"]
+
+[explain]
+concept = "向量圖要先點陣化。"
+args = { "-w" = "寬度", "-o" = "輸出檔名" }
+alternatives = [{ tool = "inkscape", when = "字型畫不對時" }]
+
+[after]
+check = { exists = "{output}" }
+say   = [{ tag = "report", text = "已輸出 {output|name}。" }]
+""")
+
+IMPORTED_READ = recipe("tldr/lister/list", "command", "列出", """
+[run]
+argv = ["lister", "--all"]
+
+[risk]
+level = "read"
+""", trust="imported")
+
+CURATED_READ = recipe("demo-status", "command", "狀態", """
+[run]
+argv = ["statuser"]
+
+[risk]
+level = "read"
+""")
+
+SUDO = recipe("demo-root", "command", "升級", """
+[run]
+argv = ["pacman", "-Syu"]
+
+[risk]
+level = "sudo"
+""")
+
+NEEDS = recipe("demo-needs", "command", "需要工具", """
+[requires]
+cmd = ["not-installed-tool"]
+pkg = ["some-pkg"]
+
+[run]
+argv = ["not-installed-tool"]
+
+[risk]
+level = "read"
+""")
+
+PLAYBOOK = recipe("demo-diag", "playbook", "連不上", r"""
+[slots.ssid]
+type        = "enum"
+choices_cmd = ["scanner", "-g"]
+ask         = "是哪一個 WiFi？"
+
+[[steps]]
+do   = "collect"
+var  = "block"
+argv = ["blocker"]
+
+[[steps]]
+do = "rule"
+cases = [{ var = "block", match = "Soft blocked: yes", goto = "soft" }]
+
+[[steps]]
+do   = "collect"
+var  = "scan"
+argv = ["scanner", "list"]
+
+[[steps]]
+do = "ask"
+slot = "ssid"
+
+[[steps]]
+do   = "collect"
+var  = "log"
+argv = ["logger"]
+trim = { grep = "(?i)error", tail = 5 }
+
+[[steps]]
+do = "rule"
+cases = [
+  { var = "scan", match = "(?m)^{ssid}\\s", negate = true, goto = "absent" },
+  { var = "log", match = "handshake", goto = "password" },
+]
+
+[[steps]]
+do     = "interpret"
+model  = "thinking"
+inputs = ["scan", "log"]
+focus  = "{ssid} 怎麼了"
+
+[[steps]]
+do = "escalate"
+
+[conclusions.soft]
+say = [{ tag = "report", text = "被軟體關閉了。" }, { tag = "proposal", text = "解除封鎖。" }]
+fix = { argv = ["unblocker", "wifi"], risk = "system" }
+
+[conclusions.absent]
+say = [{ tag = "report", text = "掃描結果中沒有「{ssid}」。" }]
+
+[conclusions.password]
+say = [{ tag = "alert", text = "認證失敗。" }]
+fix = { recipe = "demo-not-written" }
+""")
+
+ALL = [ANSWER, CONVERT, IMPORTED_READ, CURATED_READ, SUDO, NEEDS, PLAYBOOK]
+
+
+class FakeExecutor:
+    def __init__(self, outputs=None, missing=("not-installed-tool",)):
+        self.calls: list[list[str]] = []
+        self.outputs = outputs or {}
+        self.missing = set(missing)
+
+    async def run(self, cmd, cwd, timeout=60.0):
+        argv = cmd.argv()
+        self.calls.append(argv)
+        out = self.outputs.get(argv[0], "")
+        if callable(out):
+            return out(argv)
+        return out if isinstance(out, Result) else Result(0, out, "")
+
+    def has_command(self, name):
+        return name not in self.missing
+
+
+class Harness:
+    def __init__(self, tmp_path: Path, executor: FakeExecutor, thresholds: Thresholds, texts=ALL):
+        for i, text in enumerate(texts):
+            (tmp_path / "recipes" / f"r{i}.toml").parent.mkdir(parents=True, exist_ok=True)
+            (tmp_path / "recipes" / f"r{i}.toml").write_text(text, encoding="utf-8")
+        loaded = lint.load_files(lint.toml_files([tmp_path / "recipes"]))
+        assert not loaded.findings, loaded.findings
+        self.log_path = tmp_path / "private" / "history" / "actions.jsonl"
+        self.executor = executor
+        self.brain = RouterBrain([i.recipe for i in loaded.loaded], executor, ActionLog(self.log_path), thresholds)
+        self.sent: list = []
+
+    async def send(self, msg):
+        self.sent.append(msg)
+
+    async def query(self, text, context=None) -> list:
+        start = len(self.sent)
+        await self.brain.on_query(Query(text=text, context=context), self.send)
+        return self.sent[start:]
+
+    async def choose(self, turn, option) -> list:
+        start = len(self.sent)
+        await self.brain.on_choose(Choose(turn=turn, option=option), self.send)
+        return self.sent[start:]
+
+    def actions(self) -> list[dict]:
+        if not self.log_path.exists():
+            return []
+        return [json.loads(line) for line in self.log_path.read_text().splitlines()]
+
+
+def say_of(msgs) -> Say:
+    says = [m for m in msgs if isinstance(m, Say)]
+    assert len(says) == 1, msgs
+    return says[0]
+
+
+def texts(say: Say) -> list[str]:
+    return [f"{s.tag}:{s.text}" for s in say.segments]
+
+
+def option_ids(say: Say) -> list[str] | None:
+    return [o.id for o in say.options] if say.options else None
+
+
+DIRECT = Thresholds(t_abs=0.0, ratio=1.0, t_min=0.0)
+
+
+@pytest.fixture
+def svg(tmp_path):
+    path = tmp_path / "work" / "logo file.svg"
+    path.parent.mkdir()
+    path.write_text("<svg/>")
+    return path
+
+
+def writes_output(argv):
+    Path(argv[argv.index("-o") + 1]).write_bytes(b"png")
+    return Result(0, "", "")
+
+
+async def test_answer_says_the_fact_and_runs_the_offer_only_on_run(tmp_path):
+    h = Harness(tmp_path, FakeExecutor(), DIRECT)
+    msgs = await h.query("截圖")
+    say = say_of(msgs)
+    assert texts(say) == ["report:截圖要按 Print。", "proposal:可以幫你「現在截圖」，要執行嗎？"]
+    assert option_ids(say) == ["run", "cancel"]
+    assert h.executor.calls == []
+
+    done = await h.choose(say.turn, "run")
+    assert h.executor.calls == [["shooter", "area"]]
+    assert State(pod="working") in done and done[-1] == State(pod="idle")
+    assert [a["argv"] for a in h.actions()] == [["shooter", "area"]]
+
+
+async def test_command_asks_then_proposes_explains_runs_and_checks(tmp_path, svg):
+    h = Harness(tmp_path, FakeExecutor({"converter": writes_output}), DIRECT)
+    asked = await h.query("轉檔")
+    assert texts(say_of(asked)) == ["query:要轉哪個 SVG 檔？"]
+    assert option_ids(say_of(asked)) is None and asked[-1] == State(pod="idle")
+
+    proposal = say_of(await h.query(str(svg)))
+    png = svg.with_suffix(".png")
+    assert texts(proposal) == [
+        "report:向量圖要先點陣化。",
+        f"proposal:執行 converter -o '{png}' '{svg}'",
+    ]
+    assert option_ids(proposal) == ["run", "explain", "cancel"]
+
+    explained = say_of(await h.choose(proposal.turn, "explain"))
+    assert "report:-o：輸出檔名" in texts(explained)
+    assert "report:-w：寬度" not in texts(explained)
+    assert "report:替代方案 inkscape：字型畫不對時" in texts(explained)
+    assert option_ids(explained) == ["run", "cancel"]
+
+    done = say_of(await h.choose(proposal.turn, "run"))
+    assert texts(done) == ["report:已輸出 logo file.png。"]
+    assert h.executor.calls == [["converter", "-o", str(png), str(svg)]]
+    [record] = h.actions()
+    assert record["recipe"] == "demo-convert" and record["query"] == "轉檔" and record["exit"] == 0
+    assert record["undo"] == ["rm", "--", str(png)] and record["risk"] == "write"
+
+
+async def test_bad_slot_reply_is_reported_and_asked_again(tmp_path, svg):
+    h = Harness(tmp_path, FakeExecutor(), DIRECT)
+    await h.query("轉檔")
+    again = say_of(await h.query(str(tmp_path / "nope.svg")))
+    assert texts(again)[0].startswith("alert:找不到") and texts(again)[1] == "query:要轉哪個 SVG 檔？"
+    assert option_ids(say_of(await h.query(str(svg)))) == ["run", "explain", "cancel"]
+
+
+async def test_slots_come_from_the_sentence_and_the_terminal_cwd(tmp_path, svg):
+    h = Harness(tmp_path, FakeExecutor(), DIRECT)
+    say = say_of(await h.query("轉檔 'logo file.svg' 給我 512 寬", context={"window.cwd": str(svg.parent)}))
+    assert texts(say)[-1] == f"proposal:執行 converter -w 512 -o '{svg.with_suffix('.png')}' '{svg}'"
+
+
+async def test_cwd_pick_fills_a_path_when_exactly_one_file_matches(tmp_path, svg):
+    h = Harness(tmp_path, FakeExecutor(), DIRECT)
+    say = say_of(await h.query("轉檔", context={"window.cwd": str(svg.parent)}))
+    assert texts(say)[-1].endswith(f"'{svg}'")
+
+
+async def test_imported_read_needs_confirmation_but_curated_read_runs_directly(tmp_path):
+    h = Harness(tmp_path, FakeExecutor({"statuser": "all good\n"}), DIRECT)
+    imported = say_of(await h.query("列出"))
+    assert any("trust 是 imported" in t for t in texts(imported))
+    assert option_ids(imported) == ["run", "cancel"] and h.executor.calls == []
+
+    direct = say_of(await h.query("狀態"))
+    assert h.executor.calls == [["statuser"]]
+    assert texts(direct) == ["report:已執行完成。", "report:輸出的最後幾行：\nall good"]
+    assert h.actions() == []  # read 沒有副作用，不記錄
+
+
+async def test_sudo_is_never_executed(tmp_path):
+    h = Harness(tmp_path, FakeExecutor(), DIRECT)
+    msgs = await h.query("升級")
+    say = say_of(msgs)
+    assert texts(say)[0] == "alert:這個指令需要 root 權限，Pod 不會代為執行。完整指令：pacman -Syu"
+    assert option_ids(say) is None and h.executor.calls == []
+    assert State(pod="alert") in msgs
+
+
+async def test_missing_requirement_names_the_package(tmp_path):
+    h = Harness(tmp_path, FakeExecutor(), DIRECT)
+    say = say_of(await h.query("需要工具"))
+    assert texts(say)[0].startswith("report:需要先安裝 some-pkg")
+    assert h.executor.calls == []
+
+
+async def test_clarify_lists_candidates_and_handles_the_pick(tmp_path):
+    h = Harness(tmp_path, FakeExecutor(), Thresholds(t_abs=0.0, ratio=1e9, t_min=0.0))
+    say = say_of(await h.query("截圖 狀態"))
+    assert texts(say) == ["query:你是指哪一個？"]
+    ids = option_ids(say)
+    assert ids[-1] == "none" and len(ids) == 3
+    labels = [o.label for o in say.options]
+    picked = say_of(await h.choose(say.turn, ids[labels.index("demo-shot")]))
+    assert texts(picked)[0] == "report:截圖要按 Print。"
+
+    again = say_of(await h.query("截圖 狀態"))
+    none = say_of(await h.choose(again.turn, "none"))
+    assert texts(none)[0] == "report:沒有找到符合這個需求的 recipe。"
+
+
+async def test_no_match_says_the_local_model_is_missing(tmp_path):
+    h = Harness(tmp_path, FakeExecutor(), Thresholds())
+    msgs = await h.query("Pod，今天好累")
+    assert msgs[0] == State(pod="thinking") and msgs[-1] == State(pod="idle")
+    assert "本地模型還沒有安裝" in texts(say_of(msgs))[1]
+
+
+async def test_choose_on_a_stale_turn_only_returns_idle(tmp_path):
+    h = Harness(tmp_path, FakeExecutor(), DIRECT)
+    say = say_of(await h.query("截圖"))
+    await h.query("狀態")
+    assert await h.choose(say.turn, "run") == [State(pod="idle")]
+    assert h.executor.calls == [["statuser"]]
+
+
+async def test_playbook_rule_hits_a_conclusion_and_proposes_the_fix(tmp_path):
+    h = Harness(tmp_path, FakeExecutor({"blocker": "phy0: Wireless LAN\n\tSoft blocked: yes\n"}), DIRECT)
+    say = say_of(await h.query("連不上"))
+    assert texts(say) == ["report:被軟體關閉了。", "proposal:解除封鎖。", "proposal:指令：unblocker wifi"]
+    assert option_ids(say) == ["run", "cancel"]
+    assert h.executor.calls == [["blocker"]]
+
+
+async def test_playbook_suspends_on_ask_and_resumes_where_it_stopped(tmp_path):
+    h = Harness(tmp_path, FakeExecutor({"scanner": "HomeNet  80\nLab  40\n"}), DIRECT)
+    asked = say_of(await h.query("連不上"))
+    assert texts(asked) == ["query:是哪一個 WiFi？"]
+    assert h.executor.calls == [["blocker"], ["scanner", "list"]]
+
+    concluded = say_of(await h.query("MyNet"))
+    assert texts(concluded) == ["report:掃描結果中沒有「MyNet」。"]
+    assert h.executor.calls == [["blocker"], ["scanner", "list"], ["logger"]]
+
+
+async def test_playbook_without_a_matching_rule_escalates_with_trimmed_evidence(tmp_path):
+    log = "10:00 ok\n10:01 error: dhcp lease lost\n10:02 fine\n"
+    h = Harness(tmp_path, FakeExecutor({"scanner": "Lab  40\n", "logger": log}), DIRECT)
+    await h.query("連不上")
+    say = say_of(await h.query("Lab"))
+    assert texts(say)[0] == "report:規則沒有找到已知的原因。"
+    assert "report:「log」裡最相關的幾行：\n10:01 error: dhcp lease lost" in texts(say)
+    assert "地堡" in texts(say)[-1]
+
+
+async def test_fix_pointing_at_an_unwritten_recipe_says_so(tmp_path):
+    h = Harness(tmp_path, FakeExecutor({"scanner": "Lab  40\n", "logger": "4-way handshake timeout"}), DIRECT)
+    await h.query("連不上")
+    say = say_of(await h.query("Lab"))
+    assert texts(say) == ["alert:認證失敗。", "report:修正用的 recipe「demo-not-written」還沒有寫，目前只能說明到這裡。"]
+
+
+async def test_failed_command_reports_exit_and_stderr(tmp_path, svg):
+    failing = Result(1, "", "line one\nconverter: cannot parse file\n")
+    h = Harness(tmp_path, FakeExecutor({"converter": failing}), DIRECT)
+    await h.query("轉檔")
+    proposal = say_of(await h.query(str(svg)))
+    done = say_of(await h.choose(proposal.turn, "run"))
+    assert texts(done)[0] == "alert:執行失敗（exit 1）。"
+    assert "converter: cannot parse file" in texts(done)[1]
+    assert "本地模型還沒有安裝" in texts(done)[2]
+    assert h.actions()[0]["exit"] == 1

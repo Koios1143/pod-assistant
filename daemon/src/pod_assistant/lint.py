@@ -69,9 +69,13 @@ def find_repo_root(start: Path | None = None) -> Path | None:
     return None
 
 
-def private_recipes_dir(root: Path) -> Path:
+def private_data_dir(root: Path) -> Path:
     env = os.environ.get("POD_PRIVATE_DATA")
-    return (Path(env) if env else root / "private_data") / "recipes"
+    return Path(env) if env else root / "private_data"
+
+
+def private_recipes_dir(root: Path) -> Path:
+    return private_data_dir(root) / "recipes"
 
 
 def default_roots(root: Path) -> list[Path]:

@@ -172,7 +172,19 @@ def cmd_import(args: argparse.Namespace) -> int:
 def cmd_serve(args: argparse.Namespace) -> int:
     from . import server
 
-    server.run(Path(args.socket) if args.socket else None)
+    if args.fake:
+        from .fake_brain import FakeBrain
+
+        brain: server.Brain = FakeBrain()
+    else:
+        from . import brain as router_brain
+
+        root = _require_root()
+        if root is None:
+            return 2
+        brain = router_brain.build(root)
+        print(f"已載入 {len(brain.recipes)} 份 recipe", file=sys.stderr)
+    server.run(brain, Path(args.socket) if args.socket else None)
     return 0
 
 
@@ -220,8 +232,8 @@ def build_parser() -> argparse.ArgumentParser:
         else:
             p.add_argument("--cheats", action="append", default=[], help="cheat 目錄（可重複）；預設問 navi info cheats-path")
 
-    p = top.add_parser("serve", help="啟動 daemon（目前只有 --fake 劇本大腦）")
-    p.add_argument("--fake", action="store_true", required=True, help="使用劇本式假大腦")
+    p = top.add_parser("serve", help="啟動 daemon：召回＋門檻的 router 大腦（還沒有 LLM）")
+    p.add_argument("--fake", action="store_true", help="改用劇本式假大腦（UI 開發用）")
     p.add_argument("--socket", help="預設為 $XDG_RUNTIME_DIR/pod/daemon.sock")
     p.set_defaults(func=cmd_serve)
     return parser
