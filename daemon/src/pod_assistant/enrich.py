@@ -33,9 +33,12 @@ LIMITS = {"example": 40, "keyword": 20, "title": 30, "summary": 80}
 
 _CJK = re.compile(r"[一-鿿]")
 _S2TWP = opencc.OpenCC("s2twp")
-# s2twp 假設輸入是簡體，台灣本來就這樣寫的詞也會被換掉：「項目」→「專案」、「說明文件」→「說明檔案」。
+# s2twp 假設輸入是簡體，台灣本來就這樣寫的詞也會被換掉：「項目」→「專案」、「說明文件」→「說明檔案」、
+# 「參數」→「引數」、「連接」→「連線」（「把兩個檔案連接起來」變成「連線」）。
 # 模型多半寫繁體字，所以這些詞先換成私用區字元保護起來，轉完再換回來。
-_KEEP = ("項目", "說明文件")
+_KEEP = ("項目", "說明文件", "參數", "連接")
+# s2twp 不認得、台灣另有說法的詞（2026-10-20 的 992 份試跑裡找到的）。
+_TAIWAN = {"會話": "工作階段"}
 
 SYSTEM = """\
 你是 Pod 的 recipe 編輯。Pod 是台灣使用者筆電上的助理，靠 recipe 把使用者的一句話對應到要執行的指令或快捷鍵。
@@ -105,6 +108,8 @@ def to_taiwan(text: str) -> str:
     text = _S2TWP.convert(text)
     for i, word in enumerate(_KEEP):
         text = text.replace(chr(0xE000 + i), word)
+    for word, taiwan in _TAIWAN.items():
+        text = text.replace(word, taiwan)
     return " ".join(text.split())
 
 

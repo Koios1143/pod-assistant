@@ -55,6 +55,8 @@ def test_router_corpus_sees_the_enriched_fields(dirs):
     assert r.title == "轉成 PNG"
     assert "幫我把圖轉檔" in r.match.examples
     assert "轉檔" in r.match.keywords
+    (raw,) = [r for r in index.router_corpus(root, [dirs.recipes], enriched=False) if r.id == "demo-convert"]
+    assert raw.title != "轉成 PNG" and "轉檔" not in raw.match.keywords
 
 
 def test_merge_keeps_originals_first_and_the_replaced_title_as_an_example():
