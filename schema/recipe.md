@@ -400,6 +400,25 @@ recipe 裡的 `risk.undo` 只是「還原的依據」，不會自動執行。
 
 門檻的初始值先憑感覺設定，之後用評估資料集調整。
 
+### 還沒有 LLM 時的判斷（2026-10-19 實作，`daemon/src/pod_assistant/router.py`）
+
+| 結果 | 條件 | Pod 的處理 |
+|---|---|---|
+| Direct | 第一名 ≥ `T_abs`，且第一名 ÷ 第二名 ≥ `R` | 直接處理該 recipe（slot 填不滿就 ask） |
+| Clarify | 介於兩者之間 | 「詢問：你是指哪一個？」列出前 3 名的 title ＋「都不是」。這一段就是之後交給 4B Instruct 判斷的範圍 |
+| NoMatch | 第一名 < `T_min`（或沒有任何匹配） | 說明沒有 recipe，這類請求本來交給本地模型，但本地模型還沒有安裝 |
+
+目前的值：`T_abs = 30`、`R = 2.0`、`T_min = 22`，trust 倍數全部 1.0。
+由 `pod-dev eval route --grid` 在 8225 份 recipe、60 句評估資料上，以代價（Direct 錯誤 3、
+漏掉已有的 recipe 2、Clarify 不含正解 2（期待 none 的句子算 1）、Clarify 含正解 1）掃出最低點。
+限制：只有 11 句預期命中已有的 recipe，49 句期待 NoMatch（其中 40 句是 recipe 還沒寫），
+`T_min` 幾乎完全由「負例 top-1 落在 10–22 分的句數」決定；bm25 分數也會隨語料大小改變，語料變了就要重掃。
+
+- 關鍵字召回分不出語序：「svg 轉 png」與「png 轉 svg 怎麼做」得到同樣的分數組合，
+  `R = 2.0` 讓兩者都走 Clarify，而不是讓後者 Direct 錯誤。`negative` 要等階段二的 LLM 才派得上用場
+- trust 倍數（`index.TrustPrior`，乘在 bm25 之後）：把 imported 降到 0.9–0.5 都沒有降低代價；
+  降到 0.8 以下時，手寫 recipe 對 tldr 的差距被放大，反而讓「png 轉 svg」這類句子 Direct 錯誤。所以預設 1.0
+
 ## 13. LLM 在建置階段的工作
 
 LLM 不只在使用者發問時才出現；匯入和更新 recipe 時也會用到（Instruct 模型、背景執行、插電時才跑）：
@@ -433,6 +452,29 @@ LLM 不只在使用者發問時才出現；匯入和更新 recipe 時也會用�
   - conclusions 的 `say` 可以引用任何 collect 過的變數；只有 rule 的 `var` 與 interpret 的 `inputs`
     必須來自前面的步驟
   - id 是小寫英數片段，以 `-` 或 `_` 連接，以 `/` 分層
+- 執行端（`brain.py`、2026-10-19）對本文件沒寫清楚的地方採以下解讀：
+  - slot：只有 `required = true` 的 slot 會 ask；選填的 slot（例如 svg-to-png 的 width）只從句子、情境、default 取值
+  - 句子抽取（不用 LLM）：存在的路徑（有 glob 的 slot 要符合 glob；沒有 glob 的只在 recipe 只有一個 path slot 時採用）、
+    唯一的 int slot 配上句子裡唯一的整數、句子裡逐字出現且唯一的 enum 選項
+  - 相對路徑以情境的 `window.cwd` 為準，沒有就用家目錄；指令也在同一個目錄執行
+  - 有 glob 的 path slot，回答的檔案必須存在並符合 glob，否則警告並再問一次；沒有 glob 的不檢查
+  - `choices_cmd` 的 enum：選項只是建議，任何非空字串都接受（WiFi 的 SSID 可能掃不到）。目前不執行 `choices_cmd`
+  - filter：`ext` 不含點（`logo.svg` → `svg`）；`dir` 遇到沒有目錄的檔名回傳 `.`
+  - command 沒有 `[risk]` 時當成 `write`
+  - `sudo` 比 §5 更嚴格：Pod **永遠不代為執行**，只用「警告：」顯示完整指令，請使用者自己在終端機執行
+  - `answer.offer` 一律等使用者選「執行」才跑，不看 risk（offer 本身就是一個問題）
+  - `requires.cmd` 不在 PATH：answer 照樣回答事實，只把 offer 換成「需要先安裝 …」；command／playbook 直接說「需要先安裝 …」
+    （有 `requires.pkg` 時列 pkg，否則列缺少的指令）
+  - `after.check.match` 的 `var` 對 command 來說是 `stdout` 或 `stderr`
+  - `on_fail`：`escalate`（沒有 LLM）＝回報 exit code、stderr 最後幾行，並說明本地模型還沒有安裝；`say`＝只回報 exit code 與 stderr；
+    `none`＝只回報 exit code
+  - 操作紀錄：每執行一個 level 不是 `read` 的指令就記一行；`shell` 記成 `["sh", "-c", script]`；`undo` 只來自頂層 `[risk].undo`
+  - playbook：collect 只存 stdout；rule 的 regex 引用了還沒有值的 slot 時，該 case 不成立；`field` 可以用 `a.b` 取巢狀欄位；
+    `trim.dedupe` 是整段去重並標 `×N`；`max_tokens` 以 UTF-8 位元組 ÷ 4 估算
+  - 沒有 LLM 時：`interpret` 略過；`escalate` 列出 interpret 的 inputs 中有 `trim` 的變數裁切後最後 5 行，並說明本地模型與地堡都還沒有接上
+  - 結論的 `fix = { recipe = ... }` 會把目前同名的 slot 值帶過去，交給那份 recipe 處理；recipe 不存在就說還沒寫
+  - 任務狀態只有一個值：`Idle`、`AwaitingChoice`（等選項）、`AwaitingSlot`（下一句整句就是 slot 的值；playbook 會記住停在哪一步、
+    收集到的變數，填完後接著跑）。等選項時來了新的 query，就放棄舊提案、開始新任務；等 slot 時回答「取消／算了」可以取消
 - 評估資料集放 `eval/router.jsonl`，欄位：`id`、`query`、`intent`（fact / howto / do / diagnose /
   chat / followup）、`expect`（recipe id 或 `none`；可以是還沒寫的 recipe）、選填 `context`
   （§3 的情境來源名稱）、`follow`（followup 才有，指向先前的 id）、`slots`、`note`。
@@ -443,7 +485,9 @@ LLM 不只在使用者發問時才出現；匯入和更新 recipe 時也會用�
   調權重量不出差別。門檻要等 recipe 增加到幾十份再量
 
 
-- [ ] 快速通道的門檻與差距值（需要評估資料集）
+## 待決定
+
+- [x] 快速通道的門檻與差距值：見 §12「還沒有 LLM 時的判斷」（LLM 接上後要重掃，因為 Clarify 的代價會變）
 - [ ] 召回的 k 值、RRF 各路權重
 - [ ] 建置階段用 LLM 補齊 examples 時，要不要人工抽查？抽查比例？
 - [ ] shell history 要改用 atuin，還是先直接讀 zsh history

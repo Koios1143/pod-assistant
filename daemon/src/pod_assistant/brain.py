@@ -203,7 +203,6 @@ class RouterBrain:
         self._turns = 0
         self._send: Send | None = None
 
-    # ── 對外：server 依序呼叫，不會並行 ──────────────────
 
     async def on_query(self, q: Query, send: Send) -> None:
         self._send = send
@@ -245,7 +244,6 @@ class RouterBrain:
         await self._send(State(pod="working"))
         return await self.executor.run(cmd, cwd, timeout)
 
-    # ── 路由 ─────────────────────────────────────────
 
     async def _route(self, turn: str, reply: Reply, q: Query) -> TaskState:
         ranked = self.index.search(q.text, self.th.recall_k, self.th.prior)
@@ -318,7 +316,6 @@ class RouterBrain:
                     return await self._execute(turn, reply, p)
                 return None
 
-    # ── answer ───────────────────────────────────────
 
     def _answer(self, turn: str, reply: Reply, task: Task, r: AnswerRecipe, missing: list[str]) -> TaskState:
         scope = {**r.answer.data, **task.values}
@@ -336,7 +333,6 @@ class RouterBrain:
         reply.add("proposal", f"可以幫你「{offer.label}」，要執行嗎？")
         return AwaitingChoice(turn, Proposal(task, cmds, offer.run.risk, explain=r.explain))
 
-    # ── command ──────────────────────────────────────
 
     async def _command(self, turn: str, reply: Reply, task: Task) -> TaskState:
         r = task.recipe
@@ -376,7 +372,6 @@ class RouterBrain:
         reply.add("alert", f"這個指令需要 root 權限，Pod 不會代為執行。完整指令：{display(cmds)}")
         reply.add("report", "確認內容沒問題的話，請自己在終端機執行。")
 
-    # ── 執行 ─────────────────────────────────────────
 
     async def _execute(self, turn: str, reply: Reply, p: Proposal) -> TaskState:
         if p.level == "sudo":  # sudo 不經過 executor，這裡守住最後一道
@@ -435,7 +430,6 @@ class RouterBrain:
         if on_fail == "escalate":
             reply.add("report", "錯誤原因本來會交給本地模型解讀，但本地模型還沒有安裝。")
 
-    # ── playbook ─────────────────────────────────────
 
     async def _drive(self, turn: str, reply: Reply, task: Task, cursor: PlaybookCursor) -> TaskState:
         r = task.recipe

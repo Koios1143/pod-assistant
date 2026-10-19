@@ -37,6 +37,13 @@ pod-daemon 是 server；Quickshell UI、`pod` CLI 都是 client。
 - 沒有 `options` 的 `say` 代表這個 turn 的最後一段話；UI 在使用者讀完（最後一則 `ack`）後才回到輸入列。
   `state: idle` 只改變動畫，**不**結束 turn：它可能在 UI 還在打字時就送到
 - daemon 收到 `hello` 後，立刻回一則目前的 `state`，讓重新連線的 UI 同步動畫
+- daemon 對每則 `query`、`choose` 最多回一則 `say`：要說的段落先累積，等到需要使用者回應（有 `options`）或這一輪結束才送出。
+  狀態的順序是 `thinking`（收到 query）→ `working`（每執行一個指令）→ `report` 或 `alert`（有 alert 段落時）→ `say` →
+  沒有 `options` 時再送 `idle`
+- Pod 用「詢問：」問 slot 時，`say` 沒有 `options`，這個 turn 就結束了；使用者的回答是一則新的 `query`（新的 turn），
+  daemon 依任務狀態把整句當成 slot 的值
+- `choose` 的 `turn` 不是目前等待選擇的 turn（過期或不認得的選項）時，daemon 只回 `state: idle`
+- 大腦內部出錯時，daemon 送 `error` 與 `state: idle`
 
 ## 範例
 
