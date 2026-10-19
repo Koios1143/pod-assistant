@@ -28,6 +28,8 @@ class Brain(Protocol):
 
     async def on_choose(self, c: Choose, send: Send) -> None: ...
 
+    async def on_dismiss(self) -> None: ...
+
 
 class Server:
     def __init__(self, path: Path, brain: Brain) -> None:
@@ -88,7 +90,9 @@ class Server:
                 self._spawn(lambda: self.brain.on_query(msg, self.broadcast))
             case Choose():
                 self._spawn(lambda: self.brain.on_choose(msg, self.broadcast))
-            case Ack() | Dismiss():
+            case Dismiss():
+                self._spawn(self.brain.on_dismiss)
+            case Ack():
                 pass
 
     async def _serve_client(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:

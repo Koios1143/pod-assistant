@@ -18,7 +18,7 @@ pod-daemon 是 server；Quickshell UI、`pod` CLI 都是 client。
 | `query` | `text`、選填 `context` | 使用者輸入一句話。`context` 是 `pod-summon` 拍下的情境快照，key 是 `schema/recipe.md` §3 的情境來源名稱 |
 | `choose` | `turn`、`option` | 使用者在選項中選了 `option`（選項的 `id`） |
 | `ack` | `turn`、`index` | 使用者按 Enter 讀完了第 `index` 段（從 0 起算）；代表「已理解」，教學統計用 |
-| `dismiss` | 無 | Esc，Pod 退場。任務狀態保留，下次叫出來可以接著追問 |
+| `dismiss` | 無 | Esc，Pod 退場。daemon 清掉等待中的選項或 slot 詢問；UI 下次叫出來一律回到輸入列 |
 
 ## Daemon → client
 
@@ -65,4 +65,4 @@ pod-daemon 是 server；Quickshell UI、`pod` CLI 都是 client。
 
 - [ ] 主動提醒（電量、失敗的 unit）要不要在 Pod 隱藏時也廣播，還是由 UI 決定要不要跳出來
 - [ ] 長時間執行的指令要不要串流輸出（`progress` 訊息）
-- [ ] `dismiss` 時尚未完成的 turn 怎麼處理；UI 重新連線後要不要恢復進行中的 turn（目前 UI 隱藏時直接丟掉本地狀態）
+- [x] `dismiss` 時尚未完成的 turn：丟棄（2026-10-19 使用者決定每次叫出都回到輸入列）。之後做追問（「那改成 jpg 呢」）時，再另外保留「上一個任務」

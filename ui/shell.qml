@@ -36,7 +36,7 @@ Scope {
         const match = Quickshell.screens.find(s => s.name === name);
         if (match) win.screen = match;
         summoned = true;
-        if (phase === "input") focusTimer.restart();
+        startInput();
     }
     function dismiss() {
         if (!summoned) return;

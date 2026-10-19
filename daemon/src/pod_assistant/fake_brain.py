@@ -124,6 +124,9 @@ class FakeBrain:
             del self._pending[c.turn]
         await self._play(c.turn, steps, send)
 
+    async def on_dismiss(self) -> None:
+        self._pending.clear()
+
     async def _play(self, turn: str, steps: list[Step], send: Send) -> None:
         for step in steps:
             if isinstance(step, float):

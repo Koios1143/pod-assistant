@@ -213,6 +213,10 @@ class RouterBrain:
         self._send: Send | None = None
 
 
+    async def on_dismiss(self) -> None:
+        """The UI reopens at the input line, so a pending choice or slot question would misread the next query."""
+        self.state = Idle()
+
     async def on_query(self, q: Query, send: Send) -> None:
         self._send = send
         self._turns += 1

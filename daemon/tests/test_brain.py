@@ -449,3 +449,10 @@ async def test_clarify_labels_disambiguate_titles_that_truncate_alike():
     labels = clarify_labels([a, b, "短的"])
     assert labels[0] != labels[1] and labels[2] == "短的"
     assert labels[1] == "…target directory"
+
+
+async def test_dismiss_drops_a_pending_slot_question(tmp_path):
+    h = Harness(tmp_path, FakeExecutor(), DIRECT)
+    assert texts(say_of(await h.query("轉檔"))) == ["query:要轉哪個 SVG 檔？"]
+    await h.brain.on_dismiss()
+    assert texts(say_of(await h.query("截圖")))[0] == "report:截圖要按 Print。"
