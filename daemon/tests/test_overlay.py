@@ -47,15 +47,15 @@ def load(dirs: overlay.OverlayDirs) -> overlay.Applied:
     return overlay.apply(lint.load_files(lint.toml_files([dirs.recipes])).loaded, dirs)
 
 
-def test_router_corpus_sees_the_enriched_fields(dirs):
+def test_router_corpus_sees_the_enriched_fields_only_when_asked(dirs):
     put_recipe(dirs)
     overlay.write(dirs.enrich / REL, make_overlay(title="轉成 PNG", match=overlay.OverlayMatch(examples=["幫我把圖轉檔"], keywords=["轉檔"])))
     root = lint.find_repo_root()
-    (r,) = [r for r in index.router_corpus(root, [dirs.recipes]) if r.id == "demo-convert"]
+    (r,) = [r for r in index.router_corpus(root, [dirs.recipes], enriched=True) if r.id == "demo-convert"]
     assert r.title == "轉成 PNG"
     assert "幫我把圖轉檔" in r.match.examples
     assert "轉檔" in r.match.keywords
-    (raw,) = [r for r in index.router_corpus(root, [dirs.recipes], enriched=False) if r.id == "demo-convert"]
+    (raw,) = [r for r in index.router_corpus(root, [dirs.recipes]) if r.id == "demo-convert"]
     assert raw.title != "轉成 PNG" and "轉檔" not in raw.match.keywords
 
 

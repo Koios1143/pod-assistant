@@ -121,8 +121,9 @@ def load_recipes(roots: Iterable[Path], overlays: overlay.OverlayDirs | None = N
     return [item.recipe for item in chosen.values()]
 
 
-def router_corpus(root: Path, roots: Iterable[Path] = (), enriched: bool = True) -> list[RecipeBase]:
-    """Router、評估、向量快取用的語料：recipes/ 與 private_data/recipes/（或指定的 roots），預設套用增補。"""
+def router_corpus(root: Path, roots: Iterable[Path] = (), enriched: bool = False) -> list[RecipeBase]:
+    """Router、評估、向量快取用的語料：recipes/ 與 private_data/recipes/（或指定的 roots）。
+    enriched 才套用 §13 的增補：2026-10-20 的試跑讓評估代價從 18 變成 61（重掃門檻後 36），所以 daemon 預設不用。"""
     return load_recipes(list(roots) or router_roots(root), overlay.OverlayDirs.for_root(root) if enriched else None)
 
 

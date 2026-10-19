@@ -78,7 +78,7 @@ def run_all(dirs, model, **kw):
 
 def test_enriched_fields_reach_the_router_in_taiwanese_and_filtered(dirs, corpus):
     run_all(dirs, FakeModel())
-    by_id = {r.id: r for r in index.router_corpus(lint.find_repo_root())}
+    by_id = {r.id: r for r in index.router_corpus(lint.find_repo_root(), enriched=True)}
     r = by_id["tldr/tar/list"]
     assert r.title == "列出 tar 內容"
     assert r.summary == "列出封存檔裡的檔案"
@@ -94,7 +94,7 @@ def test_human_chinese_title_is_not_rewritten(dirs, corpus):
     run_all(dirs, model, sources=["hyprland"])
     schema = model.calls[0]["response_format"]["json_schema"]["schema"]
     assert "title" not in schema["properties"]
-    (r,) = [r for r in index.router_corpus(lint.find_repo_root()) if r.id == "hyprland-bind/shot"]
+    (r,) = [r for r in index.router_corpus(lint.find_repo_root(), enriched=True) if r.id == "hyprland-bind/shot"]
     assert r.title == "示範回答" and r.summary == "截圖的快捷鍵"
 
 

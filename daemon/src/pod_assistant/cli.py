@@ -107,7 +107,7 @@ def cmd_eval_recall(args: argparse.Namespace) -> int:
         print("--weights 需要 5 個以逗號分隔的數字（id,title,summary,keywords,examples）", file=sys.stderr)
         return 2
 
-    recipes = index.router_corpus(root, [Path(p) for p in args.root], enriched=not args.no_enrich)
+    recipes = index.router_corpus(root, [Path(p) for p in args.root], enriched=args.enrich)
     names = list(index.TOKENIZERS) if args.tokenizer == "all" else [args.tokenizer]
     for i, name in enumerate(names):
         idx = index.RecipeIndex(recipes, name, weights)
@@ -169,7 +169,7 @@ def cmd_eval_route(args: argparse.Namespace) -> int:
     if report.errors:
         print(f"{_display(path, root)} 有 {len(report.errors)} 個錯誤，請先跑 pod-dev eval check", file=sys.stderr)
         return 1
-    recipes = index.router_corpus(root, [Path(p) for p in args.root], enriched=not args.no_enrich)
+    recipes = index.router_corpus(root, [Path(p) for p in args.root], enriched=args.enrich)
     known = {r.id for r in recipes}
     idx = index.RecipeIndex(recipes)
     fields = ("t_abs", "ratio", "t_min", "c_abs", "c_margin", "c_min", "agree_boost", "fused_t_min")
@@ -290,6 +290,7 @@ def cmd_index_build(args: argparse.Namespace) -> int:
     if root is None:
         return 2
     recipes = index.router_corpus(root)
+    enriched = index.router_corpus(root, enriched=True)
     embedder = embed.HttpEmbedder(args.url, args.model, timeout=120.0)
     cache = embed.VectorCache(embed.cache_path(root))
 
@@ -298,7 +299,7 @@ def cmd_index_build(args: argparse.Namespace) -> int:
 
     start = time.perf_counter()
     try:
-        n = embed.fill_missing(recipes, embedder, cache, args.batch, progress)
+        n = embed.fill_missing([*recipes, *enriched], embedder, cache, args.batch, progress)
     except embed.EmbedError as e:
         print(f"\n無法取得 embedding：{e}\n請確認 llama-swap 在執行（systemctl --user status llama-swap.service）", file=sys.stderr)
         return 1
@@ -306,8 +307,10 @@ def cmd_index_build(args: argparse.Namespace) -> int:
     if n:
         print(file=sys.stderr)
     sem, missing = embed.load_index(recipes, embedder.model, cache)
+    _, missing_enriched = embed.load_index(enriched, embedder.model, cache)
     rate = f"，每秒 {n / elapsed:.0f} 句" if n else ""
-    print(f"新算 {n} 句，耗時 {elapsed:.1f} 秒{rate}；{len(sem)}/{len(recipes)} 份 recipe 有完整向量（{len(missing)} 份缺少）")
+    print(f"新算 {n} 句（含增補的文字），耗時 {elapsed:.1f} 秒{rate}；{len(sem)}/{len(recipes)} 份 recipe 有完整向量"
+          f"（{len(missing)} 份缺少；套用增補時缺 {len(missing_enriched)} 份）")
     print(f"快取：{cache.path}")
     return 0
 
@@ -374,7 +377,7 @@ def cmd_serve(args: argparse.Namespace) -> int:
         root = _require_root()
         if root is None:
             return 2
-        brain = router_brain.build(root)
+        brain = router_brain.build(root, enriched=args.enrich)
         print(f"已載入 {len(brain.recipes)} 份 recipe", file=sys.stderr)
     server.run(brain, Path(args.socket) if args.socket else None)
     return 0
@@ -400,7 +403,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--tokenizer", choices=[*index.TOKENIZERS, "all"], default="bigram")
     p.add_argument("--root", action="append", default=[], help="改用這些 recipe 目錄當語料（可重複）；預設為 recipes/ 與 private_data/recipes/")
     p.add_argument("--weights", default="1,1,1,1,1", help="bm25 欄位權重：id,title,summary,keywords,examples")
-    p.add_argument("--no-enrich", action="store_true", help="不套用 private_data/enrich/ 的 LLM 增補（比較增補前後）")
+    p.add_argument("--enrich", action="store_true", help="套用 private_data/enrich/ 的 LLM 增補（§13；daemon 預設不套用）")
     p.set_defaults(func=cmd_eval_recall)
 
     p = ev.add_parser("route", help="量 router 的判斷（Direct／Clarify／NoMatch），可掃門檻")
@@ -419,7 +422,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--imported-prior", type=float, help="imported 與 draft 的分數倍數")
     p.add_argument("--quiet", action="store_true", help="不列逐句結果")
     p.add_argument("--root", action="append", default=[], help="改用這些 recipe 目錄當語料（可重複）")
-    p.add_argument("--no-enrich", action="store_true", help="不套用 private_data/enrich/ 的 LLM 增補（比較增補前後）")
+    p.add_argument("--enrich", action="store_true", help="套用 private_data/enrich/ 的 LLM 增補（§13；daemon 預設不套用）")
     p.add_argument("--file", help="評估資料集；預設 eval/router.jsonl")
     p.add_argument("--accept", help="第二種標記：JSON {句子 id: [也算對的 recipe id]}，給「recipe 尚未寫」的句子")
     p.add_argument("--judge", action="store_true", help="加上階段二的模型判斷（呼叫 llama-swap；回應會快取）")
@@ -463,6 +466,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = top.add_parser("serve", help="啟動 daemon：召回＋門檻的 router 大腦（還沒有 LLM）")
     p.add_argument("--fake", action="store_true", help="改用劇本式假大腦（UI 開發用）")
     p.add_argument("--socket", help="預設為 $XDG_RUNTIME_DIR/pod/daemon.sock")
+    p.add_argument("--enrich", action="store_true", help="套用 private_data/enrich/ 的 LLM 增補（§13；評估變差，預設不套用）")
     p.set_defaults(func=cmd_serve)
     return parser
 
