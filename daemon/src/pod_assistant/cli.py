@@ -93,8 +93,10 @@ def cmd_eval_recall(args: argparse.Namespace) -> int:
         return 1
     try:
         parts = [float(x) for x in args.weights.split(",")]
+        if len(parts) != len(index.FIELDS):
+            raise ValueError
         weights = index.Weights(*parts)
-    except (TypeError, ValueError):
+    except ValueError:
         print("--weights 需要 5 個以逗號分隔的數字（id,title,summary,keywords,examples）", file=sys.stderr)
         return 2
 
