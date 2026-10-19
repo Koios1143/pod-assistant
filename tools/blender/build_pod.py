@@ -20,19 +20,37 @@ import pod_rig  # noqa: E402
 JOINTS = ("ShoulderL", "ShoulderR", "ElbowL", "ElbowR")
 
 
+# The lamp on top: its large cylinder is the eye light; the thin rings above and below it are trim.
+LAMP = "Circle.017"
+LAMP_GLASS = "Material.005"
+LAMP_TRIM = ("Material.006", "Material.007")
+
+
 def setup_light(pivots, pieces):
-    """EyeLightCtl drives the EyeLight material; the lens on top of the lamp joins the ring."""
+    """EyeLightCtl drives the EyeLight material on the lamp cylinder; the trim rings stop glowing."""
     ctl = bpy.data.objects.new("EyeLightCtl", None)
     bpy.context.scene.collection.objects.link(ctl)
     ctl.parent = pivots["Body"]
     # Its location.x is the glow strength, which would park it far beside the Pod in the viewport.
     ctl.hide_set(True)
-    mat =bpy.data.materials["EyeLight"]
+
+    eye = bpy.data.materials.new("EyeLight")
+    trim = bpy.data.materials["Material.007"]
+    trim.name = "LampTrim"
+    trim_bsdf = trim.node_tree.nodes["Principled BSDF"]
+    trim_bsdf.inputs["Base Color"].default_value = (0.75, 0.68, 0.52, 1)
+    trim_bsdf.inputs["Emission Strength"].default_value = 0.0
     for p in pieces:
-        if p.name.startswith("Circle.017") and p.data.materials[0].name == "Material.006":
-            p.data.materials[0] = mat
-    bsdf = mat.node_tree.nodes["Principled BSDF"]
+        if p.name.startswith(LAMP):
+            name = p.data.materials[0].name
+            if name == LAMP_GLASS:
+                p.data.materials[0] = eye
+            elif name in LAMP_TRIM or name == "LampTrim":
+                p.data.materials[0] = trim
+
+    bsdf = eye.node_tree.nodes["Principled BSDF"]
     bsdf.inputs["Base Color"].default_value = (0.05, 0.05, 0.05, 1)
+    bsdf.inputs["Roughness"].default_value = 0.4
     colour = bsdf.inputs["Emission Color"]
     for i, axis in enumerate(("SCALE_X", "SCALE_Z", "SCALE_Y")):
         _drive(colour, i, ctl, axis)
@@ -55,11 +73,19 @@ def apply_pose(pose, pivots, ctl):
     body.location = pose.body_loc
     body.rotation_euler = [math.radians(a) for a in pose.body_rot]
     for side in "LR":
-        pivots["Shoulder" + side].rotation_euler = [math.radians(a) for a in pose.shoulder[side]]
-        pivots["Elbow" + side].rotation_euler = [math.radians(a) for a in pose.elbow[side]]
+        pivots["Shoulder" + side].rotation_euler = _joint(side, pose.shoulder[side])
+        pivots["Elbow" + side].rotation_euler = _joint(side, pose.elbow[side])
     r, g, b = pose.light
     ctl.scale = (r, b, g)
-    ctl.location = (pose.glow, 0, 0)
+    ctl.location = (pose.glow * pod_anims.EMISSION, 0, 0)
+
+
+def _joint(side, angles):
+    """Anatomical angles to Euler radians. The left arm (-Y) mirrors the right one across y=0."""
+    x, y, z = angles
+    if side == "L":
+        x, z = -x, -z
+    return [math.radians(x), math.radians(y), math.radians(z)]
 
 
 def channels(pivots, ctl):
@@ -116,12 +142,16 @@ def check_seams():
 
 
 def _distance(a, b, light=True):
-    vals = lambda p: [
-        *(x * 10 for x in p.body_loc), *(x / 10 for x in p.body_rot),
-        *(x / 10 for s in "LR" for x in (*p.shoulder[s], *p.elbow[s])),
-        *((*p.light, p.glow / 3) if light else ()),
-    ]
-    return max(abs(x - y) for x, y in zip(vals(a), vals(b)))
+    """Largest difference in rough 'visible' units; angles compare modulo a full turn."""
+    def angles(p):
+        return [*p.body_rot, *(x for s in "LR" for x in (*p.shoulder[s], *p.elbow[s]))]
+
+    def others(p):
+        return [*(x * 10 for x in p.body_loc), *((*p.light, p.glow / 3) if light else ())]
+
+    turn = [abs((x - y + 180) % 360 - 180) / 10 for x, y in zip(angles(a), angles(b))]
+    rest = [abs(x - y) for x, y in zip(others(a), others(b))]
+    return max(turn + rest)
 
 
 def main():
@@ -135,6 +165,8 @@ def main():
     ctl = setup_light(pivots, pieces)
     scene = bpy.context.scene
     scene.render.fps = pod_anims.FPS
+    # AgX washes bright emission out to white; Standard is closer to how Qt Quick 3D shows it.
+    scene.view_settings.view_transform = "Standard"
     for clip in pod_anims.CLIPS:
         bake(clip, pivots, ctl)
     apply_pose(pod_anims.Pose(), pivots, ctl)
@@ -143,6 +175,11 @@ def main():
         if ob.animation_data:
             ob.animation_data.nla_tracks[idle.name].mute = False
     scene.frame_start, scene.frame_end = 1, idle.frames + 1
+    # Material preview cannot keep 30 fps here; drop frames so clips play at their real speed.
+    scene.sync_mode = "FRAME_DROP"
+    for ob in scene.objects:
+        ob.select_set(False)
+    bpy.context.view_layer.objects.active = None
 
     bpy.context.preferences.filepaths.save_version = 0  # no pod.blend1 backup on rebuild
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(out, "pod.blend"))

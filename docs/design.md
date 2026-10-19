@@ -157,7 +157,7 @@ CLAUDE.md 的「先寫得囉嗦沒關係」指的是**語癖**（報告／提案
 
 提案的最後一段打完字就直接出現選項，不用再按一次 Enter（問題和選項同時在畫面上）。
 
-## 4.6 Pod 的動畫（2026-10-20）
+## 4.6 Pod 的動畫（2026-10-20，使用者在 Blender 裡逐段確認）
 
 模型改用 `assets/xyz_homework_nier_pod.glb`（零件已分開，但左右手臂在同一個 mesh 裡）。
 `tools/blender/build_pod.py` 用 Blender 5.2 無頭模式重建全部產物，可以重複執行：
@@ -167,33 +167,40 @@ CLAUDE.md 的「先寫得囉嗦沒關係」指的是**語癖**（報告／提案
   --python tools/blender/build_pod.py -- assets/xyz_homework_nier_pod.glb assets/pod
 ```
 
-- `pod_rig.py`：在 y=0 把左右切開，依位置把零件掛到 `Body` → `ShoulderL/R` → `ElbowL/R`；整台縮放到高 1 單位、面向 -X
+- `pod_rig.py`：在 y=0 把左右切開，依位置把零件掛到 `Pod` → `Body` → `ShoulderL/R` → `ElbowL/R`。
+  整台縮放到高 1 單位。正面是夾爪那一側；不動的根節點 `Pod` 讓正面朝 Blender 的 -Y（Front 視角），
+  匯出後就是 glTF 的 +Z，面向 QML 相機。左右以 Pod 自己的視角命名
 - `pod_anims.py`：每段動畫是「格數 → 姿勢」的函數，每格取樣；每段都設定所有關節，切換時不會殘留前一段的角度。
-  循環的頭尾、各段與靜止姿勢的接縫在建置時檢查，不合就中止
-- 產物：`assets/pod/pod.blend`（可在 GUI 的 NLA 編輯器逐段播放）、`pod.glb`（每段一個 NLA track）、
+  手臂角度是對稱的「解剖」角度（兩手同樣的數字＝左右對稱，X+ 往外張）。
+  循環的頭尾、各段與靜止姿勢的接縫在建置時檢查（角度以 360° 為一圈），不合就中止
+- 產物：`assets/pod/pod.blend`、`pod.glb`（每段一個 NLA track）、
   `pod-clips.json`（長度與循環起點；glb 本身沒有「循環」的概念）
 
-| 動畫 | 長度 | 循環 | 對應 |
-|---|---|---|---|
-| idle | 8 s | 全段 | `state: idle` |
-| thinking | 4.4 s | 0.4 s 後 | `state: thinking`：手臂收起、青燈 1.5 Hz |
-| working | 2.4 s | 0.4 s 後 | `state: working`：手臂穩定、左右漂、青燈 3 Hz |
-| report | 4.4 s | 0.4 s 後 | `state: report`：手臂比劃、暖白燈 |
-| alert | 2.5 s | 0.47 s 後 | `state: alert`：抖一下、手臂張開、紅燈 |
-| enter | 1.5 s | 否 | UI 事件：summon |
-| exit | 1.2 s | 否 | UI 事件：Esc 退場 |
-| confirm | 0.8 s | 否 | UI 事件：在「執行」按 Enter；點頭、綠燈 |
+| 動畫 | 長度 | 循環 | 對應 | 動作 | 燈 |
+|---|---|---|---|---|---|
+| idle | 8 s | 全段 | `state: idle` | 微飄、手臂輕擺、約 5 秒處調一次姿勢 | 暖黃，呼吸 |
+| thinking | 4.4 s | 0.4 s 後 | `state: thinking` | 張望：轉頭 ±20° 並往轉向側傾，手臂慢半拍 | 深橘，1.5 Hz |
+| working | 3 s | 1 s 後 | `state: working` | 開工轉一圈（手臂甩開），之後手臂固定、左右漂 | 琥珀金，3 Hz |
+| report | 4.4 s | 0.4 s 後 | `state: report` | 左手往前指、往外攤開，右手呼應；有預備、回彈、關節錯開 | 奶油色 |
+| alert | 2.7 s | 0.67 s 後 | `state: alert` | 嚇一跳：彈起後縮、手臂彈開，之後收成戒備姿勢 | 橘紅 |
+| enter | 1.5 s | 否 | UI 事件：summon | 從斜上方（Pod 的右側）飛入、回穩 | 漸亮 |
+| exit | 1.2 s | 否 | UI 事件：Esc 退場 | 下沉蓄力後往原方向飛走 | 漸暗 |
+| confirm | 0.8 s | 否 | UI 事件：在「執行」按 Enter | 點頭 | 閃亮黃白 |
 
 enter／exit／confirm 不是 daemon 的 `state`，是 UI 自己的事件，協定不用改。
+確認時被否決的方案：thinking 的「手臂舉起收到機身旁」（使用者覺得突兀）、working 的「每輪都轉」、
+alert 的「劇烈抖動＋手臂猛張＋紅燈」（使用者覺得嚇人）。
 
-**眼燈**：glb → balsam 帶不了材質動畫，所以燈由一個空節點 `EyeLightCtl` 承載：
-glTF 的 `scale` = 顏色 (r, g, b)，`translation.x` = 發光強度。Blender 裡用 driver 接到 `EyeLight` 材質預覽，
+**眼燈**：頂端燈罩中間的圓柱發光，上下兩圈細環不發光。燈色是暖色系（NieR 的 UI 色調），
+狀態之間主要靠亮度與閃爍節奏區分。glb → balsam 帶不了材質動畫，所以燈由一個空節點 `EyeLightCtl` 承載：
+glTF 的 `scale` = 顏色 (r, g, b)，`translation.x` = 發光強度（已乘上 `pod_anims.EMISSION`）。
+Blender 裡用 driver 接到 `EyeLight` 材質預覽；`.blend` 用 Standard 色彩轉換，因為 AgX 會把亮的發光沖成白色。
 QML 把 `eyeLight_material.emissiveFactor` 綁到同一個節點。
 
 **UI 端還沒接**：現在的 `RuntimeLoader` 沒有播放動畫的 API。要改用 `balsam assets/pod/pod.glb`
 產生的 QML 元件：每段是一個 `Timeline`（`objectName` = 動畫名稱），一次只能啟用一個。
 狀態之間的切換是硬切，需要在 QML 端做短暫的混合；整台的程序化浮動（`PodMotion.qml`）在 3D 版要拿掉，
-否則會和動畫裡的浮動疊加。
+否則會和動畫裡的浮動疊加。enter／exit 的飛行距離（目前約 1.6～1.8 個機身高）要配合 UI 的相機再調。
 
 ## 5. 情境感知
 

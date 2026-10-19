@@ -1,9 +1,14 @@
-"""Turn the Sketchfab Pod glb into a rig: one Body root, and for each side a shoulder and an elbow pivot.
+"""Turn the Sketchfab Pod glb into a rig: Pod (static) -> Body -> a shoulder and an elbow pivot per side.
 
 The glb stores the left and right arm in the same mesh, so every mesh that crosses the
 mirror plane (y = 0) is cut in two first; each piece is then assigned to a group by
 where it sits. Coordinates below are the imported model's world units (about 740 tall).
+
+The source faces -X (the grippers point that way), so its right arm is on +Y. Body and the
+pivots keep that frame; the static Pod root turns it to face -Y, Blender's front.
 """
+
+import math
 
 import bmesh
 import bpy
@@ -17,7 +22,6 @@ ELBOW = Vector((240.0, 200.0, 45.0))
 SHOULDER_HUNG = ("Circle.013", "Circle.014", "Circle.015", "Circle.016")
 # The whole Pod is scaled to this height so animation offsets read in body heights.
 TARGET_HEIGHT = 1.0
-LIGHT_MATERIAL = "Material.007"
 
 
 def _world_bounds(ob):
@@ -60,7 +64,7 @@ def _group_of(ob):
     c = (lo + hi) / 2
     if c.z > 140 or abs(c.y) < 60:
         return "Body"
-    side = "L" if c.y > 0 else "R"
+    side = "R" if c.y > 0 else "L"
     on_shoulder = c.z >= 60 or ob.name.startswith(SHOULDER_HUNG)
     return ("Shoulder" if on_shoulder else "Elbow") + side
 
@@ -106,7 +110,7 @@ def build(glb_path):
 
     body = _empty("Body", None, (0, 0, 0))
     pivots = {"Body": body}
-    for side, sign in (("L", 1.0), ("R", -1.0)):
+    for side, sign in (("L", -1.0), ("R", 1.0)):
         mirror = Vector((1.0, sign, 1.0))
         sh = to_rig @ SHOULDER * mirror
         el = to_rig @ ELBOW * mirror
@@ -120,7 +124,7 @@ def build(glb_path):
         p.matrix_parent_inverse = parent.matrix_world.inverted()
         p.name = p.name.replace("_Material", "")
 
-    light = bpy.data.materials.get(LIGHT_MATERIAL)
-    if light:
-        light.name = "EyeLight"
+    root = _empty("Pod", None, (0, 0, 0))
+    body.parent = root
+    root.rotation_euler = (0, 0, math.radians(90))
     return pivots, pieces

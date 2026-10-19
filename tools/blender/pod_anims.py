@@ -1,8 +1,10 @@
 """The Pod's animation clips, one per UI state, as functions from frame to pose.
 
-Rig axes (Blender, Z up): the Pod faces -X, its left arm is on +Y, the whole Pod is 1 unit tall.
-Every clip sets every channel on every frame, so switching clips never leaves a joint where
-the previous clip put it.
+Poses are in the Pod's own frame (Blender, Z up): it faces -X, its right arm is on +Y, and it is
+1 unit tall. A static root node turns that frame so the Pod faces -Y, Blender's front view.
+Arm angles are anatomical: the same numbers on both arms make a mirrored pose, X+ spreads an arm
+outward, and Y+ on the elbow lifts the forearm. Every clip sets every channel on every frame, so
+switching clips never leaves a joint where the previous clip put it.
 
 The eye light cannot travel through glb -> balsam as a material animation, so it is carried by
 an empty, EyeLightCtl: its scale holds the colour and its location.x the emission strength.
@@ -15,12 +17,16 @@ from dataclasses import dataclass, field
 
 FPS = 30
 
-YELLOW = (1.0, 0.72, 0.15)
-CYAN = (0.35, 0.85, 1.0)
-WHITE = (1.0, 0.9, 0.72)
-RED = (1.0, 0.12, 0.06)
-GREEN = (0.3, 1.0, 0.45)
+# A warm palette in the spirit of NieR's UI: states differ mostly by brightness and blink rhythm.
+YELLOW = (1.0, 0.72, 0.32)   # idle, enter, exit
+ORANGE = (1.0, 0.3, 0.03)    # thinking
+GOLD = (1.0, 0.58, 0.12)     # working
+CREAM = (1.0, 0.84, 0.6)     # report
+EMBER = (1.0, 0.1, 0.02)     # alert
+SPARK = (1.0, 0.95, 0.55)    # confirm
 GLOW = 2.5
+# Glow values in this file are relative; this turns them into emission strength.
+EMISSION = 0.3
 
 
 @dataclass
@@ -34,10 +40,8 @@ class Pose:
 
 
 def arms(shoulder, elbow):
-    """Left-arm angles, mirrored onto the right arm (X and Z flip sign across the y=0 plane)."""
-    def mirror(r):
-        return (-r[0], r[1], -r[2])
-    return {"L": shoulder, "R": mirror(shoulder)}, {"L": elbow, "R": mirror(elbow)}
+    """The same anatomical angles on both arms: a symmetric pose."""
+    return {"L": shoulder, "R": shoulder}, {"L": elbow, "R": elbow}
 
 
 @dataclass
@@ -98,9 +102,7 @@ def idle(f):
     )
 
 
-TUCK = arms((-6, -10, 0), (0, 70, 0))
 STEADY = arms((0, -5, 0), (0, 20, 0))
-SPREAD = arms((30, -15, 0), (0, -15, 0))
 INTRO = 12
 
 
@@ -110,61 +112,100 @@ def _toward(target_arms, f):
     return tuple({s: lerp(rest[i][s], target_arms[i][s], k) for s in "LR"} for i in range(2))
 
 
+def spring(x, dur):
+    """0 -> 1 over dur frames with a ~7% overshoot, landing exactly on 1 at dur."""
+    if x <= 0:
+        return 0.0
+    s = min(x / dur, 1.0)
+    return 1 - math.exp(-5 * s) * math.cos(6 * s) * (1 - smooth(0.8, 1.0, s))
+
+
+def gesture(u, a, b, c, d, wind=0.12):
+    """A small counter-move before a, springs up by b, holds, springs back down by d."""
+    anticip = -wind * math.sin(math.pi * smooth(a - 6, a, u)) if u < a else 0.0
+    return anticip + spring(u - a, b - a) - spring(u - c, d - c)
+
+
 def thinking(f):
+    """Looks around: big yaw turns with a lean into the turn, the arms lagging behind."""
     t = max(f - INTRO, 0) / 120
-    sh, el = _toward(TUCK, f)
+    k = smooth(0, INTRO, f)
+    look = k * wave(t, 1)
+    lag = k * wave(t, 1, -0.08)
+    sh = {"L": (-3 * lag, 4 * k, 0), "R": (3 * lag, 4 * k, 0)}
+    el = arms((0, 0, 0), (0, 8 * k, 0))[1]
     return Pose(
-        body_loc=(0, 0.012 * wave(t, 1), 0.015 * wave(t, 2)),
-        body_rot=(sway(t, 1, 0.25, 2), 0, 0),
+        body_loc=(0, 0.025 * wave(t, 1), 0.035 * wave(t, 2)),
+        body_rot=(-5 * look, 0, 20 * look),
         shoulder=sh, elbow=el,
-        light=lerp(YELLOW, CYAN, smooth(0, INTRO, f)),
+        light=lerp(YELLOW, ORANGE, k),
         glow=blink(t, 6, 0.3, 3.0),
     )
 
 
+SPIN = 30
+
+
 def working(f):
-    t = max(f - INTRO, 0) / 60
-    sh, el = _toward(STEADY, f)
+    """One flourishing turn on entering, arms flung out mid-turn, then a steady side-to-side drift."""
+    turn = smooth(2, SPIN - 2, f)
+    fling = bump(2, 10, SPIN - 10, SPIN - 2, f)
+    k = smooth(0, SPIN, f)
+    t = max(f - SPIN, 0) / 60
+    sh, el = arms((25 * fling, -5 * k, 0), (0, 20 * k - 25 * fling, 0))
     return Pose(
-        body_loc=(0, 0.03 * wave(t, 1), 0.005 * wave(t, 2)),
-        body_rot=(-3 * wave(t, 1), 0, 0),
+        body_loc=(0, 0.03 * wave(t, 1), 0.005 * wave(t, 2) + 0.04 * fling),
+        # Modulo a turn, so the loop holds the identity rotation rather than 360 degrees.
+        body_rot=(-3 * wave(t, 1), 0, (360 * turn) % 360),
         shoulder=sh, elbow=el,
-        light=CYAN,
-        glow=blink(t, 6, 0.2, 3.5),
+        light=GOLD,
+        glow=blink(t, 6, 0.2, 3.5) + 3.0 * fling,
     )
 
 
 def report(f):
-    t = max(f - INTRO, 0) / 120
-    lift = smooth(0, INTRO, f)
-    # Left arm presents twice per loop; the right arm answers half a beat later, smaller.
-    left = bump(0.05, 0.18, 0.32, 0.45, t) + bump(0.55, 0.66, 0.8, 0.92, t)
-    right = bump(0.3, 0.42, 0.55, 0.68, t)
-    sh = {"L": (8 * left, lift * (-8 - 22 * left), 0), "R": (-4 * right, lift * (-4 - 12 * right), 0)}
-    el = {"L": (0, -25 * left, 0), "R": (0, 10 * lift - 20 * right, 0)}
+    """Two different gestures by the left arm (point forward, open outward), the right answering."""
+    u = max(f - INTRO, 0)
+    k = smooth(0, INTRO, f)
+    t = u / 120
+    g1 = gesture(u, 10, 22, 40, 54)
+    g2 = gesture(u, 64, 76, 92, 106)
+    # The elbow follows the shoulder four frames late.
+    g1e = gesture(u, 14, 26, 44, 58)
+    g2e = gesture(u, 68, 80, 96, 110)
+    gr = gesture(u, 44, 56, 62, 74, wind=0.08)
+    beat = bump(18, 22, 22, 30, u) + bump(72, 76, 76, 84, u)
+    sh = {"L": (4 * g1 + 22 * g2, -6 * k - 10 * g1 - 4 * g2, -4 * g1 + 14 * g2),
+          "R": (6 * gr, -4 * k - 5 * gr, 6 * gr)}
+    el = {"L": (0, 8 * k + 32 * g1e + 18 * g2e, 0),
+          "R": (0, 6 * k + 16 * gr, 0)}
+    lean = g1 + g2 - 0.6 * gr
+    # The left arm is on -Y, so leaning and turning toward it are negative roll and yaw.
     return Pose(
-        body_loc=(0, 0.004 * wave(t, 2), 0.015 * wave(t, 2)),
-        body_rot=(0, -3 * lift, 4 * (left - right)),
+        body_loc=(0, -0.012 * (g1e + g2e - gr), 0.012 * wave(t, 2) - 0.012 * beat),
+        body_rot=(4 * lean, -3 * k - 2 * beat, -6 * (g1e + g2e) + 4 * gr),
         shoulder=sh, elbow=el,
-        light=lerp(YELLOW, WHITE, lift),
-        glow=GLOW + 0.4 * wave(t, 4),
+        light=lerp(YELLOW, CREAM, k),
+        glow=GLOW + 0.8 * (g1 + g2 + 0.5 * gr) * k,
     )
 
 
+ALERT_HOP = 20
+
+
 def alert(f):
-    # Dies out completely before the loop starts at frame 14.
-    shake = math.exp(-f / 6) * math.sin(f * 2.2) * (1 - smooth(9, 14, f))
-    t = max(f - 14, 0) / 60
-    k = smooth(0, 5, f)
-    rest = arms((0, 0, 0), (0, 0, 0))
-    sh = {s: lerp(rest[0][s], SPREAD[0][s], k) for s in "LR"}
-    el = {s: lerp(rest[1][s], SPREAD[1][s], k) for s in "LR"}
+    """Startled: a small hop and recoil, arms jerk out then come in to a guard, then alert hovering."""
+    hop = spring(f, 5) - spring(f - 6, 12)
+    jerk = spring(f, 4) - spring(f - 5, 10)
+    guard = smooth(4, 16, f)
+    t = max(f - ALERT_HOP, 0) / 60
+    sh, el = arms((18 * jerk + 4 * guard, -6 * guard, 0), (0, 28 * guard - 10 * jerk, 0))
     return Pose(
-        body_loc=(0.01 * shake, 0.05 * shake + 0.002 * wave(t, 8), 0.01 * wave(t, 1)),
-        body_rot=(10 * shake, 0, 6 * shake),
+        body_loc=(0.03 * hop, 0, 0.06 * hop + 0.02 * wave(t, 1)),
+        body_rot=(4 * sway(t, 1, 0.1, 1) * guard, 10 * hop, 0),
         shoulder=sh, elbow=el,
-        light=RED,
-        glow=4.0 * math.exp(-f / 4) * (1 - smooth(9, 14, f)) + blink(t, 2, 1.0, 3.0),
+        light=lerp(YELLOW, EMBER, smooth(0, 4, f)),
+        glow=GLOW + 2.5 * hop + (blink(t, 2, 1.0, 3.5) - GLOW) * smooth(14, ALERT_HOP, f),
     )
 
 
@@ -201,7 +242,7 @@ def confirm(f):
         body_loc=(0, 0, -0.012 * bump(0, 6, 8, 16, f)),
         body_rot=(0, nod, 0),
         shoulder=sh, elbow=el,
-        light=lerp(YELLOW, GREEN, flash),
+        light=lerp(YELLOW, SPARK, flash),
         glow=GLOW + 2.0 * flash,
     )
 
@@ -209,9 +250,9 @@ def confirm(f):
 CLIPS = [
     Clip("idle", 240, 0, idle),
     Clip("thinking", INTRO + 120, INTRO, thinking),
-    Clip("working", INTRO + 60, INTRO, working),
+    Clip("working", SPIN + 60, SPIN, working),
     Clip("report", INTRO + 120, INTRO, report),
-    Clip("alert", 14 + 60, 14, alert),
+    Clip("alert", ALERT_HOP + 60, ALERT_HOP, alert),
     Clip("enter", 45, None, enter),
     Clip("exit", 36, None, exit_),
     Clip("confirm", 24, None, confirm),
