@@ -1,0 +1,60 @@
+{"id": "r001", "query": "把這個轉成 png", "intent": "do", "expect": "svg-to-png", "context": {"selection.file": "/home/koios/proj/logo.svg"}, "slots": {"input": "/home/koios/proj/logo.svg"}, "note": "指代詞靠情境；句子本身沒有 svg"}
+{"id": "r002", "query": "logo.svg 給我一張 512 寬的 png", "intent": "do", "expect": "svg-to-png", "context": {"window.class": "kitty", "window.cwd": "/home/koios/proj"}, "slots": {"input": "logo.svg", "width": 512}}
+{"id": "r003", "query": "那改成 jpg 呢", "intent": "followup", "expect": "none", "follow": "r002", "note": "svg-to-png 沒有 format slot；應該靠任務狀態改走 magick 或 agent"}
+{"id": "r004", "query": "png 轉 svg 怎麼做", "intent": "howto", "expect": "none", "note": "svg-to-png 的 negative；向量化需要 potrace 之類，目前沒有 recipe"}
+{"id": "r005", "query": "我連不上 WiFi", "intent": "diagnose", "expect": "wifi-diagnose"}
+{"id": "r006", "query": "csie 的網路一直斷", "intent": "diagnose", "expect": "wifi-diagnose", "slots": {"ssid": "csie"}, "note": "沒有出現 wifi 這個字"}
+{"id": "r007", "query": "網路好慢", "intent": "diagnose", "expect": "network-speed-diagnose", "note": "跟 wifi-diagnose 容易混淆：連得上但慢是不同問題"}
+{"id": "r008", "query": "WiFi 密碼是多少", "intent": "fact", "expect": "wifi-show-password", "note": "wifi-diagnose 的 negative"}
+{"id": "r009", "query": "怎麼截圖", "intent": "howto", "expect": "hyprland-bind/screenshot-area"}
+{"id": "r010", "query": "截圖存去哪了", "intent": "fact", "expect": "hyprland-bind/screenshot-area"}
+{"id": "r011", "query": "解壓縮這個", "intent": "do", "expect": "tldr/tar/extract", "context": {"selection.file": "/home/koios/Downloads/dataset.tar.gz"}, "slots": {"source": "/home/koios/Downloads/dataset.tar.gz"}}
+{"id": "r012", "query": "解壓縮這個", "intent": "do", "expect": "unzip-extract", "context": {"selection.file": "/home/koios/Downloads/hw3.zip"}, "note": "跟 r011 同一句話，只差在情境的 MIME"}
+{"id": "r013", "query": "把這個資料夾壓成 zip 傳給助教", "intent": "do", "expect": "zip-folder", "context": {"window.class": "kitty", "window.cwd": "/home/koios/course/hw3"}}
+{"id": "r014", "query": "我的顯卡是什麼", "intent": "fact", "expect": "fact/gpu"}
+{"id": "r015", "query": "現在獨顯有在跑嗎", "intent": "fact", "expect": "nvidia-dgpu-status", "note": "gpu.lua 讓 dGPU 休眠；要看 runtime_status，而不是 nvidia-smi（會把它叫醒）"}
+{"id": "r016", "query": "哪個程式在用 GPU", "intent": "fact", "expect": "nvidia-dgpu-status"}
+{"id": "r017", "query": "怎麼接 HDMI 分享螢幕", "intent": "howto", "expect": "hdmi-extend-display", "note": "要警告本機鏡像會閃爍"}
+{"id": "r018", "query": "投影機接上去畫面一直閃", "intent": "diagnose", "expect": "hdmi-extend-display", "note": "monitors.lua 目前設成 mirror；結論應該是改延伸模式"}
+{"id": "r019", "query": "外接螢幕沒有畫面", "intent": "diagnose", "expect": "monitor-not-detected"}
+{"id": "r020", "query": "螢幕調暗一點", "intent": "do", "expect": "brightness-set", "slots": {"delta": "-10%"}}
+{"id": "r021", "query": "音量開到 50", "intent": "do", "expect": "volume-set", "slots": {"level": 50}}
+{"id": "r022", "query": "耳機接上去沒聲音", "intent": "diagnose", "expect": "audio-output-diagnose"}
+{"id": "r023", "query": "藍牙耳機連不上", "intent": "diagnose", "expect": "bluetooth-diagnose"}
+{"id": "r024", "query": "電池還剩多少", "intent": "fact", "expect": "battery-status"}
+{"id": "r025", "query": "切成省電模式", "intent": "do", "expect": "power-profile-set", "slots": {"profile": "power-saver"}, "note": "tlp 和 power-profiles-daemon 都有裝，兩者會衝突；值得在 explain 提一下"}
+{"id": "r026", "query": "硬碟還剩多少空間", "intent": "fact", "expect": "disk-usage"}
+{"id": "r027", "query": "什麼東西佔了最多空間", "intent": "diagnose", "expect": "disk-usage-top", "note": "要 du 或 ncdu；跟 r026 的 df 不同"}
+{"id": "r028", "query": "清一下 pacman 的快取", "intent": "do", "expect": "pacman-clean-cache", "note": "sudo 等級；要顯示完整指令"}
+{"id": "r029", "query": "更新系統", "intent": "do", "expect": "pacman-upgrade", "note": "設計文件 §7：更新前檢查 Arch News"}
+{"id": "r030", "query": "我是什麼時候裝 obs 的", "intent": "fact", "expect": "pacman-log-query", "slots": {"package": "obs-studio"}}
+{"id": "r031", "query": "ffmpeg 是哪個套件提供的", "intent": "fact", "expect": "pacman-owner", "note": "也可能是在問 pacman -F；先只處理已安裝的"}
+{"id": "r032", "query": "有沒有裝 docker", "intent": "fact", "expect": "pacman-installed-check", "slots": {"package": "docker"}}
+{"id": "r033", "query": "哪個程式佔了 8080 port", "intent": "fact", "expect": "port-owner", "slots": {"port": 8080}}
+{"id": "r034", "query": "電腦好卡，誰在吃 CPU", "intent": "diagnose", "expect": "top-processes"}
+{"id": "r035", "query": "風扇好吵", "intent": "diagnose", "expect": "top-processes", "note": "很間接；可能也要看溫度。判成 none 也可以接受"}
+{"id": "r036", "query": "把這段影片轉成 gif", "intent": "do", "expect": "video-to-gif", "context": {"selection.file": "/home/koios/Videos/demo.mp4"}}
+{"id": "r037", "query": "把螢幕錄成影片", "intent": "do", "expect": "screen-record", "note": "wf-recorder 有裝；design.md 的未知案例原本是錄 gif"}
+{"id": "r038", "query": "下載這個 YouTube 影片的音訊", "intent": "do", "expect": "ytdlp-audio", "context": {"clipboard.text": "https://www.youtube.com/watch?v=dQw4w9WgXcQ"}}
+{"id": "r039", "query": "影片壓小一點，太大傳不上去", "intent": "do", "expect": "video-compress", "context": {"selection.file": "/home/koios/Videos/presentation.mkv"}}
+{"id": "r040", "query": "把這份 docx 轉成 pdf", "intent": "do", "expect": "office-to-pdf", "context": {"selection.file": "/home/koios/course/report.docx"}, "note": "libreoffice --headless --convert-to"}
+{"id": "r041", "query": "把這幾個 pdf 合成一個", "intent": "do", "expect": "pdf-merge", "note": "多個檔案的 slot；目前 schema 沒有 list 型別"}
+{"id": "r042", "query": "這張照片縮成一半大小", "intent": "do", "expect": "image-resize", "context": {"selection.file": "/home/koios/Pictures/IMG_2041.jpg"}}
+{"id": "r043", "query": "注音輸入法不見了", "intent": "diagnose", "expect": "fcitx5-diagnose"}
+{"id": "r044", "query": "怎麼切換輸入法", "intent": "howto", "expect": "fcitx5-switch-im"}
+{"id": "r045", "query": "鎖定螢幕的快捷鍵是什麼", "intent": "fact", "expect": "hyprland-bind/lock", "note": "從 hyprland binds 產生"}
+{"id": "r046", "query": "怎麼把視窗移到另一個工作區", "intent": "howto", "expect": "hyprland-bind/move-to-workspace"}
+{"id": "r047", "query": "這個指令什麼意思", "intent": "howto", "expect": "explain-command", "context": {"selection.text": "find . -name '*.pyc' -delete"}, "note": "教學功能；需要 LLM 拆解參數，但可以有 recipe 骨架"}
+{"id": "r048", "query": "剛剛那個指令為什麼錯了", "intent": "diagnose", "expect": "none", "context": {"window.class": "kitty", "terminal.last_output": "error: failed to commit transaction (conflicting files)"}, "note": "資料不是指令；交給 Thinking 模型"}
+{"id": "r049", "query": "我之前怎麼設定 tailscale 的", "intent": "fact", "expect": "shell-history-search", "slots": {"term": "tailscale"}}
+{"id": "r050", "query": "用 ssh 連到實驗室的機器", "intent": "do", "expect": "none", "note": "主機名稱在私人資料；目前沒有 recipe"}
+{"id": "r051", "query": "復原剛剛那個", "intent": "followup", "expect": "none", "follow": "r002", "note": "undo 走操作紀錄，不是 recipe"}
+{"id": "r052", "query": "防火牆有開嗎", "intent": "fact", "expect": "ufw-status"}
+{"id": "r053", "query": "開機有哪些服務失敗", "intent": "diagnose", "expect": "systemd-failed-units"}
+{"id": "r054", "query": "幫我寫一個每天備份 ~/notes 的 script", "intent": "do", "expect": "none", "note": "開放式任務；agent 模式"}
+{"id": "r055", "query": "今天好累", "intent": "chat", "expect": "none"}
+{"id": "r056", "query": "你是誰", "intent": "chat", "expect": "none"}
+{"id": "r057", "query": "台北明天會下雨嗎", "intent": "chat", "expect": "none", "note": "超出範圍；不應該硬配到任何 recipe"}
+{"id": "r058", "query": "convert svg to png", "intent": "do", "expect": "svg-to-png", "context": {"clipboard.file": "/home/koios/Downloads/icon.svg"}}
+{"id": "r059", "query": "wifi", "intent": "diagnose", "expect": "wifi-diagnose", "note": "單字查詢；可能要先詢問意圖，判成 none 也可以接受"}
+{"id": "r060", "query": "把剪貼簿的圖片存成檔案", "intent": "do", "expect": "clipboard-save-image"}
