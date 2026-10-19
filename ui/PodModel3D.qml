@@ -42,14 +42,10 @@ Item {
 
             RuntimeLoader {
                 id: loader
-                source: "file://" + Quickshell.shellPath("../assets/nier_automata_pod_042.glb")
-                // RuntimeLoader.bounds stays zero under Quickshell, so the size comes from the glb's
-                // POSITION accessor min/max after its root node's Z-up to Y-up rotation.
-                readonly property real modelHeight: 5.72
-                readonly property vector3d modelCenter: Qt.vector3d(-0.317, -0.233, 0)
-                scale: Qt.vector3d(1, 1, 1).times(pivot.unit * 2.0 / modelHeight)
-                position: modelCenter.times(-scale.x)
-                eulerRotation.y: -90
+                // tools/blender/build_pod.py writes the Pod 1 unit tall, centred, facing +Z. Its clips
+                // are not played yet: RuntimeLoader has no animation API (design.md §4.6).
+                source: "file://" + Quickshell.shellPath("../assets/pod/pod.glb")
+                scale: Qt.vector3d(1, 1, 1).times(pivot.unit * 2.0)
             }
         }
     }

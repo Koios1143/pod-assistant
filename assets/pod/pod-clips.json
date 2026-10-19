@@ -1,0 +1,58 @@
+{
+  "idle": {
+    "frames": 240,
+    "fps": 30,
+    "loopStart": 0,
+    "durationMs": 8000,
+    "loopStartMs": 0
+  },
+  "thinking": {
+    "frames": 132,
+    "fps": 30,
+    "loopStart": 12,
+    "durationMs": 4400,
+    "loopStartMs": 400
+  },
+  "working": {
+    "frames": 90,
+    "fps": 30,
+    "loopStart": 30,
+    "durationMs": 3000,
+    "loopStartMs": 1000
+  },
+  "report": {
+    "frames": 132,
+    "fps": 30,
+    "loopStart": 12,
+    "durationMs": 4400,
+    "loopStartMs": 400
+  },
+  "alert": {
+    "frames": 80,
+    "fps": 30,
+    "loopStart": 20,
+    "durationMs": 2667,
+    "loopStartMs": 667
+  },
+  "enter": {
+    "frames": 45,
+    "fps": 30,
+    "loopStart": null,
+    "durationMs": 1500,
+    "loopStartMs": null
+  },
+  "exit": {
+    "frames": 36,
+    "fps": 30,
+    "loopStart": null,
+    "durationMs": 1200,
+    "loopStartMs": null
+  },
+  "confirm": {
+    "frames": 24,
+    "fps": 30,
+    "loopStart": null,
+    "durationMs": 800,
+    "loopStartMs": null
+  }
+}

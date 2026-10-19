@@ -3,3 +3,6 @@
 
 # Python bytecode (Blender imports tools/blender/*.py as modules)
 __pycache__/
+
+# Rebuilt in seconds by tools/blender/build_pod.py; the glb and clip list are what the UI uses
+/assets/pod/pod.blend

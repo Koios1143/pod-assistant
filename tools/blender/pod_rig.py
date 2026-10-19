@@ -36,6 +36,9 @@ def _bake_world(ob):
     mw = ob.matrix_world.copy()
     ob.parent = None
     ob.data.transform(mw)
+    # A mirroring transform (Cylinder.009's empty has negative scale) turns the faces inside out.
+    if mw.determinant() < 0:
+        ob.data.flip_normals()
     ob.matrix_world = Matrix.Identity(4)
 
 

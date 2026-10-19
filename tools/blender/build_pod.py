@@ -18,6 +18,9 @@ import pod_anims  # noqa: E402
 import pod_rig  # noqa: E402
 
 JOINTS = ("ShoulderL", "ShoulderR", "ElbowL", "ElbowR")
+# Written into the glb's asset.copyright; the source model is CC BY 4.0 (assets/CREDITS.md).
+CREDIT = ('Based on "XYZ Homework Nier Pod" (https://skfb.ly/onPUQ) by ekHidos, CC BY 4.0 '
+          "(http://creativecommons.org/licenses/by/4.0/); rigged and animated for pod-assistant")
 
 
 # The lamp on top: its large cylinder is the eye light; the thin rings above and below it are trim.
@@ -192,6 +195,7 @@ def main():
         export_optimize_animation_size=False,
         export_optimize_animation_keep_anim_object=True,
         export_def_bones=False,
+        export_copyright=CREDIT,
     )
     manifest = {c.name: c.manifest() for c in pod_anims.CLIPS}
     with open(os.path.join(out, "pod-clips.json"), "w") as fh:
