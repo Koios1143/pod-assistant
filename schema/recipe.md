@@ -381,7 +381,7 @@ recipe 裡的 `risk.undo` 只是「還原的依據」，不會自動執行。
 1. **過濾**：排除 `requires` 不符的（保留下來，供「需要先安裝 X」使用）
 2. **三路打分**：
    - 關鍵字：FTS5 比對（中文先切成重疊的二字詞、英文整個字，再用 unicode61；見「已決定」） `keywords`、`title`、`summary`、`examples`
-   - 語意：查詢句的 embedding 對每個 `example`、`summary` 取最高相似度
+   - 語意：查詢句的 embedding 對每個 `example`、`title`、`summary` 取最高相似度
    - 情境：`match.context` 符合時加分（例如選取了 .svg 檔）
 3. **融合**：用 RRF（reciprocal rank fusion）合併排名，取前 k 個
 
@@ -404,20 +404,68 @@ recipe 裡的 `risk.undo` 只是「還原的依據」，不會自動執行。
 
 | 結果 | 條件 | Pod 的處理 |
 |---|---|---|
-| Direct | 第一名 ≥ `T_abs`，且第一名 ÷ 第二名 ≥ `R` | 直接處理該 recipe（slot 填不滿就 ask） |
+| Direct | 見下面兩種情況 | 直接處理該 recipe（slot 填不滿就 ask） |
 | Clarify | 介於兩者之間 | 「詢問：你是指哪一個？」列出前 3 名的 title ＋「都不是」。這一段就是之後交給 4B Instruct 判斷的範圍 |
-| NoMatch | 第一名 < `T_min`（或沒有任何匹配） | 說明沒有 recipe，這類請求本來交給本地模型，但本地模型還沒有安裝 |
+| NoMatch | 兩路都弱 | 說明沒有 recipe，這類請求本來交給本地模型，但本地模型還沒有安裝 |
 
-目前的值：`T_abs = 30`、`R = 2.0`、`T_min = 22`，trust 倍數全部 1.0。
-由 `pod-dev eval route --grid` 在 8225 份 recipe、60 句評估資料上，以代價（Direct 錯誤 3、
-漏掉已有的 recipe 2、Clarify 不含正解 2（期待 none 的句子算 1）、Clarify 含正解 1）掃出最低點。
-限制：只有 11 句預期命中已有的 recipe，49 句期待 NoMatch（其中 40 句是 recipe 還沒寫），
-`T_min` 幾乎完全由「負例 top-1 落在 10–22 分的句數」決定；bm25 分數也會隨語料大小改變，語料變了就要重掃。
+#### 兩路都有時（預設，`Thresholds.fusion = "hybrid"`）
 
-- 關鍵字召回分不出語序：「svg 轉 png」與「png 轉 svg 怎麼做」得到同樣的分數組合，
-  `R = 2.0` 讓兩者都走 Clarify，而不是讓後者 Direct 錯誤。`negative` 要等階段二的 LLM 才派得上用場
-- trust 倍數（`index.TrustPrior`，乘在 bm25 之後）：把 imported 降到 0.9–0.5 都沒有降低代價；
-  降到 0.8 以下時，手寫 recipe 對 tldr 的差距被放大，反而讓「png 轉 svg」這類句子 Direct 錯誤。所以預設 1.0
+- 語意 Direct：cosine 第一名 ≥ `C_abs = 0.9`，且領先第二名 ≥ `margin = 0.05`
+- FTS Direct：bm25 第一名 ≥ `T_abs = 30`，且第一名 ÷ 第二名 ≥ `R = 2.0`（與只用 FTS 時相同）
+- NoMatch：cosine 第一名 < `C_min = 0.9` **且** bm25 第一名 < `T_min = 30`（`fused_t_min`）
+- 兩路的第一名是同一份 recipe 時，`C_abs` 與 `C_min` 各降 `boost = 0.025`
+- Clarify 的候選依 RRF（k = 60）合併兩路的名次，取前 3
+
+語意分數是查詢對 recipe 每一句 examples、title、summary 的最高 cosine（Qwen3-Embedding-0.6B Q8_0，
+由 llama-swap 在 CPU 上提供）。向量快取在 `private_data/index/embeddings.sqlite`，`pod-dev index build` 補算；
+daemon 啟動時載入，缺的在背景補算。llama-swap 不通時只用 FTS（下一節），每 60 秒再試一次。
+
+#### 只有 FTS 時（語意路不通）
+
+`T_abs = 30`、`R = 2.0`、`T_min = 22`，trust 倍數全部 1.0。
+
+#### 怎麼選的（`pod-dev eval route --mode all --grid`，2026-10-19，8841 份 recipe）
+
+同一組 60 句評估資料、同樣的代價（Direct 錯誤 3、漏掉已有的 recipe 2、Clarify 不含正解 2（期待 none 的句子算 1）、
+Clarify 含正解 1），四種模式各自掃門檻後的最低點：
+
+| 模式 | 規則 | 最低代價 | Direct 正確／錯誤 | 與 FTS 不同的句子 |
+|---|---|---|---|---|
+| fts | 只用 bm25 | 13 | 4／0 | — |
+| semantic | 只用 cosine 與差距 | 10 | 6／0 | 變好 7、變差 2 |
+| rrf | RRF 排名；兩路第一名相同且 cosine 夠高才 Direct；兩路都弱才 NoMatch | 11 | 4／0 | 變好 4、變差 2 |
+| hybrid | 上面的預設 | **7** | 8／0 | 變好 6、變差 0 |
+
+- RRF 只留下名次，失去分數的絕對意義，所以 Direct／NoMatch 仍然要回頭看 cosine 與 bm25；它比 hybrid 差在
+  要求兩路第一名相同才 Direct，而 r046、r058 正好是兩路第一名不同、語意路對的句子
+- hybrid 的進步來自兩件事：語意路讓 r009、r045、r046、r058 直接採用；語意路接住了 bm25 22–30 分的命中句，
+  FTS 的 NoMatch 門檻才能從 22 提高到 30，r023、r060 這兩個負例因此變成 NoMatch
+- 預設值取在代價 7 的平台中間：平台上 `C_abs` 0.875–0.95、`margin` 0–0.07、`boost` 0–0.075 都是 7，
+  `T_min` 只有 30 一個值；`C_min` 低於 0.85 代價很快升高（0.8 → 13、0.7 → 26）
+- 查詢**不加** Qwen3-Embedding 建議的 `Instruct: …\nQuery: …` 前綴：不加時 hybrid 最低代價 7、加了是 8，
+  命中句的語意 recall@1 是 9／11 對 8／11；前綴讓查詢從約 9 個 token 變成 36 個，CPU 上慢約 3 倍。
+  recipe 的 examples 本身就是使用者會說的句子，比對是對稱的，所以不需要前綴
+
+限制，數字要保守看：
+
+- 只有 11 句預期命中已有的 recipe，其中 4 句（r005、r009、r045、r058）逐字出現在 recipe 的 examples 裡，cosine 是 1.0；
+  代價差 1 只是一句話的差別
+- 49 句期待 NoMatch，其中 40 句是「recipe 還沒寫」。但語意路常常為它們找到**真的能用**的 tldr recipe
+  （「把這幾個 pdf 合成一個」→ pdfunite、「清一下 pacman 的快取」→ pacman 清快取、「把這份 docx 轉成 pdf」→ soffice），
+  評估資料把這些算成錯。`C_min = 0.9` 這麼高，有一部分是被這個標記方式推上去的；curated recipe 寫好、
+  或評估資料改成接受 tldr 的答案後要重掃
+- 門檻是 cosine 尺度，換 embedding 模型或改 recipe 文字的組成就要重掃
+
+個別句子：
+
+- 「如何截圖」（不在評估資料）：bm25 只有 13.3（只有「截圖」一個詞相同），只用 FTS 時 NoMatch；
+  cosine 0.971、領先 0.197 → Direct 區域截圖
+- r009「怎麼截圖」：逐字是 examples，cosine 1.0 → Direct。r010「截圖存去哪了」：cosine 0.706、bm25 13.3 → 仍然 NoMatch（漏掉）
+- r004「png 轉 svg 怎麼做」：embedding 一樣分不出方向，svg-to-png 的 cosine 0.852，與 ksvgtopng5 只差 0.082；
+  因為低於 `C_abs`，維持 Clarify，不會 Direct 錯誤。方向要等 LLM 判斷或 `negative`
+- r045、r046（近似的 hyprland bind）：FTS 讓近似的 bind 互搶，只能 Clarify；語意路把正確的 bind 排第一且領先 0.1 以上 → Direct
+- r058「convert svg to png」：FTS 把 tldr 的 ksvgtopng5 排第一；語意路 svg-to-png cosine 1.0（逐字是 examples）→ Direct
+- trust 倍數（`index.TrustPrior`）：把 imported 降到 0.9–0.5 都沒有降低只用 FTS 時的代價，所以預設 1.0
 
 ## 13. LLM 在建置階段的工作
 
@@ -479,6 +527,9 @@ LLM 不只在使用者發問時才出現；匯入和更新 recipe 時也會用�
   chat / followup）、`expect`（recipe id 或 `none`；可以是還沒寫的 recipe）、選填 `context`
   （§3 的情境來源名稱）、`follow`（followup 才有，指向先前的 id）、`slots`、`note`。
   `pod-dev eval check` 驗證格式並列出還沒寫的 recipe 各被幾句需要
+- 階段一的語意路（2026-10-19）：Qwen3-Embedding-0.6B（GGUF Q8_0），llama-swap 在 CPU 上提供；
+  daemon 直接呼叫 OpenAI 相容的 `/v1/embeddings`（標準函式庫，不加 HTTP 套件）。查詢與文件都不加指令前綴。
+  組合方式與門檻見 §12「兩路都有時」；向量快取只是快取，可刪掉重建
 - FTS 斷詞用中文二字切分（`bigram`），不用 trigram（2026-10-19，`pod-dev eval recall --tokenizer all`）：
   trigram 對「截圖」「網路」這類單獨的兩字查詢完全沒有結果；單字切分（`char`）讓「的」「這」之類的雜訊
   也算命中，負例過門檻的句數是 bigram 的兩倍。欄位權重先全部設為 1：語料只有 4 份 recipe，
@@ -488,7 +539,8 @@ LLM 不只在使用者發問時才出現；匯入和更新 recipe 時也會用�
 ## 待決定
 
 - [x] 快速通道的門檻與差距值：見 §12「還沒有 LLM 時的判斷」（LLM 接上後要重掃，因為 Clarify 的代價會變）
-- [ ] 召回的 k 值、RRF 各路權重
+- [x] 召回的 k 值、RRF 各路權重：兩路各取前 10；RRF 只用來排 Clarify 的候選（k = 60、權重相同），
+      判斷看 cosine 與 bm25（§12）。情境路做了之後再看要不要加權
 - [ ] 建置階段用 LLM 補齊 examples 時，要不要人工抽查？抽查比例？
 - [ ] shell history 要改用 atuin，還是先直接讀 zsh history
 - [ ] 模板語法沒有跳脫寫法：指令裡本來就有的 `{word}`（例如 tldr `imv` 頁的 `{filename_effective}`）會被當成 slot。
