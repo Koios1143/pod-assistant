@@ -92,7 +92,7 @@ LLM 不是被省掉，而是被移到便宜的位置：
 |---|---|---|
 | 建置（init/update） | 4B Instruct 補 examples / keywords / 中文說明 | 背景、有變動才跑 |
 | 召回 | 無（embedding ＋ 關鍵字） | 每次 |
-| 判斷＋抽參數 | 4B Instruct，JSON schema 約束解碼 | 大部分請求 |
+| 判斷＋抽參數 | 4B Instruct，JSON schema 約束解碼 | 規則沒把握的請求（Clarify；2026-10-19 的評估資料 60 句中 1 句） |
 | 無 recipe 符合 / 解讀 log | 4B Thinking | 少數 |
 | 地堡 | 遠端（optional） | 極少數 |
 

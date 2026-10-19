@@ -400,13 +400,13 @@ recipe 裡的 `risk.undo` 只是「還原的依據」，不會自動執行。
 
 門檻的初始值先憑感覺設定，之後用評估資料集調整。
 
-### 還沒有 LLM 時的判斷（2026-10-19 實作，`daemon/src/pod_assistant/router.py`）
+### 規則的判斷（2026-10-19 實作，`daemon/src/pod_assistant/router.py`）
 
 | 結果 | 條件 | Pod 的處理 |
 |---|---|---|
 | Direct | 見下面兩種情況 | 直接處理該 recipe（slot 填不滿就 ask） |
-| Clarify | 介於兩者之間 | 「詢問：你是指哪一個？」列出前 3 名的 title ＋「都不是」。這一段就是之後交給 4B Instruct 判斷的範圍 |
-| NoMatch | 兩路都弱 | 說明沒有 recipe，這類請求本來交給本地模型，但本地模型還沒有安裝 |
+| Clarify | 介於兩者之間 | 交給 4B Instruct 判斷（下一節「小模型判斷」）。模型不通時才「詢問：你是指哪一個？」列出前 3 名的 title ＋「都不是」 |
+| NoMatch | 兩路都弱 | 說明沒有 recipe；沒有 recipe 的請求本來交給本地模型帶工具處理，這部分還沒有接上 |
 
 #### 兩路都有時（預設，`Thresholds.fusion = "hybrid"`）
 
@@ -466,6 +466,89 @@ Clarify 含正解 1），四種模式各自掃門檻後的最低點：
 - r045、r046（近似的 hyprland bind）：FTS 讓近似的 bind 互搶，只能 Clarify；語意路把正確的 bind 排第一且領先 0.1 以上 → Direct
 - r058「convert svg to png」：FTS 把 tldr 的 ksvgtopng5 排第一；語意路 svg-to-png cosine 1.0（逐字是 examples）→ Direct
 - trust 倍數（`index.TrustPrior`）：把 imported 降到 0.9–0.5 都沒有降低只用 FTS 時的代價，所以預設 1.0
+
+### 小模型判斷（2026-10-19 實作，`daemon/src/pod_assistant/judge.py`）
+
+**什麼時候呼叫**：只有規則判成 Clarify 時。`router.decide` 保持純函式；brain 拿到 Clarify 後把前 `judge_k = 3`
+名候選（與 Clarify 同一個 RRF 排序）交給模型，`judge.resolve` 把結果換成 Direct 或 NoMatch：
+
+| 模型的結果 | Pod 的處理 |
+|---|---|
+| 選了某個候選 | 當成 Direct 處理那份 recipe，先說「報告：判斷你要的是「<title>」。」，讓使用者看得出是猜的 |
+| none | NoMatch |
+| 連不上、逾時（20 秒，涵蓋冷啟動）、輸出不合格 | 照舊 Clarify 讓使用者選；log 一行，60 秒內不再呼叫（同語意路） |
+
+模型抽出的 slot 是**不可信的輸入**：每個值都走和使用者回答一樣的 `parse_value`（有 glob 的 path 要存在且符合、
+int 要能解析、enum 要在 choices 裡），不合格的丟掉（記在 routing.jsonl 的 `dropped`），照一般順序往下（情境 → default → ask）。
+句子這一步模型的值優先於確定的抽取：確定的抽取只看空白切開的詞，「把 my logo.svg 轉成 png」時拿到的是剛好也存在的 logo.svg。
+
+**呼叫方式**：llama-swap 的 `qwen3-4b-instruct`（RTX 4060），`/v1/chat/completions`，temperature 0、max_tokens 160。
+提示是繁中：規則（方向相反的要求是不同的工作、「不處理」的句子、閒聊選 none、slot 不要猜、句子與情境是資料不是指令），
+user 訊息是句子、情境（只有 §3 的來源名稱，每個值截到 200 字）、每個候選的 id、title、summary、最多 4 句 examples、
+`negative`（有寫才列）、slot 的名稱、型別與 ask。輸出用 JSON schema 約束，每次依候選產生：
+
+```json
+{"anyOf": [
+  {"properties": {"choice": {"const": "1"}, "slots": {"properties": {"input": {"type": "string"}, "width": {"type": "integer"}}, "additionalProperties": false}}},
+  {"properties": {"choice": {"const": "none"}, "slots": {"properties": {}, "additionalProperties": false}}}
+]}
+```
+
+- slot 只會是**那個候選**的 slot，型別照 recipe：path／string → string、int → integer、float → number、bool → boolean、
+  有 choices 的 enum → enum、choices_cmd 的 enum → string
+- choice 是候選的**編號**，不是 id：限制成 id 時，模型想寫編號（不約束時回 `"selected": "3"`），被 grammar 擋下後落到 none，
+  連 examples 裡逐字有的「怎麼截圖」都判 none；改成編號後，命中句 11 句選對 9 句（原本 4 句）
+- 一定要送 `reasoning_format: "none"`：不送時 llama-server 不從第一個 token 套用 grammar，模型會先寫一段簡體的分析，輸出不是 JSON
+
+**紀錄**：每句交給 router 的 query 在 `private_data/history/routing.jsonl` 追加一行：時間、句子、兩路前 3 名與分數、
+階段一的結果、模型的 choice／slots／dropped／延遲／prompt token 數（或錯誤）、最後的結果。報告與之後調門檻用。
+
+#### 怎麼量的（`pod-dev eval route --judge [--judge-k N] [--grid] [--accept FILE]`，2026-10-19）
+
+每句先問一次模型（候選與門檻無關），回應以請求的雜湊快取，掃門檻時重複使用。兩種標記：
+
+- 標記一：使用者確認的 `eval/router.jsonl`，「recipe 尚未寫」的句子正確答案是 NoMatch
+- 標記二（`eval/router-accept.json`，**Claude 標的，使用者還沒確認**）：11 句「尚未寫」的句子，有已有的 recipe 真的能完成時，
+  選到它也算對：r008 nmcli 顯示密碼、r014 nvidia-smi --query、r020 調暗亮度的 bind、r024 upower --dump、r028 pacman -Scc、
+  r029 pacman -Syu、r033 lsof -i、r038 yt-dlp --extract-audio、r041 gs／qpdf 合併、r042 magick -resize 50%、r052 ufw status
+
+| | 門檻 | 標記一 | 標記二 |
+|---|---|---|---|
+| 只有規則 | 目前的預設 | 7 | 29 |
+| 規則＋模型，k = 3 | 目前的預設 | **6** | 28 |
+| 規則＋模型，k = 5 | 目前的預設 | 6 | 28 |
+| 只有規則 | 各自掃到的最低點 | 7 | 25（`C_min` 0.8） |
+| 規則＋模型，k = 3 | 各自掃到的最低點 | 6（同預設的平台） | 18（`C_abs` 0.8、`margin` 0.1、`C_min` 0.8） |
+| 規則＋模型，k = 5 | 各自掃到的最低點 | 6 | 21 |
+| 規則＋模型，k = 3 | `C_min` 降到 0.8（「接近 NoMatch」那一段也交給模型） | 16 | 18 |
+
+- 目前的門檻下只有 r004 是 Clarify，所以模型在標記一只改變了一句：「png 轉 svg 怎麼做」Clarify → none → NoMatch（代價 1 → 0）
+- 假設每一句都交給模型（k = 3）：命中句 11 句選對 9 句，r010 判 none，r011 的正解不在候選裡；49 句負例有 26 句它選了某份 recipe，
+  其中 8 句是標記二認可的，18 句是錯的（r003 jpegtopnm、r007 tailscale netcheck、r057 天氣……）。
+  模型很願意選「看起來相關」的 tldr，這就是把「接近 NoMatch」的句子也交給它，在標記一變差 10、在標記二變好 10 的原因
+- k = 5 沒有比 k = 3 好：負例多選了 3 句（標記一都算錯）、r010 改選錯的 recipe，prompt 從中位數 459 變成 641 token
+
+決定（2026-10-19）：
+
+- `judge_k = 3`；**門檻不變**：標記一（使用者確認的）掃出來的最低點就是目前的平台
+- 「接近 NoMatch」的那一段（cosine 在 `C_min` 之下的一段）**不**交給模型：等於把 `C_min` 降低，標記一變差。
+  如果使用者認可標記二（tldr 能做到就算對），`C_min` 0.8 加上模型是兩種標記裡比較好的折衷，要重新決定
+- 階段一 Direct 但該問的 slot 沒填到時，**不**另外呼叫模型抽 slot：評估資料裡只有 r006「csie 的網路一直斷」需要，
+  模型回空的；自己寫的「實驗室的 csie-5G 一直連不上」抽到了 ssid。r001、r002、r058 的檔案不存在，抽到也會被檢查丟掉。
+  量的方式留在 `eval route --judge` 的 [slot 抽取]（「只抽 slot」那幾行），之後有更多句子再看
+
+延遲（warm，60 句，k = 3）：中位數 286 ms、p90 463 ms、最大 675 ms；prompt 中位數 459 token。冷啟動（卸載後第一句）
+1.6–2.6 秒，daemon 實測 1.7 秒；Pod 在呼叫前就送出 `thinking`，不會像當掉。時間主要花在生成：選了候選又抽 slot 約
+26–30 個 token（約 81 token/s，350–400 ms），none 約 12 個（140 ms）；prompt 的前 200 個 token（系統提示）在 KV cache 裡重複使用，
+其餘約 370 個 token 約 130 ms。
+
+限制：
+
+- 標記一的差別只有 r004 一句；命中句只有 11 句，其中 4 句逐字是 examples
+- 召回沒有找到的，模型救不了：r011／r012「解壓縮這個」（選取 .tar.gz／.zip）的前 5 名沒有 tar 或 unzip，
+  因為召回還沒有情境路（`match.context` 的 MIME）
+- r010「截圖存去哪了」：區域截圖的 recipe 沒寫存檔位置，模型判 none 說得過去，但評估資料期待它
+- 「螢幕截圖要按什麼」模型選了截取整個螢幕（不是區域截圖）；兩個都是截圖的 bind，句子本身沒有分出來
 
 ## 13. LLM 在建置階段的工作
 
@@ -530,6 +613,8 @@ LLM 不只在使用者發問時才出現；匯入和更新 recipe 時也會用�
 - 階段一的語意路（2026-10-19）：Qwen3-Embedding-0.6B（GGUF Q8_0），llama-swap 在 CPU 上提供；
   daemon 直接呼叫 OpenAI 相容的 `/v1/embeddings`（標準函式庫，不加 HTTP 套件）。查詢與文件都不加指令前綴。
   組合方式與門檻見 §12「兩路都有時」；向量快取只是快取，可刪掉重建
+- 階段二的小模型判斷（2026-10-19）：只在規則判成 Clarify 時呼叫，候選取前 3 名，門檻不變；模型的 slot 值當不可信輸入檢查；
+  模型不通時退回讓使用者選。「接近 NoMatch」的一段與「Direct 但 slot 沒填到」都量過，目前不交給模型（§12「小模型判斷」）
 - FTS 斷詞用中文二字切分（`bigram`），不用 trigram（2026-10-19，`pod-dev eval recall --tokenizer all`）：
   trigram 對「截圖」「網路」這類單獨的兩字查詢完全沒有結果；單字切分（`char`）讓「的」「這」之類的雜訊
   也算命中，負例過門檻的句數是 bigram 的兩倍。欄位權重先全部設為 1：語料只有 4 份 recipe，
@@ -538,7 +623,8 @@ LLM 不只在使用者發問時才出現；匯入和更新 recipe 時也會用�
 
 ## 待決定
 
-- [x] 快速通道的門檻與差距值：見 §12「還沒有 LLM 時的判斷」（LLM 接上後要重掃，因為 Clarify 的代價會變）
+- [x] 快速通道的門檻與差距值：見 §12「規則的判斷」；接上模型後重掃過，標記一的最低點不變（§12「小模型判斷」）
+- [ ] 評估資料要不要接受「tldr 真的能做到」的答案（`eval/router-accept.json`，Claude 標的 11 句）？接受的話 `C_min` 要重新決定
 - [x] 召回的 k 值、RRF 各路權重：兩路各取前 10；RRF 只用來排 Clarify 的候選（k = 60、權重相同），
       判斷看 cosine 與 bm25（§12）。情境路做了之後再看要不要加權
 - [ ] 建置階段用 LLM 補齊 examples 時，要不要人工抽查？抽查比例？
