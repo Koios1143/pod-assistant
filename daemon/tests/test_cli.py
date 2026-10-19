@@ -74,3 +74,10 @@ def test_eval_recall_reads_only_the_given_roots(tmp_path, capsys):
     (tmp_path / "recipes").mkdir()
     assert main(["eval", "recall", "--root", str(tmp_path / "recipes")]) == 0
     assert "語料 0 份 recipe" in capsys.readouterr().out
+
+
+def test_eval_route_scores_every_entry_and_treats_unwritten_like_none(capsys):
+    assert main(["eval", "route", "--t-min", "0"]) == 0
+    out = capsys.readouterr().out
+    assert "[預期的 recipe 尚未寫]" in out and "[none ＋ 尚未寫，一起算]" in out
+    assert out.count("\n  r0") == 60

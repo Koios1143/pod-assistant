@@ -4,7 +4,9 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from . import evalset, index, lint, recall
+from dataclasses import replace
+
+from . import evalset, index, lint, recall, route_eval, router
 from .importers import emit, hyprland, navi, tldr
 from .recipe import recipe_json_schema
 
@@ -115,6 +117,32 @@ def cmd_eval_recall(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_eval_route(args: argparse.Namespace) -> int:
+    root = _require_root()
+    if root is None:
+        return 2
+    path = root / "eval" / "router.jsonl"
+    report = evalset.check_file(path)
+    if report.errors:
+        print(f"{_display(path, root)} 有 {len(report.errors)} 個錯誤，請先跑 pod-dev eval check", file=sys.stderr)
+        return 1
+    recipes = index.load_recipes([Path(p) for p in args.root] or index.router_roots(root))
+    known = {r.id for r in recipes}
+    idx = index.RecipeIndex(recipes)
+    th = router.Thresholds()
+    overrides = {k: v for k, v in (("t_abs", args.t_abs), ("ratio", args.ratio), ("t_min", args.t_min)) if v is not None}
+    if args.imported_prior is not None:
+        overrides["prior"] = index.TrustPrior(imported=args.imported_prior, draft=args.imported_prior)
+    th = replace(th, **overrides)
+    print(f"語料 {len(recipes)} 份 recipe；分數是 bm25，會隨語料改變")
+    if args.grid:
+        print("\n".join(route_eval.render_grid(route_eval.grid(report.entries, idx, known, th))))
+        print()
+    rows = route_eval.evaluate(report.entries, route_eval.rank_all(report.entries, idx, th), known, th)
+    print("\n".join(route_eval.render(rows, th, verbose=not args.quiet)))
+    return 0
+
+
 def cmd_import(args: argparse.Namespace) -> int:
     root = _require_root()
     if root is None:
@@ -169,6 +197,16 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--root", action="append", default=[], help="改用這些 recipe 目錄當語料（可重複）；預設為 recipes/ 與 private_data/recipes/")
     p.add_argument("--weights", default="1,1,1,1,1", help="bm25 欄位權重：id,title,summary,keywords,examples")
     p.set_defaults(func=cmd_eval_recall)
+
+    p = ev.add_parser("route", help="量 router 的判斷（Direct／Clarify／NoMatch），可掃門檻")
+    p.add_argument("--grid", action="store_true", help="掃 T_abs、R、T_min 與 imported 倍數，列出代價最低的組合")
+    p.add_argument("--t-abs", type=float)
+    p.add_argument("--ratio", type=float)
+    p.add_argument("--t-min", type=float)
+    p.add_argument("--imported-prior", type=float, help="imported 與 draft 的分數倍數")
+    p.add_argument("--quiet", action="store_true", help="不列逐句結果")
+    p.add_argument("--root", action="append", default=[], help="改用這些 recipe 目錄當語料（可重複）")
+    p.set_defaults(func=cmd_eval_route)
 
     imp = top.add_parser("import", help="從本機設定或外部知識產生 recipe").add_subparsers(dest="source", required=True)
     for name, helptext in (("hyprland", "hyprland.lua 的快捷鍵"), ("tldr", "tldr-pages（只匯入已安裝的指令）"), ("navi", "navi 的 .cheat 檔")):

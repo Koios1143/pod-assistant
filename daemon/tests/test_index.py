@@ -108,3 +108,13 @@ def test_real_repo_router_corpus_never_includes_documentation_examples():
 
     root = lint.find_repo_root()
     assert all("examples" not in p.parts for p in index.router_roots(root))
+
+
+def test_trust_prior_scales_scores_after_bm25():
+    curated = recipe("mine", "svg 轉 png", "轉檔", ["svg 轉 png"], ["svg"])
+    imported = recipe("tldr/x", "svg 轉 png", "轉檔", ["svg 轉 png"], ["svg"]).model_copy(update={"trust": "imported"})
+    idx = index.RecipeIndex([curated, imported])
+    plain = dict(idx.search("svg 轉 png"))
+    ranked = idx.search("svg 轉 png", prior=index.TrustPrior(imported=0.5))
+    assert [rid for rid, _ in ranked] == ["mine", "tldr/x"]
+    assert dict(ranked) == pytest.approx({"mine": plain["mine"], "tldr/x": plain["tldr/x"] * 0.5})

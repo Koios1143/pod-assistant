@@ -35,6 +35,19 @@ class Weights:
         return (self.id, self.title, self.summary, self.keywords, self.examples)
 
 
+@dataclass(frozen=True)
+class TrustPrior:
+    """bm25 分數之後再乘上的倍數，依 recipe 的 trust。預設值由 `pod-dev eval route --grid` 量出來。"""
+
+    curated: float = 1.0
+    config: float = 1.0
+    imported: float = 1.0
+    draft: float = 1.0
+
+    def as_tuple(self) -> tuple[float, float, float, float]:
+        return (self.curated, self.config, self.imported, self.draft)
+
+
 def _cjk_grams(run: str, n: int) -> list[str]:
     if len(run) <= n:
         return [run]
@@ -118,26 +131,27 @@ class RecipeIndex:
         self._db = sqlite3.connect(str(path))
         self._db.execute("DROP TABLE IF EXISTS recipes")
         self._db.execute(
-            f"CREATE VIRTUAL TABLE recipes USING fts5(recipe_id UNINDEXED, {', '.join(FIELDS)}, "
+            f"CREATE VIRTUAL TABLE recipes USING fts5(recipe_id UNINDEXED, trust UNINDEXED, {', '.join(FIELDS)}, "
             f"tokenize='{self._tok.fts}')"
         )
         for r in recipes:
             fields = recipe_fields(r)
             self._db.execute(
-                f"INSERT INTO recipes VALUES (?{', ?' * len(FIELDS)})",
-                (r.id, *(self._tok.doc_text(fields[f]) for f in FIELDS)),
+                f"INSERT INTO recipes VALUES (?, ?{', ?' * len(FIELDS)})",
+                (r.id, r.trust, *(self._tok.doc_text(fields[f]) for f in FIELDS)),
             )
         self._db.commit()
 
-    def search(self, query: str, k: int = 5) -> list[tuple[str, float]]:
-        """回傳 [(recipe_id, score)]，分數越大越相關（bm25 取負）；沒有任何 token 可查就回空。"""
+    def search(self, query: str, k: int = 5, prior: TrustPrior = TrustPrior()) -> list[tuple[str, float]]:
+        """回傳 [(recipe_id, score)]，分數越大越相關（bm25 取負再乘 trust 倍數）；沒有任何 token 可查就回空。"""
         expr = match_expr(self._tok.query_tokens(query))
         if not expr:
             return []
-        weights = ", ".join(str(w) for w in (0.0, *self._weights))
+        weights = ", ".join(str(w) for w in (0.0, 0.0, *self._weights))
         rows = self._db.execute(
-            f"SELECT recipe_id, -bm25(recipes, {weights}) AS score FROM recipes "
-            "WHERE recipes MATCH ? ORDER BY score DESC, recipe_id LIMIT ?",
-            (expr, k),
+            f"SELECT recipe_id, -bm25(recipes, {weights}) * CASE trust "
+            "WHEN 'curated' THEN ? WHEN 'config' THEN ? WHEN 'imported' THEN ? ELSE ? END AS score "
+            "FROM recipes WHERE recipes MATCH ? ORDER BY score DESC, recipe_id LIMIT ?",
+            (*prior.as_tuple(), expr, k),
         ).fetchall()
         return [(rid, float(score)) for rid, score in rows]
