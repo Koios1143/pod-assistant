@@ -12,6 +12,7 @@
 """
 
 import hashlib
+import http.client
 import json
 import logging
 import time
@@ -166,6 +167,8 @@ def parse_reply(content: str, candidates: Sequence[RecipeBase], allow_none: bool
         raise JudgeError(f"輸出不是物件：{content[:120]!r}")
     by_number = {str(i): r for i, r in enumerate(candidates, start=1)}
     choice = data.get("choice")
+    if not isinstance(choice, str):
+        raise JudgeError(f"choice 不是字串：{choice!r}")
     if choice == NONE and allow_none:
         return None, {}
     if choice not in by_number:
@@ -202,7 +205,7 @@ def http_transport(base_url: str, timeout: float) -> Transport:
         try:
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 return json.load(resp)
-        except (OSError, ValueError) as e:
+        except (OSError, ValueError, http.client.HTTPException) as e:
             raise JudgeError(f"{base_url}: {e}") from e
 
     return post
@@ -220,23 +223,37 @@ class HttpJudge:
     clock: Callable[[], float] = time.perf_counter
 
     def judge(self, query: str, context: Mapping[str, Any], candidates: Sequence[RecipeBase], allow_none: bool = True) -> Verdict:
+        """HTTP 呼叫與解析是系統邊界：這裡丟出的任何例外都轉成 JudgeError，呼叫端只需要處理這一種。"""
+        try:
+            return self._judge(query, context, candidates, allow_none)
+        except JudgeError:
+            raise
+        except Exception as e:
+            raise JudgeError(f"判斷呼叫失敗：{type(e).__name__}: {e}") from e
+
+    def _judge(self, query: str, context: Mapping[str, Any], candidates: Sequence[RecipeBase], allow_none: bool) -> Verdict:
         body = request_body(self.model, query, context, candidates, allow_none, self.max_tokens)
         post = self.transport or http_transport(self.base_url, self.timeout)
         start = self.clock()
         resp = post(body)
+        if not isinstance(resp, dict):
+            raise JudgeError(f"回應不是物件：{str(resp)[:200]}")
         # 評估用的快取把第一次呼叫的牆鐘時間存在 _wall_ms（快取命中時量到的時間沒有意義）
         latency = resp.get("_wall_ms", (self.clock() - start) * 1000)
         try:
             first = resp["choices"][0]
             content = first["message"]["content"]
             finish = first.get("finish_reason")
-        except (KeyError, IndexError, TypeError) as e:
+        except (KeyError, IndexError, TypeError, AttributeError) as e:
             raise JudgeError(f"回應格式不對：{str(resp)[:200]}") from e
+        if not isinstance(content, str):
+            raise JudgeError(f"content 不是字串：{str(resp)[:200]}")
         if finish == "length":
             raise JudgeError(f"輸出超過 max_tokens={self.max_tokens}：{content[:120]!r}")
         choice, slots = parse_reply(content, candidates, allow_none)
-        usage = resp.get("usage") or {}
-        return Verdict(choice, slots, latency, usage.get("prompt_tokens"))
+        usage = resp.get("usage")
+        prompt_tokens = usage.get("prompt_tokens") if isinstance(usage, dict) else None
+        return Verdict(choice, slots, latency, prompt_tokens)
 
 
 class JudgeLeg:

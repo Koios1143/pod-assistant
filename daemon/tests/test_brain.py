@@ -8,7 +8,7 @@ from pod_assistant import embed, lint
 from pod_assistant.actionlog import JsonlLog
 from pod_assistant.brain import RouterBrain
 from pod_assistant.executor import Result
-from pod_assistant.judge import JudgeError, JudgeLeg, Verdict
+from pod_assistant.judge import HttpJudge, JudgeError, JudgeLeg, Verdict
 from pod_assistant.protocol import Choose, Query, Say, State
 from pod_assistant.router import Thresholds
 
@@ -568,3 +568,18 @@ async def test_judge_slot_wins_over_the_whitespace_extractor(tmp_path):
     h = Harness(tmp_path, FakeExecutor(), UNSURE, judge=judge)
     say = say_of(await h.query("把 my logo.svg 轉檔 狀態", {"window.cwd": str(work)}))
     assert texts(say)[-1] == f"proposal:執行 converter -o '{work / 'my logo.png'}' '{work / 'my logo.svg'}'"
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        [1],
+        {"choices": [{"message": {"content": None}, "finish_reason": "stop"}]},
+        {"choices": [{"message": {"content": '{"choice": ["1"], "slots": {}}'}, "finish_reason": "stop"}]},
+    ],
+)
+async def test_malformed_judge_reply_gives_the_clarify_list(tmp_path, response):
+    h = Harness(tmp_path, FakeExecutor(), UNSURE, judge=HttpJudge(transport=lambda body: response))
+    say = say_of(await h.query("轉檔 狀態"))
+    assert texts(say) == ["query:你是指哪一個？"] and option_ids(say)[-1] == "none"
+    assert "error" in h.routing()[0]["judge"]

@@ -1,5 +1,7 @@
 import json
 import tomllib
+import urllib.request
+from http.client import BadStatusLine, IncompleteRead, RemoteDisconnected
 
 import pytest
 
@@ -149,6 +151,57 @@ def test_http_judge_errors(cands, response):
     j, _ = http(response)
     with pytest.raises(JudgeError):
         j.judge("q", {}, cands)
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        [1, 2],
+        "text",
+        {"choices": [{"message": {"content": None}, "finish_reason": "stop"}]},
+        {"choices": [{"message": {"content": ["x"]}, "finish_reason": "stop"}]},
+        {"choices": ["x"]},
+        {"choices": [None]},
+        reply('{"choice": ["1"], "slots": {}}'),
+        reply('{"choice": {"a": 1}, "slots": {}}'),
+        reply('{"choice": null, "slots": {}}'),
+        reply('{"choice": 1, "slots": {}}'),
+        reply("[1]"),
+        {**reply('{"choice": "none", "slots": {}}'), "usage": "x"},
+        RuntimeError("boom"),
+    ],
+)
+def test_any_malformed_reply_is_a_judge_error_not_a_crash(cands, response):
+    j, _ = http(response)
+    try:
+        j.judge("q", {}, cands)
+    except JudgeError:
+        pass
+    except Exception as e:  # a raw AttributeError/TypeError would reach the brain
+        pytest.fail(f"leaked {type(e).__name__}: {e}")
+
+
+@pytest.mark.parametrize("exc", [IncompleteRead(b"x"), BadStatusLine("x"), RemoteDisconnected("x")])
+def test_http_exceptions_that_are_not_oserror_become_judge_errors(monkeypatch, cands, exc):
+    def boom(*a, **k):
+        raise exc
+
+    monkeypatch.setattr(urllib.request, "urlopen", boom)
+    with pytest.raises(JudgeError):
+        HttpJudge().judge("q", {}, cands)
+
+
+def test_leg_returns_failure_and_opens_retry_window_for_malformed_replies(cands):
+    now = [0.0]
+    calls = []
+
+    def transport(body):
+        calls.append(1)
+        return {"choices": [{"message": {"content": None}, "finish_reason": "stop"}]}
+
+    leg = JudgeLeg(HttpJudge(transport=transport), retry_after=60, clock=lambda: now[0])
+    assert isinstance(leg.ask("q", {}, cands), JudgeFailure)
+    assert isinstance(leg.ask("q", {}, cands), JudgeFailure) and len(calls) == 1
 
 
 def test_none_is_rejected_when_not_allowed(cands):
