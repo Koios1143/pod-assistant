@@ -13,6 +13,9 @@ Item {
     property int optionIndex: 0
     property string statusLine: ""      // non-empty replaces the dialog body (daemon down)
     readonly property alias input: input
+    // Height the text plus options need; the owner keeps a minimum so short lines still look like a dialog box.
+    readonly property real contentHeight: body.anchors.topMargin + line.height
+        + (choices.visible ? choices.anchors.topMargin + choices.height : 0) + body.anchors.bottomMargin + 8
     signal submitted(string text)
     signal escaped()
 
@@ -46,6 +49,7 @@ Item {
         }
 
         Column {
+            id: choices
             visible: root.options.length > 0 && root.lineDone && !root.inputMode
             anchors { top: line.bottom; topMargin: 12 }
             spacing: 2

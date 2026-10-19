@@ -159,7 +159,7 @@ Scope {
             DialogBox {
                 id: box
                 anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-                height: 180 + (options.length > 0 ? options.length * 32 + 12 : 0)
+                height: Math.max(180, contentHeight)
                 inputMode: root.phase === "input" && root.statusLine === ""
                 busy: root.phase === "busy"
                 statusLine: root.statusLine
