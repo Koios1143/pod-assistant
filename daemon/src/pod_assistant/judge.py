@@ -20,19 +20,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
-from .recipe import (
-    AskStep,
-    BoolSlot,
-    EnumSlot,
-    FloatSlot,
-    IntSlot,
-    PathSlot,
-    PlaybookRecipe,
-    RecipeBase,
-    Scalar,
-    Slot,
-    StringSlot,
-)
+from .recipe import AskStep, BoolSlot, EnumSlot, FloatSlot, IntSlot, PathSlot, PlaybookRecipe, RecipeBase, Scalar, Slot, StringSlot
 from .router import Clarify, Decision, Direct, NoMatch
 
 log = logging.getLogger("pod.judge")

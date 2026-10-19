@@ -21,14 +21,7 @@ from . import actions, embed, index, lint
 from . import judge as judging
 from .actionlog import ActionRecord, JsonlLog, RoutingRecord, now
 from .actions import DEFAULT_RISK, Gate, display, explain_lines, gate
-from .executor import (
-    COLLECT_TIMEOUT,
-    DEFAULT_TIMEOUT,
-    Command,
-    Executor,
-    ProcessExecutor,
-    Result,
-)
+from .executor import COLLECT_TIMEOUT, DEFAULT_TIMEOUT, Command, Executor, ProcessExecutor, Result
 from .playbook import case_holds, trim
 from .protocol import Choose, Option, Query, Say, Segment, ServerMessage, State
 from .recipe import (
@@ -51,30 +44,8 @@ from .recipe import (
     Slot,
 )
 from .recipe import Say as RecipeSay
-from .router import (
-    Clarify,
-    Decision,
-    Direct,
-    NoMatch,
-    Ranked,
-    Recall,
-    Thresholds,
-    decide,
-)
-from .slots import (
-    Filled,
-    Invalid,
-    Need,
-    Unfillable,
-    Values,
-    accept,
-    apply_defaults,
-    as_path,
-    base_dir,
-    complete,
-    parse_value,
-    prefill,
-)
+from .router import Clarify, Decision, Direct, NoMatch, Ranked, Recall, Thresholds, decide
+from .slots import Filled, Invalid, Need, Unfillable, Values, accept, apply_defaults, as_path, base_dir, complete, parse_value, prefill
 from .template import Scope, Unbound, render_argv, render_regex, render_text
 
 Send = Callable[[ServerMessage], Awaitable[None]]
@@ -238,7 +209,7 @@ def _decision_json(d: Decision) -> dict[str, Any]:
             return {"kind": "nomatch"}
 
 
-def _verdict_json(v: "judging.Verdict | judging.JudgeFailure | None", dropped: Mapping[str, str]) -> dict[str, Any] | None:
+def _verdict_json(v: judging.Verdict | judging.JudgeFailure | None, dropped: Mapping[str, str]) -> dict[str, Any] | None:
     match v:
         case None:
             return None
@@ -348,7 +319,7 @@ class RouterBrain:
             )
         match final:
             case Direct(recipe_id=rid):
-                if verdict is not None:
+                if isinstance(verdict, judging.Verdict):
                     reply.add("report", f"判斷你要的是「{self.recipes[rid].title}」。")
                 return await self._handle(turn, reply, self.recipes[rid], q, judged=judged)
             case Clarify(candidates=ids):

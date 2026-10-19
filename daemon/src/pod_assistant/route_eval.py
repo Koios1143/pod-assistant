@@ -21,18 +21,7 @@ from .evalset import EvalEntry
 from .index import RecipeIndex, TrustPrior
 from .judge import JudgeFailure, Verdict, asked_slots, resolve
 from .recipe import RecipeBase
-from .router import (
-    FUSIONS,
-    Clarify,
-    Decision,
-    Direct,
-    NoMatch,
-    Ranked,
-    Recall,
-    Thresholds,
-    decide_fts,
-    rrf,
-)
+from .router import FUSIONS, Clarify, Decision, Direct, NoMatch, Ranked, Recall, Thresholds, decide_fts, rrf
 from .slots import Values, accept, apply_defaults, base_dir, prefill
 
 Mode = Literal["fts", "semantic", "rrf", "hybrid"]
