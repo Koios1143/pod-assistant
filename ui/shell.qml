@@ -1,0 +1,161 @@
+// Pod UI. Run from the repo root:  qs -p ui
+//   qs -p ui ipc call pod summon | dismiss
+import QtQuick
+import Quickshell
+import Quickshell.Wayland
+import Quickshell.Hyprland
+import Quickshell.Io
+
+Scope {
+    id: root
+
+    // phase: input (waiting for a query), busy (query sent), typing, wait (segment shown, Enter next),
+    // options (choose one)
+    property string phase: "input"
+    property string podState: "idle"
+    property string turn: ""
+    property var segments: []
+    property var options: []
+    property int segIndex: 0
+    property int shown: 0
+    property int optionIndex: 0
+    property bool summoned: false
+
+    readonly property var current: segments[segIndex]
+    readonly property var tagNames: ({ report: "報告", proposal: "提案", alert: "警告", query: "詢問" })
+    readonly property string statusLine: client.up ? "" : "警告：無法連線到 daemon"
+    readonly property bool lineDone: current !== undefined && shown >= current.text.length
+
+    // Hook for per-character sound. Intentionally empty: the original game SFX are copyrighted
+    // and must not be committed. Drop a SoundEffect (QtMultimedia) in here, pointing at a file
+    // under private_data/.
+    function playTypeSound(ch) {}
+
+    function summon() {
+        const name = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
+        const match = Quickshell.screens.find(s => s.name === name);
+        if (match) win.screen = match;
+        summoned = true;
+        if (phase === "input") focusTimer.restart();
+    }
+    function dismiss() {
+        if (!summoned) return;
+        client.dismiss();
+        summoned = false;
+    }
+
+    function startInput() {
+        phase = "input";
+        segments = []; options = [];
+        box.clearInput();
+        focusTimer.restart();
+    }
+    function onSay(t, segs, opts) {
+        turn = t; segments = segs; options = opts; optionIndex = 0;
+        segIndex = 0; shown = 0; phase = "typing";
+        typer.restart();
+    }
+    function advance() {
+        if (phase === "typing") { shown = current.text.length; return; }
+        if (phase !== "wait") return;
+        client.ack(turn, segIndex);
+        if (segIndex + 1 < segments.length) { segIndex++; shown = 0; phase = "typing"; typer.restart(); }
+        else if (options.length > 0) phase = "options";
+        else startInput();
+    }
+    function choose() {
+        client.choose(turn, options[optionIndex].id);
+        options = []; phase = "busy";
+    }
+    function submit(text) {
+        client.query(text);
+        box.clearInput();
+        phase = "busy";
+    }
+
+    Timer {
+        id: typer
+        interval: 32; repeat: true
+        onTriggered: {
+            if (root.phase !== "typing") { stop(); return; }
+            if (root.shown < root.current.text.length) {
+                root.playTypeSound(root.current.text[root.shown]);
+                root.shown++;
+            }
+            if (root.shown >= root.current.text.length) { root.phase = "wait"; stop(); }
+        }
+    }
+    onShownChanged: if (phase === "typing" && lineDone) { phase = "wait"; typer.stop(); }
+
+    Timer { id: focusTimer; interval: 60; onTriggered: box.focusInput() }
+
+    PodClient {
+        id: client
+        onSay: (t, segs, opts) => root.onSay(t, segs, opts)
+        onPodState: pod => root.podState = pod
+        onDaemonError: msg => root.onSay(root.turn, [{ tag: "alert", text: msg }], [])
+        onUpChanged: if (!up) root.podState = "alert"; else root.podState = "idle"
+    }
+
+    IpcHandler {
+        target: "pod"
+        function summon(): void { root.summon(); }
+        function dismiss(): void { root.dismiss(); }
+    }
+
+    PanelWindow {
+        id: win
+        visible: root.summoned
+        color: "transparent"
+        anchors { bottom: true; left: true; right: true }
+        implicitHeight: 480
+        exclusiveZone: 0
+        WlrLayershell.layer: WlrLayer.Overlay
+        WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
+        WlrLayershell.namespace: "pod-assistant"
+        mask: Region { item: stage }
+
+        Item {
+            id: stage
+            width: Math.min(1100, parent.width - 80); height: parent.height - 40
+            anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 40 }
+            focus: true
+
+            Keys.onEscapePressed: root.dismiss()
+            Keys.onPressed: event => {
+                if (root.phase === "input") return;
+                const k = event.key;
+                if (k === Qt.Key_Return || k === Qt.Key_Enter) {
+                    if (root.phase === "options") root.choose(); else root.advance();
+                    event.accepted = true;
+                } else if (root.phase === "options" && k === Qt.Key_Up) {
+                    root.optionIndex = Math.max(0, root.optionIndex - 1); event.accepted = true;
+                } else if (root.phase === "options" && k === Qt.Key_Down) {
+                    root.optionIndex = Math.min(root.options.length - 1, root.optionIndex + 1); event.accepted = true;
+                }
+            }
+
+            PodView {
+                x: 0; y: 0
+                width: 300; height: 260
+                podState: root.podState
+            }
+
+            DialogBox {
+                id: box
+                anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+                height: 180
+                inputMode: root.phase === "input" && root.statusLine === ""
+                busy: root.phase === "busy"
+                statusLine: root.statusLine
+                prefix: root.current ? root.tagNames[root.current.tag] : ""
+                shownText: root.current ? root.current.text.substring(0, root.shown) : ""
+                lineDone: root.lineDone
+                options: root.phase === "options" ? root.options : []
+                optionIndex: root.optionIndex
+                onSubmitted: text => root.submit(text)
+                onEscaped: root.dismiss()
+            }
+        }
+    }
+}

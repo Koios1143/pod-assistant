@@ -1,0 +1,122 @@
+import QtQuick
+
+// Game-style dialog. Pure view: the owner supplies content and handles keys.
+Item {
+    id: root
+
+    property string prefix: ""          // e.g. "報告"
+    property string shownText: ""
+    property bool lineDone: false       // whole segment visible
+    property bool inputMode: false
+    property bool busy: false
+    property var options: []            // [{id,label}] shown after the last segment
+    property int optionIndex: 0
+    property string statusLine: ""      // non-empty replaces the dialog body (daemon down)
+    readonly property alias input: input
+    signal submitted(string text)
+    signal escaped()
+
+    function focusInput() { input.forceActiveFocus() }
+    function clearInput() { input.text = "" }
+
+    Rectangle {
+        anchors.fill: parent
+        gradient: Gradient {
+            GradientStop { position: 0; color: Theme.bg }
+            GradientStop { position: 1; color: Theme.bg2 }
+        }
+        border.color: Theme.frameSoft; border.width: 1
+    }
+    Rectangle { x: 16; y: 12; width: 6; height: parent.height - 24; color: Theme.rail }
+    Rectangle { x: 28; y: 12; width: 2; height: parent.height - 24; color: Theme.rail }
+
+    Item {
+        id: body
+        anchors { fill: parent; leftMargin: 52; rightMargin: 36; topMargin: 18; bottomMargin: 16 }
+
+        Text {
+            id: line
+            visible: !root.inputMode
+            width: parent.width
+            wrapMode: Text.Wrap
+            textFormat: Text.PlainText
+            font.family: Theme.face; font.pixelSize: 20; lineHeight: 1.3
+            color: Theme.ink
+            text: root.statusLine !== "" ? root.statusLine : (root.busy ? "…" : root.prefix + "：" + root.shownText)
+        }
+
+        Column {
+            visible: root.options.length > 0 && root.lineDone && !root.inputMode
+            anchors.bottom: parent.bottom
+            spacing: 2
+            Repeater {
+                model: root.options
+                delegate: Rectangle {
+                    required property var modelData
+                    required property int index
+                    readonly property bool current: index === root.optionIndex
+                    width: 260; height: 30
+                    color: current ? Theme.sel : "transparent"
+                    Rectangle { visible: parent.current; width: parent.width; height: 1; color: Theme.accent }
+                    Rectangle { visible: parent.current; width: parent.width; height: 1; color: Theme.accent; anchors.bottom: parent.bottom }
+                    Text {
+                        x: 10; anchors.verticalCenter: parent.verticalCenter
+                        text: (parent.current ? "▸ " : "   ") + modelData.label
+                        font.family: Theme.face; font.pixelSize: 18
+                        color: parent.current ? Theme.selInk : Theme.muted
+                    }
+                }
+            }
+        }
+
+        Row {
+            visible: root.inputMode
+            spacing: 10
+            width: parent.width
+            Text {
+                id: ask
+                text: "詢問："; color: Theme.accent
+                font.family: Theme.face; font.pixelSize: 20
+            }
+            Item {
+                width: parent.width - ask.width - 10; height: ask.height
+                Text {
+                    visible: input.text.length === 0 && input.preeditText.length === 0
+                    text: "請輸入需求"; color: Theme.muted
+                    font.family: Theme.face; font.pixelSize: 20
+                }
+                TextInput {
+                    id: input
+                    anchors.fill: parent
+                    clip: true
+                    color: Theme.ink; selectionColor: Theme.accent
+                    font.family: Theme.face; font.pixelSize: 20
+                    onAccepted: if (text.trim() !== "") root.submitted(text.trim())
+                    Keys.onEscapePressed: root.escaped()
+                    cursorDelegate: Rectangle {
+                        width: 2; color: Theme.accent
+                        SequentialAnimation on opacity {
+                            loops: Animation.Infinite
+                            NumberAnimation { to: 1; duration: 0 }
+                            PauseAnimation { duration: 530 }
+                            NumberAnimation { to: 0; duration: 0 }
+                            PauseAnimation { duration: 530 }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Text {
+        id: more
+        visible: root.lineDone && !root.inputMode && root.options.length === 0 && root.statusLine === ""
+        anchors { right: parent.right; bottom: parent.bottom; rightMargin: 18; bottomMargin: 10 }
+        text: "▼"; color: Theme.accent; font.pixelSize: 14
+        SequentialAnimation on opacity {
+            running: more.visible; loops: Animation.Infinite
+            NumberAnimation { to: 0.2; duration: 450 }
+            NumberAnimation { to: 1; duration: 450 }
+        }
+    }
+}
