@@ -9,7 +9,10 @@ dependencies = ["pydantic>=2.12"]
 pod-dev = "pod_assistant.cli:main"
 
 [dependency-groups]
-dev = ["pytest>=8"]
+dev = [
+    "pytest>=8",
+    "pytest-asyncio>=1.4.0",
+]
 
 [build-system]
 requires = ["uv_build>=0.12,<0.13"]

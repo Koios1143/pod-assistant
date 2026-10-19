@@ -1,0 +1,55 @@
+import QtQuick
+import Quickshell
+import Quickshell.Io
+
+// Socket client for schema/protocol.md. While the daemon is down, the socket is recreated every 2s:
+// toggling Socket.connected on a failed socket does not retry.
+Item {
+    id: root
+
+    property bool up: false
+    property bool want: true
+    readonly property string path: Quickshell.env("XDG_RUNTIME_DIR") + "/pod/daemon.sock"
+
+    signal say(string turn, var segments, var options)
+    signal podState(string pod)
+    signal daemonError(string message)
+
+    function send(obj) {
+        const s = holder.item;
+        if (!s || !s.connected) return;
+        s.write(JSON.stringify(obj) + "\n");
+        s.flush();
+    }
+    function query(text)        { send({ type: "query", text: text }) }
+    function choose(turn, opt)  { send({ type: "choose", turn: turn, option: opt }) }
+    function ack(turn, index)   { send({ type: "ack", turn: turn, index: index }) }
+    function dismiss()          { send({ type: "dismiss" }) }
+
+    Loader {
+        id: holder
+        active: root.want
+        sourceComponent: Socket {
+            path: root.path
+            connected: true
+            onConnectedChanged: {
+                root.up = connected;
+                if (connected) root.send({ type: "hello", client: "ui", version: 1 });
+            }
+            parser: SplitParser {
+                onRead: line => {
+                    var m;
+                    try { m = JSON.parse(line); } catch (e) { return; }
+                    if (m.type === "say") root.say(m.turn, m.segments, m.options || []);
+                    else if (m.type === "state") root.podState(m.pod);
+                    else if (m.type === "error") root.daemonError(m.message);
+                }
+            }
+        }
+    }
+
+    Timer {
+        interval: 2000; repeat: true; running: !root.up
+        onTriggered: { root.want = false; Qt.callLater(() => root.want = true); }
+    }
+}

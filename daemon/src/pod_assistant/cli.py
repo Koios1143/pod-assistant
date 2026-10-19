@@ -111,6 +111,13 @@ def cmd_eval_recall(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_serve(args: argparse.Namespace) -> int:
+    from . import server
+
+    server.run(Path(args.socket) if args.socket else None)
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="pod-dev", description="Pod 虛擬助理")
     top = parser.add_subparsers(dest="group", required=True)
@@ -131,6 +138,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--tokenizer", choices=[*index.TOKENIZERS, "all"], default="bigram")
     p.add_argument("--weights", default="1,1,1,1,1", help="bm25 欄位權重：id,title,summary,keywords,examples")
     p.set_defaults(func=cmd_eval_recall)
+
+    p = top.add_parser("serve", help="啟動 daemon（目前只有 --fake 劇本大腦）")
+    p.add_argument("--fake", action="store_true", required=True, help="使用劇本式假大腦")
+    p.add_argument("--socket", help="預設為 $XDG_RUNTIME_DIR/pod/daemon.sock")
+    p.set_defaults(func=cmd_serve)
     return parser
 
 

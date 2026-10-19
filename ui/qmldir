@@ -1,0 +1,7 @@
+singleton Theme Theme.qml
+singleton PodMotion PodMotion.qml
+PodClient 1.0 PodClient.qml
+DialogBox 1.0 DialogBox.qml
+PodView 1.0 PodView.qml
+PodPlaceholder 1.0 PodPlaceholder.qml
+PodModel3D 1.0 PodModel3D.qml
