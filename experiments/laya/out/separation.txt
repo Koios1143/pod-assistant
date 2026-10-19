@@ -1,0 +1,27 @@
+top-3: 19 queries have a correct candidate in the pool; 38 NoMatch queries
+  4B judge picks the correct one: 17/19 (says none on 2)
+  A3_zh: correct 12/19; AUC(confidence of a correct pick vs NoMatch queries) 0.53
+  A3_en: correct 12/19; AUC(confidence of a correct pick vs NoMatch queries) 0.64
+  B3_zh: correct 13/19; AUC(confidence of a correct pick vs NoMatch queries) 0.46
+  B3_en: correct 14/19; AUC(confidence of a correct pick vs NoMatch queries) 0.41
+  N3_zh: correct 11/19; AUC(confidence of a correct pick vs NoMatch queries) 0.39
+  N3_en: correct 8/19; AUC(confidence of a correct pick vs NoMatch queries) 0.36
+  M3_zh: correct 9/19; AUC(confidence of a correct pick vs NoMatch queries) 0.16
+  M3_en: correct 10/19; AUC(confidence of a correct pick vs NoMatch queries) 0.21
+  C3_zh: correct 14/19; AUC(confidence of a correct pick vs NoMatch queries) 0.54
+  C3_en: correct 14/19; AUC(confidence of a correct pick vs NoMatch queries) 0.53
+  P3_zh: correct 10/19; AUC(confidence of a correct pick vs NoMatch queries) 0.34
+  P3_en: correct 9/19; AUC(confidence of a correct pick vs NoMatch queries) 0.32
+top-5: 20 queries have a correct candidate in the pool; 38 NoMatch queries
+  A5_zh: correct 11/20; AUC(confidence of a correct pick vs NoMatch queries) 0.51
+  A5_en: correct 10/20; AUC(confidence of a correct pick vs NoMatch queries) 0.59
+  B5_zh: correct 14/20; AUC(confidence of a correct pick vs NoMatch queries) 0.47
+  B5_en: correct 12/20; AUC(confidence of a correct pick vs NoMatch queries) 0.46
+  N5_zh: correct 6/20; AUC(confidence of a correct pick vs NoMatch queries) 0.23
+  N5_en: correct 8/20; AUC(confidence of a correct pick vs NoMatch queries) 0.33
+  M5_zh: correct 4/20; AUC(confidence of a correct pick vs NoMatch queries) 0.12
+  M5_en: correct 8/20; AUC(confidence of a correct pick vs NoMatch queries) 0.23
+  C5_zh: correct 14/20; AUC(confidence of a correct pick vs NoMatch queries) 0.53
+  C5_en: correct 12/20; AUC(confidence of a correct pick vs NoMatch queries) 0.45
+  P5_zh: correct 10/20; AUC(confidence of a correct pick vs NoMatch queries) 0.32
+  P5_en: correct 10/20; AUC(confidence of a correct pick vs NoMatch queries) 0.32
