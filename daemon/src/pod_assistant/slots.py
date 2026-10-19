@@ -74,8 +74,12 @@ def parse_value(slot: Slot, raw: str, base: Path) -> Scalar | Invalid:
             path = as_path(text, base)
             if glob is None:
                 return str(path)
-            if not path.exists():
-                return Invalid(f"找不到 {path}")
+            try:
+                found = path.exists()
+            except OSError:  # 名稱太長、含 NUL 等：不是能開的路徑
+                found = False
+            if not found:
+                return Invalid(f"找不到 {str(path)[:200]}")
             if not fnmatch.fnmatch(path.name, glob):
                 return Invalid(f"{path.name} 不符合 {glob}")
             return str(path)

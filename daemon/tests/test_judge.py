@@ -287,3 +287,8 @@ def test_accept_runs_untrusted_values_through_the_user_reply_checks(tmp_path, ca
     assert ok == {} and set(dropped) == {"input", "mode", "width"}
     ok, _ = slots.accept(conv.slots, {"input": "missing.svg"}, tmp_path)
     assert ok == {}
+
+
+def test_accept_drops_a_path_the_filesystem_cannot_even_stat(tmp_path, cands):
+    ok, dropped = slots.accept(cands[0].slots, {"input": "x" * 5000 + ".svg"}, tmp_path)
+    assert ok == {} and set(dropped) == {"input"} and len(dropped["input"]) < 300
