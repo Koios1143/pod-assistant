@@ -50,6 +50,7 @@ class Server:
         self._clients: set[asyncio.StreamWriter] = set()
         self._tasks: set[asyncio.Task] = set()
         self._server: asyncio.Server | None = None
+        self.pod_state = State(pod="idle")
 
     async def start(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -67,6 +68,8 @@ class Server:
         self.path.unlink(missing_ok=True)
 
     async def broadcast(self, msg: ServerMessage) -> None:
+        if isinstance(msg, State):
+            self.pod_state = msg
         data = serialize(msg)
         for w in list(self._clients):
             try:
@@ -89,13 +92,15 @@ class Server:
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
 
-    async def _handle(self, msg: ClientMessage) -> None:
+    async def _handle(self, msg: ClientMessage, writer: asyncio.StreamWriter) -> None:
         match msg:
+            case Hello():
+                await self.broadcast_to(writer, self.pod_state)
             case Query(text=text):
                 self._spawn(self.brain.on_query(text, self._play))
             case Choose(turn=turn, option=option):
                 self._spawn(self.brain.on_choose(turn, option, self._play))
-            case Hello() | Ack() | Dismiss():
+            case Ack() | Dismiss():
                 pass
 
     async def _serve_client(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
@@ -108,7 +113,7 @@ class Server:
                     await self.broadcast_to(writer, Error(message=str(e)))
                     continue
                 if msg is not None and not isinstance(msg, (Say, State, Error)):
-                    await self._handle(msg)
+                    await self._handle(msg, writer)
         except ConnectionError:
             pass
         finally:

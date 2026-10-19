@@ -29,6 +29,7 @@ class Client:
     async def connect(cls, server):
         c = cls(*await asyncio.open_unix_connection(str(server.path)))
         await c.send(Hello(client="ui"))
+        c.initial = await c.recv()
         return c
 
     async def send(self, msg):
@@ -111,3 +112,12 @@ async def test_stale_socket_replaced(tmp_path):
     writer.close()
     await s.stop()
     assert not path.exists()
+
+
+async def test_hello_gets_current_state(server):
+    a = await Client.connect(server)
+    assert a.initial == State(pod="idle")
+    await a.send(Query(text="png"))
+    await a.until_say()
+    late = await Client.connect(server)
+    assert late.initial == State(pod="report")

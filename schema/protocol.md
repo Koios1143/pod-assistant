@@ -33,6 +33,10 @@ pod-daemon 是 server；Quickshell UI、`pod` CLI 都是 client。
 - `options` 是 `[{id, label}]`。recipe 提案的標準選項是
   `run`（▸ 執行）、`explain`（▸ 解說）、`cancel`（▸ 取消）
 - 動畫只由 `state` 驅動；`say` 的 tag 只決定前綴文字。一個 turn 結束時，daemon 送 `state: idle`
+- 每則 `query`、`choose` 之後，daemon 一定會送出 `say` 或 `state: idle`，UI 不會無限期等待
+- 沒有 `options` 的 `say` 代表這個 turn 的最後一段話；UI 在使用者讀完（最後一則 `ack`）後才回到輸入列。
+  `state: idle` 只改變動畫，**不**結束 turn：它可能在 UI 還在打字時就送到
+- daemon 收到 `hello` 後，立刻回一則目前的 `state`，讓重新連線的 UI 同步動畫
 
 ## 範例
 
@@ -54,3 +58,4 @@ pod-daemon 是 server；Quickshell UI、`pod` CLI 都是 client。
 
 - [ ] 主動提醒（電量、失敗的 unit）要不要在 Pod 隱藏時也廣播，還是由 UI 決定要不要跳出來
 - [ ] 長時間執行的指令要不要串流輸出（`progress` 訊息）
+- [ ] `dismiss` 時尚未完成的 turn 怎麼處理；UI 重新連線後要不要恢復進行中的 turn（目前 UI 隱藏時直接丟掉本地狀態）
