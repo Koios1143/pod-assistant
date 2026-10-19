@@ -49,7 +49,7 @@ Item {
                 readonly property vector3d modelCenter: Qt.vector3d(-0.317, -0.233, 0)
                 scale: Qt.vector3d(1, 1, 1).times(pivot.unit * 2.0 / modelHeight)
                 position: modelCenter.times(-scale.x)
-                eulerRotation.y: 90
+                eulerRotation.y: -90
             }
         }
     }
