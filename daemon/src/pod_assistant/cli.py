@@ -5,7 +5,7 @@ from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
 
-from . import embed, evalset, index, judge, lint, overlay, recall, route_eval, router
+from . import embed, enrich, evalset, index, judge, lint, overlay, recall, route_eval, router
 from .importers import emit, hyprland, navi, tldr
 from .recipe import recipe_json_schema
 
@@ -312,6 +312,55 @@ def cmd_index_build(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_enrich(args: argparse.Namespace) -> int:
+    import time
+
+    root = _require_root()
+    if root is None:
+        return 2
+    if not (args.force or args.dry_run or enrich.on_ac_power()):
+        print("沒有插電：增補會讓獨顯一直醒著跑很久，插電後再執行，或加 --force", file=sys.stderr)
+        return 3
+    dirs = overlay.OverlayDirs.for_root(root)
+    ids: set[str] | None = None
+    if args.ids or args.ids_from:
+        ids = set(args.ids)
+        for f in args.ids_from:
+            ids |= {line.strip() for line in Path(f).read_text().splitlines() if line.strip()}
+    items = lint.load_files(lint.toml_files([dirs.recipes])).loaded if dirs.recipes.is_dir() else []
+    plan = enrich.plan(items, dirs, args.source, ids, args.limit)
+    print(f"選到 {plan.selected} 份 recipe：已是最新 {plan.up_to_date}、這次要增補 {len(plan.todo)}；overlay 寫到 {dirs.enrich}")
+    if args.dry_run or not plan.todo:
+        if plan.todo:
+            job = plan.todo[0]
+            print(f"\n第一份（{job.recipe.id}）的提示：\n{enrich.user_message(job.recipe, job.want_text)}")
+        return 0
+
+    post = enrich.http_transport(args.url)
+    start = time.perf_counter()
+    written = completion = dropped = 0
+    failed: list[enrich.Done] = []
+    for n, done in enumerate(enrich.run(plan.todo, post, args.model, args.workers), start=1):
+        if done.overlay is None:
+            failed.append(done)
+        else:
+            written += 1
+            completion += done.completion_tokens
+            dropped += done.dropped
+        elapsed = time.perf_counter() - start
+        eta = elapsed / n * (len(plan.todo) - n)
+        print(f"\r  {n}/{len(plan.todo)}  每分鐘 {n / elapsed * 60:.0f} 份  剩約 {eta / 60:.0f} 分  失敗 {len(failed)}", end="", file=sys.stderr, flush=True)
+    print(file=sys.stderr)
+    elapsed = time.perf_counter() - start
+    print(f"寫入 {written} 份、失敗 {len(failed)}；耗時 {elapsed:.0f} 秒，每分鐘 {written / elapsed * 60:.1f} 份，"
+          f"生成 {completion / elapsed:.0f} token/s（同時 {args.workers} 個請求）；過濾掉 {dropped} 個例句或關鍵字")
+    for done in failed[:10]:
+        print(f"  失敗 {done.job.recipe.id}：{done.error}")
+    if failed and not written:
+        print("全部失敗：請確認 llama-swap 在執行（systemctl --user status llama-swap.service）", file=sys.stderr)
+    return 1 if failed else 0
+
+
 def cmd_serve(args: argparse.Namespace) -> int:
     from . import server
 
@@ -396,6 +445,18 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--model", default=embed.DEFAULT_MODEL)
     p.add_argument("--batch", type=int, default=64)
     p.set_defaults(func=cmd_index_build)
+
+    p = top.add_parser("enrich", help="用本地 Instruct 模型替匯入的 recipe 補繁中 title、summary、examples、keywords（§13）")
+    p.add_argument("--source", action="append", default=[], help="只做這個來源（private_data/recipes/ 底下的目錄名，例如 tldr；可重複）")
+    p.add_argument("--ids", nargs="+", default=[], help="只做這些 recipe id")
+    p.add_argument("--ids-from", action="append", default=[], help="從檔案讀 recipe id（一行一個；可重複）")
+    p.add_argument("--limit", type=int, help="最多做幾份（跳過已是最新的之後）")
+    p.add_argument("--dry-run", action="store_true", help="只列出要做幾份與第一份的提示，不呼叫模型")
+    p.add_argument("--force", action="store_true", help="沒有插電也執行")
+    p.add_argument("--workers", type=int, default=enrich.DEFAULT_WORKERS, help=f"同時送出的請求數，預設 {enrich.DEFAULT_WORKERS}（模型的 --parallel）")
+    p.add_argument("--url", default=enrich.DEFAULT_URL)
+    p.add_argument("--model", default=enrich.DEFAULT_MODEL)
+    p.set_defaults(func=cmd_enrich)
 
     p = top.add_parser("serve", help="啟動 daemon：召回＋門檻的 router 大腦（還沒有 LLM）")
     p.add_argument("--fake", action="store_true", help="改用劇本式假大腦（UI 開發用）")

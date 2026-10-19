@@ -1,0 +1,180 @@
+import json
+import os
+from datetime import datetime, timezone
+from pathlib import Path
+
+import pytest
+from conftest import ANSWER, COMMAND, mutate
+
+from pod_assistant import cli, enrich, index, lint, overlay
+
+NOW = datetime(2026, 10, 19, tzinfo=timezone.utc)
+
+
+def imported(text: str, id: str, summary: str) -> str:
+    text = mutate(text, 'trust   = "curated"', 'trust   = "imported"')
+    text = mutate(text, 'type = "manual"', 'type = "tldr"')
+    text = text.replace(text.split("\n")[1], f'id      = "{id}"', 1)
+    return text.replace(text.split("\n")[4], f'summary = "{summary}"', 1)
+
+
+@pytest.fixture
+def dirs() -> overlay.OverlayDirs:
+    d = overlay.OverlayDirs.for_root(lint.find_repo_root())
+    assert d.recipes.is_relative_to(os.environ["POD_PRIVATE_DATA"])
+    return d
+
+
+@pytest.fixture
+def corpus(dirs):
+    files = {
+        "tldr/tar/list.toml": imported(COMMAND, "tldr/tar/list", "List the contents of a tar file"),
+        "tldr/tar/create.toml": imported(COMMAND, "tldr/tar/create", "Create an archive"),
+        "hyprland/shot.toml": imported(ANSWER, "hyprland-bind/shot", "截圖的快捷鍵"),
+    }
+    for rel, text in files.items():
+        path = dirs.recipes / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+    return files
+
+
+def loaded(dirs):
+    return lint.load_files(lint.toml_files([dirs.recipes])).loaded
+
+
+def reply(data: dict, finish: str = "stop") -> dict:
+    return {
+        "choices": [{"message": {"content": json.dumps(data, ensure_ascii=False)}, "finish_reason": finish}],
+        "usage": {"prompt_tokens": 400, "completion_tokens": 150},
+    }
+
+
+GOOD = {
+    "title": "列出 tar 內容",
+    "summary": "列出封存檔裡的文件",
+    "examples": ["這個 tar 裡面有什麼", "幫我看壓縮包的默认內容", "list the files", "列出 tar 內容", "轉檔", "x" * 50 + "很長"],
+    "keywords": ["打包", "convert", "打包", "信息"],
+}
+
+
+class FakeModel:
+    def __init__(self, data: dict = GOOD, fail: set[str] = frozenset()):
+        self.data = data
+        self.fail = fail
+        self.calls: list[dict] = []
+
+    def __call__(self, body: dict) -> dict:
+        self.calls.append(body)
+        if any(f in body["messages"][1]["content"] for f in self.fail):
+            raise OSError("connection refused")
+        return reply(self.data)
+
+
+def run_all(dirs, model, **kw):
+    p = enrich.plan(loaded(dirs), dirs, **kw)
+    return p, list(enrich.run(p.todo, model, "fake", workers=2, now=lambda: NOW))
+
+
+def test_enriched_fields_reach_the_router_in_taiwanese_and_filtered(dirs, corpus):
+    run_all(dirs, FakeModel())
+    by_id = {r.id: r for r in index.router_corpus(lint.find_repo_root())}
+    r = by_id["tldr/tar/list"]
+    assert r.title == "列出 tar 內容"
+    assert r.summary == "列出封存檔裡的檔案"
+    generated = r.match.examples[len(r.match.examples) - 2 :]
+    assert generated == ["這個 tar 裡面有什麼", "幫我看壓縮包的預設內容"]
+    assert "List the contents of a tar file" in r.match.examples
+    assert r.match.keywords[-2:] == ["打包", "資訊"]
+    assert r.run == by_id["tldr/tar/create"].run
+
+
+def test_human_chinese_title_is_not_rewritten(dirs, corpus):
+    model = FakeModel()
+    run_all(dirs, model, sources=["hyprland"])
+    schema = model.calls[0]["response_format"]["json_schema"]["schema"]
+    assert "title" not in schema["properties"]
+    (r,) = [r for r in index.router_corpus(lint.find_repo_root()) if r.id == "hyprland-bind/shot"]
+    assert r.title == "示範回答" and r.summary == "截圖的快捷鍵"
+
+
+def test_rerun_is_a_no_op_and_a_changed_recipe_is_redone_alone(dirs, corpus):
+    first, done = run_all(dirs, FakeModel())
+    assert len(done) == 3 and first.up_to_date == 0
+    again, done = run_all(dirs, FakeModel())
+    assert (len(again.todo), again.up_to_date, done) == (0, 3, [])
+
+    path = dirs.recipes / "tldr/tar/create.toml"
+    path.write_text(path.read_text().replace("Create an archive", "Create a tar archive"))
+    model = FakeModel()
+    third, done = run_all(dirs, model)
+    assert [d.job.recipe.id for d in done] == ["tldr/tar/create"]
+    assert third.up_to_date == 2
+
+
+def test_failures_write_nothing_and_are_retried(dirs, corpus):
+    _, done = run_all(dirs, FakeModel(fail={"Create an archive"}))
+    assert [d.job.recipe.id for d in done if d.error] == ["tldr/tar/create"]
+    assert not (dirs.enrich / "tldr/tar/create.toml").exists()
+    p = enrich.plan(loaded(dirs), dirs)
+    assert [j.recipe.id for j in p.todo] == ["tldr/tar/create"]
+
+
+def test_truncated_or_malformed_output_is_a_failure(dirs, corpus):
+    job = enrich.plan(loaded(dirs), dirs).todo[0]
+    assert enrich.generate(job, lambda b: reply(GOOD, "length"), "fake", lambda: NOW).error
+    bad = {"choices": [{"message": {"content": "我覺得"}, "finish_reason": "stop"}]}
+    assert enrich.generate(job, lambda b: bad, "fake", lambda: NOW).error
+
+
+def test_stops_sending_after_consecutive_failures(dirs, corpus):
+    model = FakeModel(fail={"標題"})
+    p = enrich.plan(loaded(dirs), dirs)
+    done = list(enrich.run(p.todo, model, "fake", workers=1, now=lambda: NOW, max_consecutive_errors=2))
+    assert len(done) == 2 and len(model.calls) == 2
+
+
+def test_interrupted_run_keeps_finished_overlays(dirs, corpus):
+    p = enrich.plan(loaded(dirs), dirs)
+    for _ in enrich.run(p.todo, FakeModel(), "fake", workers=1, now=lambda: NOW):
+        break
+    after = enrich.plan(loaded(dirs), dirs)
+    assert after.up_to_date == 1 and len(after.todo) == 2
+
+
+def test_plan_filters_by_source_ids_and_limit(dirs, corpus):
+    assert [j.recipe.id for j in enrich.plan(loaded(dirs), dirs, sources=["hyprland"]).todo] == ["hyprland-bind/shot"]
+    assert [j.recipe.id for j in enrich.plan(loaded(dirs), dirs, ids=["tldr/tar/list"]).todo] == ["tldr/tar/list"]
+    assert len(enrich.plan(loaded(dirs), dirs, limit=1).todo) == 1
+
+
+def test_s2twp_keeps_words_taiwan_already_uses():
+    assert enrich.to_taiwan("默认 信息 文件") == "預設 資訊 檔案"
+    assert enrich.to_taiwan("清單項目 說明文件") == "清單項目 說明文件"
+
+
+def power_supplies(tmp_path: Path, **supplies: tuple[str, str | None]) -> Path:
+    for name, (kind, online) in supplies.items():
+        d = tmp_path / name
+        d.mkdir(parents=True)
+        (d / "type").write_text(kind + "\n")
+        if online is not None:
+            (d / "online").write_text(online + "\n")
+    return tmp_path
+
+
+def test_ac_power(tmp_path):
+    assert enrich.on_ac_power(power_supplies(tmp_path / "a", ACAD=("Mains", "1"), BAT1=("Battery", None)))
+    assert not enrich.on_ac_power(power_supplies(tmp_path / "b", ACAD=("Mains", "0"), BAT1=("Battery", None)))
+    assert enrich.on_ac_power(power_supplies(tmp_path / "c"))
+
+
+def test_cli_refuses_on_battery_unless_forced(dirs, corpus, monkeypatch, capsys):
+    monkeypatch.setattr(enrich, "on_ac_power", lambda: False)
+    model = FakeModel()
+    monkeypatch.setattr(enrich, "http_transport", lambda url: model)
+    assert cli.main(["enrich"]) == 3
+    assert model.calls == []
+    assert cli.main(["enrich", "--force", "--workers", "1"]) == 0
+    assert len(model.calls) == 3
+    assert "寫入 3 份" in capsys.readouterr().out
