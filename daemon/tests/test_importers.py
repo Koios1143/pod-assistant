@@ -252,6 +252,55 @@ def test_tldr_source_ref_and_keywords(pages):
     assert r.match.keywords[0] == "tar" and "--lines" in r.match.keywords
 
 
+@pytest.fixture
+def zh_pages(tmp_path: Path) -> Path:
+    root = tmp_path / "pages_zh"
+    (root / "common").mkdir(parents=True)
+    (root / "common" / "tar.md").write_text(
+        "# tar\n\n> 封存工具。\n\n"
+        "- 建立封存檔並寫入檔案：\n\n`tar cf {{目標.tar}} {{檔案1 檔案2 ...}}`\n\n"
+        "- 顯示前 {{5}} 行：\n\n`head {{[-n|--lines]}} {{5}} {{檔案}}`\n\n"
+        "- 多出來的新範例：\n\n`tar --brand-new`\n\n"
+        "- 計算符合的行數：\n\n`grep -c {{pattern}} {{path/to/file}}`\n",
+        encoding="utf-8",
+    )
+    (root / "linux").mkdir()
+    (root / "linux" / "ls.md").write_text("# ls\n\n- 列出檔案：\n\n`ls --other {{path/to/dir}}`\n", encoding="utf-8")
+    return root
+
+
+def test_tldr_paired_example_gets_chinese_title_summary_and_examples(pages, zh_pages):
+    r = by_id(tldr.import_tldr(pages, which, zh_pages))["tldr/tar/create-an-archive-and-write-it"]
+    assert r.title == "tar：建立封存檔並寫入檔案" and r.summary == "建立封存檔並寫入檔案"
+    assert r.match.examples == ["建立封存檔並寫入檔案", "create an archive and write it to a file"]
+    english = by_id(tldr.import_tldr(pages, which))["tldr/tar/create-an-archive-and-write-it"]
+    assert (r.run, r.slots) == (english.run, english.slots), "run 與 slot 以英文頁為準"
+
+
+def test_tldr_translated_placeholder_still_pairs(pages, zh_pages):
+    r = by_id(tldr.import_tldr(pages, which, zh_pages))["tldr/tar/show-the-first-5-lines-with"]
+    assert r.summary.startswith("顯示前") and r.run.argv[0] == "head"
+
+
+def test_tldr_lagging_translation_does_not_pair(pages, zh_pages):
+    recipes = by_id(tldr.import_tldr(pages, which, zh_pages))
+    mismatched = recipes["tldr/tar/count-matching-lines-in-a-file"]
+    assert mismatched.summary == "Count matching lines in a file"
+    assert mismatched.match.examples == ["Count matching lines in a file"]
+
+
+def test_tldr_without_zh_dir_is_english_only_and_says_so(pages, tmp_path):
+    for zh in (None, tmp_path / "missing"):
+        result = tldr.import_tldr(pages, which, zh)
+        assert all(len(r.match.examples) == 1 for r in result.recipes)
+        assert any("沒有 zh_TW" in n for n in result.notes)
+
+
+def test_tldr_note_counts_pairings_and_unpairable_pages(pages, zh_pages):
+    note = next(n for n in tldr.import_tldr(pages, which, zh_pages).notes if "zh_TW" in n)
+    assert "2 頁有 zh_TW 版" in note and "2 份 recipe 配對" in note and "1 頁一個範例都配不上" in note
+
+
 # ---------------------------------------------------------------- navi
 
 CHEAT = '''\

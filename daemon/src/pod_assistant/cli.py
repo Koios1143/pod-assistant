@@ -158,7 +158,7 @@ def cmd_import(args: argparse.Namespace) -> int:
         if not (pages / "common").is_dir():
             print(f"找不到 tldr 頁面目錄：{pages}（需要 common/ 子目錄）", file=sys.stderr)
             return 2
-        result = tldr.import_tldr(pages)
+        result = tldr.import_tldr(pages, zh_root=Path(args.pages_zh))
     else:
         result = navi.import_navi([Path(p) for p in args.cheats] or None)
     out = Path(args.out) if args.out else lint.private_recipes_dir(root) / args.source
@@ -229,6 +229,7 @@ def build_parser() -> argparse.ArgumentParser:
             p.add_argument("--config", help="預設 ~/.config/hypr/hyprland.lua")
         elif name == "tldr":
             p.add_argument("--pages", help="預設 ~/.cache/tlrc/pages.en")
+            p.add_argument("--pages-zh", default=str(tldr.DEFAULT_PAGES_ZH), help="繁體中文頁面，預設 ~/.cache/tlrc/pages.zh_TW；目錄不存在就只用英文")
         else:
             p.add_argument("--cheats", action="append", default=[], help="cheat 目錄（可重複）；預設問 navi info cheats-path")
 

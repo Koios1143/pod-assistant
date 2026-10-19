@@ -7,7 +7,7 @@
 import re
 import shutil
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
 
@@ -26,10 +26,11 @@ from ..recipe import (
     Source,
     StringSlot,
 )
-from .emit import Imported, SlugPool, slugify, source_time
+from .emit import Imported, SlugPool, is_installed, slugify, source_time
 from .shellcmd import infer_risk, to_form
 
 DEFAULT_PAGES = Path("~/.cache/tlrc/pages.en")
+DEFAULT_PAGES_ZH = Path("~/.cache/tlrc/pages.zh_TW")
 PLATFORMS = ("common", "linux")
 SOURCE_PREFIX = "tldr"
 
@@ -44,6 +45,7 @@ class Example:
     index: int
     description: str
     command: str
+    zh: str | None = None
 
 
 @dataclass(frozen=True)
@@ -52,6 +54,7 @@ class Page:
     name: str
     path: Path
     examples: tuple[Example, ...]
+    has_zh: bool = False
 
 
 def parse_page(text: str) -> tuple[str, list[Example]]:
@@ -64,21 +67,42 @@ def parse_page(text: str) -> tuple[str, list[Example]]:
         if line.startswith("# ") and not name:
             name = line[2:].strip()
         elif line.startswith("- "):
-            pending = _EXAMPLE_MARK.sub(r"\1", line[2:]).strip().rstrip(":").strip()
+            pending = _EXAMPLE_MARK.sub(r"\1", line[2:]).strip().rstrip(":：").strip()
         elif pending and len(line) > 2 and line.startswith("`") and line.endswith("`"):
             examples.append(Example(len(examples) + 1, pending, line[1:-1]))
             pending = None
     return name, examples
 
 
-def load_pages(root: Path) -> list[Page]:
-    """common 與 linux；同名頁面 linux 優先。"""
+def _shape(command: str) -> str:
+    """佔位符換成固定記號：譯文可以改佔位符的字，其餘部分必須一字不差。"""
+    return _PLACEHOLDER.sub("{{}}", command)
+
+
+def pair_zh(examples: list[Example], zh_examples: list[Example]) -> tuple[Example, ...]:
+    """同一個序號、指令的形狀相同才配對；落後的翻譯（數量或順序不同）配不上就維持英文。"""
+    out = []
+    for ex in examples:
+        zh = zh_examples[ex.index - 1] if ex.index <= len(zh_examples) else None
+        paired = zh is not None and _shape(zh.command) == _shape(ex.command)
+        out.append(replace(ex, zh=zh.description) if paired else ex)
+    return tuple(out)
+
+
+def load_pages(root: Path, zh_root: Path | None = None) -> list[Page]:
+    """common 與 linux；同名頁面 linux 優先。英文頁是依據，zh_TW 只補說明文字。"""
     chosen: dict[str, Page] = {}
     for platform in PLATFORMS:
         for path in sorted((root / platform).glob("*.md")):
             name, examples = parse_page(path.read_text(encoding="utf-8"))
-            if examples:
-                chosen[path.stem] = Page(platform, path.stem, path, tuple(examples))
+            if not examples:
+                continue
+            zh_path = zh_root / platform / path.name if zh_root else None
+            has_zh = zh_path is not None and zh_path.is_file()
+            if has_zh:
+                _, zh_examples = parse_page(zh_path.read_text(encoding="utf-8"))
+                examples = list(pair_zh(examples, zh_examples))
+            chosen[path.stem] = Page(platform, path.stem, path, tuple(examples), has_zh)
     return [chosen[k] for k in sorted(chosen)]
 
 
@@ -167,10 +191,10 @@ def _make_slot(raw: str) -> Slot:
 
 def page_command(page: Page, which: Callable[[str], str | None]) -> str | None:
     """頁面對應的指令：頁名本身，或（git-commit 這類子指令頁）所有範例共同的第一個字。"""
-    if which(page.name):
+    if is_installed(page.name, which):
         return page.name
     firsts = {ex.command.split()[0] for ex in page.examples if ex.command.split()}
-    if len(firsts) == 1 and (only := next(iter(firsts))) and which(only):
+    if len(firsts) == 1 and (only := next(iter(firsts))) and is_installed(only, which):
         return only
     return None
 
@@ -202,12 +226,12 @@ def to_recipe(page: Page, command: str, ex: Example, slug: str, page_id: str, st
         schema=1,
         kind="command",
         id=f"{SOURCE_PREFIX}/{page_id}/{slug}",
-        title=f"{page.name}：{ex.description}",
-        summary=ex.description,
+        title=f"{page.name}：{ex.zh or ex.description}",
+        summary=ex.zh or ex.description,
         tags=list(dict.fromkeys([command, "tldr"])),
         trust="imported",
         source=Source(type="tldr", ref=f"tldr:{page.platform}/{page.name}.md#{ex.index}", generated_at=stamp),
-        match=Match(examples=[ex.description], keywords=_keywords(command, ex, converted.template)),
+        match=Match(examples=[ex.zh, ex.description] if ex.zh else [ex.description], keywords=_keywords(command, ex, converted.template)),
         requires=Requires(cmd=[command]),
         slots=converted.slots,
         run=Exec(argv=form.argv, shell=form.shell),
@@ -223,19 +247,30 @@ def _strip_slots(template: str, slots: dict[str, Slot]) -> str:
     return template
 
 
-def import_tldr(root: Path = DEFAULT_PAGES, which: Callable[[str], str | None] = shutil.which) -> Imported:
+def import_tldr(
+    root: Path = DEFAULT_PAGES,
+    which: Callable[[str], str | None] = shutil.which,
+    zh_root: Path | None = None,
+) -> Imported:
     root = root.expanduser()
-    pages = load_pages(root)
+    zh_root = zh_root.expanduser() if zh_root else None
+    if zh_root is not None and not zh_root.is_dir():
+        zh_root = None
+    pages = load_pages(root, zh_root)
     recipes: list[CommandRecipe] = []
     skipped_pages = 0
     skipped: list[str] = []
     page_ids = SlugPool()
     variadic = 0
+    zh_pages = zh_unpaired = 0
     for page in pages:
         command = page_command(page, which)
         if command is None:
             skipped_pages += 1
             continue
+        if page.has_zh:
+            zh_pages += 1
+            zh_unpaired += not any(ex.zh for ex in page.examples)
         page_id = page_ids.take(slugify(page.name.replace("+", "p"), max_len=60) or "page")
         slugs, stamp = SlugPool(), source_time(page.path)
         for ex in page.examples:
@@ -250,6 +285,14 @@ def import_tldr(root: Path = DEFAULT_PAGES, which: Callable[[str], str | None] =
         f"{root}：{len(pages)} 頁（common + linux），{len(pages) - skipped_pages} 頁有安裝指令，產生 {len(recipes)} 份 recipe",
         f"其中 {variadic} 份的佔位符原本可接多個值（variadic），slot 只收一個值，已在 explain.concept 註明",
     ]
+    if zh_root is None:
+        notes.append("沒有 zh_TW 頁面目錄，說明維持英文")
+    else:
+        paired = sum(len(r.match.examples) == 2 for r in recipes)
+        notes.append(
+            f"{zh_root}：已安裝的頁面中 {zh_pages} 頁有 zh_TW 版，{paired} 份 recipe 配對到中文說明；"
+            f"{zh_unpaired} 頁一個範例都配不上（範例數、順序或指令不同），維持英文。簡體的 pages.zh 不用（需要 OpenCC）"
+        )
     if skipped:
         notes.append(f"略過 {len(skipped)} 個範例：" + "；".join(skipped[:5]) + ("…" if len(skipped) > 5 else ""))
     return Imported(recipes, notes)
