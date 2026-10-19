@@ -598,3 +598,17 @@ async def test_stalled_judge_hits_the_total_deadline_and_the_user_gets_the_clari
     say = say_of(await h.query("轉檔 狀態"))
     release.set()
     assert texts(say) == ["query:你是指哪一個？"] and "超過總時限" in h.routing()[0]["judge"]["error"]
+
+
+async def test_unwritable_routing_log_does_not_abort_the_turn(tmp_path):
+    h = Harness(tmp_path, FakeExecutor(), DIRECT)
+    h.routing_path.mkdir(parents=True)
+    assert texts(say_of(await h.query("截圖")))[0] == "report:截圖要按 Print。"
+
+
+async def test_unserializable_judge_value_does_not_abort_the_turn(tmp_path):
+    judge = FakeJudge(Verdict("demo-convert", {"width": object()}))
+    h = Harness(tmp_path, FakeExecutor(), UNSURE, judge=judge)
+    say = say_of(await h.query("轉檔 狀態"))
+    assert texts(say)[0] == "report:判斷你要的是「demo-convert」。"
+    assert not h.routing_path.exists() or h.routing_path.read_text() == ""

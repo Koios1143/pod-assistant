@@ -10,6 +10,7 @@ LLM 目前只接上階段二的判斷。其餘 spec 要用 LLM 的地方，這�
 """
 
 import asyncio
+import logging
 import os
 import re
 from collections.abc import Awaitable, Callable, Mapping
@@ -52,6 +53,7 @@ Send = Callable[[ServerMessage], Awaitable[None]]
 
 NO_LLM = "這一步本來會交給本地模型處理，但本地模型還沒有接上這個功能。"
 CANCEL_WORDS = {"取消", "算了", "不用了", "cancel"}
+log = logging.getLogger("pod.brain")
 EVIDENCE_LINES = 5
 OUTPUT_LINES = 15
 
@@ -310,13 +312,7 @@ class RouterBrain:
         dropped: dict[str, str] = {}
         if isinstance(final, Direct) and isinstance(verdict, judging.Verdict):
             judged, dropped = accept(self.recipes[final.recipe_id].slots, verdict.slots, base_dir(ctx))
-        if self.routing is not None:
-            self.routing.append(
-                RoutingRecord(
-                    ts=now(), query=q.text, fts=_top(fts) or [], sem=_top(sem), stage1=_decision_json(stage1),
-                    judge=_verdict_json(verdict, dropped), outcome=_decision_json(final),
-                )
-            )
+        self._record_routing(q, fts, sem, stage1, verdict, dropped, final)
         match final:
             case Direct(recipe_id=rid):
                 if isinstance(verdict, judging.Verdict):
@@ -328,6 +324,23 @@ class RouterBrain:
             case NoMatch():
                 self._no_match(reply)
                 return Idle()
+
+    def _record_routing(
+        self, q: Query, fts: Ranked | None, sem: Ranked | None, stage1: Decision, verdict: judging.Verdict | judging.JudgeFailure | None,
+        dropped: Mapping[str, str], final: Decision,
+    ) -> None:
+        """紀錄只是附帶的：寫不進去（磁碟、權限、值不能序列化）不能讓這一輪的回覆跟著失敗。"""
+        if self.routing is None:
+            return
+        try:
+            self.routing.append(
+                RoutingRecord(
+                    ts=now(), query=q.text, fts=_top(fts) or [], sem=_top(sem), stage1=_decision_json(stage1),
+                    judge=_verdict_json(verdict, dropped), outcome=_decision_json(final),
+                )
+            )
+        except (OSError, TypeError, ValueError) as e:
+            log.warning("could not write the routing record: %s", e)
 
     def _no_match(self, reply: Reply) -> None:
         reply.add("report", "沒有找到符合這個需求的 recipe。")
