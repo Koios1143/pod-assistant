@@ -1,0 +1,138 @@
+"""Router 階段一的關鍵字路：recipe 語料上的 SQLite FTS5 索引。
+
+三種斷詞，差別在中文：
+- trigram：FTS5 內建，直接吃原文；少於 3 字的詞比對不到（多數中文詞是 2 字）。
+- bigram：中文切成相鄰兩字、ASCII 單字整個保留並轉小寫，交給 unicode61。
+- char：中文逐字切，其餘同 bigram。
+"""
+
+import re
+import sqlite3
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass
+from pathlib import Path
+
+from . import lint
+from .recipe import RecipeBase
+
+_RUN = re.compile(r"[A-Za-z0-9]+|[㄀-ㄯ㐀-䶿一-鿿豈-﫿]+")
+_ASCII = re.compile(r"[A-Za-z0-9]+$")
+
+FIELDS = ("id", "title", "summary", "keywords", "examples")
+
+
+@dataclass(frozen=True)
+class Weights:
+    """bm25 的欄位權重，順序同 FIELDS。"""
+
+    id: float = 1.0
+    title: float = 1.0
+    summary: float = 1.0
+    keywords: float = 1.0
+    examples: float = 1.0
+
+    def as_tuple(self) -> tuple[float, ...]:
+        return (self.id, self.title, self.summary, self.keywords, self.examples)
+
+
+def _cjk_grams(run: str, n: int) -> list[str]:
+    if len(run) <= n:
+        return [run]
+    return [run[i : i + n] for i in range(len(run) - n + 1)]
+
+
+def _segment(text: str, n: int) -> list[str]:
+    tokens: list[str] = []
+    for run in _RUN.findall(text):
+        tokens.extend([run.lower()] if _ASCII.match(run) else _cjk_grams(run, n))
+    return tokens
+
+
+def _trigram_terms(text: str) -> list[str]:
+    tokens: list[str] = []
+    for run in _RUN.findall(text):
+        if len(run) >= 3:
+            tokens.extend(run[i : i + 3] for i in range(len(run) - 2))
+    return tokens
+
+
+@dataclass(frozen=True)
+class Tokenizer:
+    fts: str
+    doc_text: Callable[[str], str]
+    query_tokens: Callable[[str], list[str]]
+
+
+def _spaced(n: int) -> Tokenizer:
+    return Tokenizer("unicode61", lambda t: " ".join(_segment(t, n)), lambda q: _segment(q, n))
+
+
+TOKENIZERS: dict[str, Tokenizer] = {
+    "trigram": Tokenizer("trigram", lambda t: t, _trigram_terms),
+    "bigram": _spaced(2),
+    "char": _spaced(1),
+}
+
+
+def match_expr(tokens: Iterable[str]) -> str:
+    """每個 token 加引號成為字面字串，再用 OR 串起來；token 只會是字母數字或漢字，引號跳脫只是保險。"""
+    unique = dict.fromkeys(tokens)
+    return " OR ".join('"' + t.replace('"', '""') + '"' for t in unique)
+
+
+def recipe_fields(recipe: RecipeBase) -> dict[str, str]:
+    return {
+        "id": recipe.id,
+        "title": recipe.title,
+        "summary": recipe.summary,
+        "keywords": "\n".join(recipe.match.keywords),
+        "examples": "\n".join(recipe.match.examples),
+    }
+
+
+def load_recipes(roots: Iterable[Path]) -> list[RecipeBase]:
+    """載入通過 schema 驗證的 recipe；同 id 時 private_data 勝出，同層重複取第一個。"""
+    chosen: dict[str, lint.Loaded] = {}
+    for item in lint.load_files(lint.toml_files(roots)).loaded:
+        current = chosen.get(item.recipe.id)
+        if current is None or (item.private and not current.private):
+            chosen[item.recipe.id] = item
+    return [item.recipe for item in chosen.values()]
+
+
+class RecipeIndex:
+    def __init__(
+        self,
+        recipes: Iterable[RecipeBase],
+        tokenizer: str = "bigram",
+        weights: Weights = Weights(),
+        path: str | Path = ":memory:",
+    ) -> None:
+        self._tok = TOKENIZERS[tokenizer]
+        self._weights = weights.as_tuple()
+        self._db = sqlite3.connect(str(path))
+        self._db.execute("DROP TABLE IF EXISTS recipes")
+        self._db.execute(
+            f"CREATE VIRTUAL TABLE recipes USING fts5(recipe_id UNINDEXED, {', '.join(FIELDS)}, "
+            f"tokenize='{self._tok.fts}')"
+        )
+        for r in recipes:
+            fields = recipe_fields(r)
+            self._db.execute(
+                f"INSERT INTO recipes VALUES (?{', ?' * len(FIELDS)})",
+                (r.id, *(self._tok.doc_text(fields[f]) for f in FIELDS)),
+            )
+        self._db.commit()
+
+    def search(self, query: str, k: int = 5) -> list[tuple[str, float]]:
+        """回傳 [(recipe_id, score)]，分數越大越相關（bm25 取負）；沒有任何 token 可查就回空。"""
+        expr = match_expr(self._tok.query_tokens(query))
+        if not expr:
+            return []
+        weights = ", ".join(str(w) for w in (0.0, *self._weights))
+        rows = self._db.execute(
+            f"SELECT recipe_id, -bm25(recipes, {weights}) AS score FROM recipes "
+            "WHERE recipes MATCH ? ORDER BY score DESC, recipe_id LIMIT ?",
+            (expr, k),
+        ).fetchall()
+        return [(rid, float(score)) for rid, score in rows]
