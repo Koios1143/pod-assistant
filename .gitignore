@@ -1,2 +1,5 @@
 # Personal data: facts, history, private recipes, indexes
 /private_data/
+
+# Python bytecode (Blender imports tools/blender/*.py as modules)
+__pycache__/
