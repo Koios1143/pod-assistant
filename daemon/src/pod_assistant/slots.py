@@ -161,10 +161,29 @@ def from_context(slot: Slot, context: Context) -> Scalar | None:
     return None
 
 
-def prefill(slots: Mapping[str, Slot], given: Values, text: str, context: Context) -> Values:
-    """句子與情境能填的都先填上；default 與 ask 留給 complete。"""
+def accept(slots: Mapping[str, Slot], raw: Mapping[str, Scalar], base: Path) -> tuple[Values, dict[str, str]]:
+    """小模型抽出的值是不可信的輸入：和使用者的回答走同一個 parse_value。回傳（採用的值, 丟掉的 slot → 原因）。"""
+    accepted: Values = {}
+    dropped: dict[str, str] = {}
+    for name, value in raw.items():
+        slot = slots.get(name)
+        if slot is None:
+            continue
+        text = str(value).lower() if isinstance(value, bool) else str(value)
+        parsed = parse_value(slot, text, base)
+        if isinstance(parsed, Invalid):
+            dropped[name] = parsed.message
+        else:
+            accepted[name] = parsed
+    return accepted, dropped
+
+
+def prefill(slots: Mapping[str, Slot], given: Values, text: str, context: Context, judged: Values | None = None) -> Values:
+    """句子與情境能填的都先填上；default 與 ask 留給 complete。
+
+    句子這一步先用確定的抽取，抽不到的再用小模型抽出、已經過 accept 的值（judged）。"""
     values = dict(given)
-    extracted = from_sentence(slots, text, context)
+    extracted = {**(judged or {}), **from_sentence(slots, text, context)}
     for name, slot in slots.items():
         if name in values:
             continue

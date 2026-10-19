@@ -1,0 +1,207 @@
+import json
+import tomllib
+
+import pytest
+
+from pod_assistant import judge, slots
+from pod_assistant.judge import (
+    HttpJudge,
+    JudgeError,
+    JudgeFailure,
+    JudgeLeg,
+    Verdict,
+    resolve,
+)
+from pod_assistant.recipe import RECIPE_ADAPTER
+from pod_assistant.router import Clarify, Direct, NoMatch, Recall, Thresholds, decide
+
+CONVERT = """\
+schema = 1
+id = "conv"
+kind = "command"
+title = "SVG 轉 PNG"
+summary = "點陣化"
+trust = "curated"
+[source]
+type = "manual"
+[match]
+examples = ["svg 轉 png", "把 svg 輸出成圖片", "a", "b", "c"]
+keywords = ["svg"]
+negative = ["png 轉 svg"]
+[slots.input]
+type = "path"
+required = true
+glob = "*.svg"
+ask = "要轉哪個 SVG 檔？"
+[slots.width]
+type = "int"
+[slots.mode]
+type = "enum"
+choices = ["fast", "best"]
+[slots.ssid]
+type = "enum"
+choices_cmd = ["scan"]
+[run]
+argv = ["tool", "{input}"]
+"""
+
+OTHER = """\
+schema = 1
+id = "other"
+kind = "command"
+title = "別的"
+summary = "別的"
+trust = "curated"
+[source]
+type = "manual"
+[match]
+examples = ["別的"]
+keywords = ["別的"]
+[slots.flag]
+type = "bool"
+[run]
+argv = ["other"]
+"""
+
+
+def parse_recipe(text):
+    return RECIPE_ADAPTER.validate_python(tomllib.loads(text))
+
+
+@pytest.fixture
+def cands():
+    return [parse_recipe(CONVERT), parse_recipe(OTHER)]
+
+
+def test_schema_has_one_branch_per_candidate_plus_none(cands):
+    schema = judge.response_schema(cands)
+    choices = [b["properties"]["choice"]["const"] for b in schema["anyOf"]]
+    assert choices == ["conv", "other", "none"]
+    conv, other, none = (b["properties"]["slots"] for b in schema["anyOf"])
+    assert conv["properties"] == {
+        "input": {"type": "string", "minLength": 1},
+        "width": {"type": "integer"},
+        "mode": {"enum": ["fast", "best"]},
+        "ssid": {"type": "string", "minLength": 1},
+    }
+    assert other["properties"] == {"flag": {"type": "boolean"}}
+    assert none["properties"] == {}
+    assert all(b["properties"]["slots"]["additionalProperties"] is False for b in schema["anyOf"])
+
+
+def test_schema_without_none_for_slot_extraction(cands):
+    schema = judge.response_schema(cands[:1], allow_none=False)
+    assert [b["properties"]["choice"]["const"] for b in schema["anyOf"]] == ["conv"]
+
+
+def test_prompt_lists_candidates_negative_slots_and_context(cands):
+    msgs = judge.messages("png 轉 svg", {"selection.file": "/x/a.png", "secret": "no"}, cands)
+    user = msgs[1]["content"]
+    assert "「png 轉 svg」" in user and "selection.file = /x/a.png" in user and "secret" not in user
+    assert "[1] conv" in user and "不處理：png 轉 svg" in user
+    assert "input（檔案路徑；*.svg；要轉哪個 SVG 檔？）" in user
+    assert "例句：svg 轉 png；把 svg 輸出成圖片；a；b" in user  # at most 4 examples
+    assert "方向相反" in msgs[0]["content"]
+
+
+def reply(content, finish="stop", tokens=321):
+    return {"choices": [{"message": {"content": content}, "finish_reason": finish}], "usage": {"prompt_tokens": tokens}}
+
+
+def http(response):
+    sent = []
+
+    def transport(body):
+        sent.append(body)
+        if isinstance(response, Exception):
+            raise response
+        return response
+
+    return HttpJudge(transport=transport), sent
+
+
+def test_http_judge_parses_choice_and_keeps_only_that_recipes_slots(cands):
+    j, sent = http(reply(json.dumps({"choice": "conv", "slots": {"input": "a.svg", "width": 512, "flag": True}})))
+    v = j.judge("q", {}, cands)
+    assert (v.choice, dict(v.slots), v.prompt_tokens) == ("conv", {"input": "a.svg", "width": 512}, 321)
+    body = sent[0]
+    assert body["temperature"] == 0 and body["reasoning_format"] == "none"
+    assert body["response_format"]["json_schema"]["schema"] == judge.response_schema(cands)
+
+
+def test_http_judge_none(cands):
+    j, _ = http(reply('{"choice": "none", "slots": {}}'))
+    assert j.judge("q", {}, cands).choice is None
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        reply("not json"),
+        reply('{"choice": "made-up", "slots": {}}'),
+        reply('{"choice": "conv", "slots": {"input": "a.sv', finish="length"),
+        {"error": "boom"},
+        JudgeError("connection refused"),
+    ],
+)
+def test_http_judge_errors(cands, response):
+    j, _ = http(response)
+    with pytest.raises(JudgeError):
+        j.judge("q", {}, cands)
+
+
+def test_none_is_rejected_when_not_allowed(cands):
+    j, _ = http(reply('{"choice": "none", "slots": {}}'))
+    with pytest.raises(JudgeError):
+        j.judge("q", {}, cands[:1], allow_none=False)
+
+
+class Flaky:
+    def __init__(self):
+        self.fail = True
+        self.calls = 0
+
+    def judge(self, query, context, candidates, allow_none=True):
+        self.calls += 1
+        if self.fail:
+            raise JudgeError("down")
+        return Verdict("conv")
+
+
+def test_leg_waits_before_retrying_after_a_failure(cands):
+    now = [0.0]
+    inner = Flaky()
+    leg = JudgeLeg(inner, retry_after=60, clock=lambda: now[0])
+    assert isinstance(leg.ask("q", {}, cands), JudgeFailure)
+    assert isinstance(leg.ask("q", {}, cands), JudgeFailure) and inner.calls == 1
+    inner.fail = False
+    now[0] = 61
+    assert leg.ask("q", {}, cands) == Verdict("conv")
+
+
+def test_resolve():
+    c = Clarify(("a", "b"), ("a", "b", "c"))
+    assert resolve(c, Verdict("c")) == Direct("c")
+    assert resolve(c, Verdict(None)) == NoMatch()
+    assert resolve(c, JudgeFailure("x")) == c
+    assert resolve(c, None) == c
+    assert resolve(Direct("a"), Verdict(None)) == Direct("a")
+
+
+def test_clarify_pool_follows_judge_k():
+    rc = Recall([("a", 25.0), ("b", 24.0), ("c", 23.0), ("d", 22.5), ("e", 22.1)])
+    d = decide(rc, Thresholds(judge_k=5))
+    assert isinstance(d, Clarify)
+    assert (d.candidates, d.pool) == (("a", "b", "c"), ("a", "b", "c", "d", "e"))
+
+
+def test_accept_runs_untrusted_values_through_the_user_reply_checks(tmp_path, cands):
+    (tmp_path / "logo.svg").write_text("<svg/>")
+    (tmp_path / "photo.png").write_text("")
+    conv = cands[0]
+    ok, dropped = slots.accept(conv.slots, {"input": "logo.svg", "width": 512, "mode": "best"}, tmp_path)
+    assert ok == {"input": str(tmp_path / "logo.svg"), "width": 512, "mode": "best"} and dropped == {}
+    ok, dropped = slots.accept(conv.slots, {"input": "photo.png", "mode": "slow", "width": "wide"}, tmp_path)
+    assert ok == {} and set(dropped) == {"input", "mode", "width"}
+    ok, _ = slots.accept(conv.slots, {"input": "missing.svg"}, tmp_path)
+    assert ok == {}

@@ -1,7 +1,7 @@
 """Router 階段二的不用 LLM 版本：只看召回分數決定 Direct／Clarify／NoMatch（§12）。
 
-Clarify 是小模型判斷的替身：本來該由 4B Instruct 從候選中選一個或判定 none，
-現在改成把前幾名列給使用者選。LLM 裝好後，Clarify 的範圍就是該交給它的那一段。
+Clarify 是規則沒有把握的那一段：brain 把它交給 4B Instruct（`judge.py`）從候選中選一個或判定 none；
+模型不通時才把前幾名列給使用者選。這個檔案只做規則，保持純函式。
 
 兩路召回：FTS（bm25 取負，沒有上限、隨語料大小改變）與 embedding（cosine，-1 到 1）。
 語意路不通時（llama-swap 沒開）只用 FTS 的規則。其餘三種組合方式都留著，給 `pod-dev eval route` 比較；
@@ -9,7 +9,7 @@ Clarify 是小模型判斷的替身：本來該由 4B Instruct 從候選中選�
 """
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal
 
 from .index import TrustPrior
@@ -44,6 +44,7 @@ class Thresholds:
     fused_t_min: float = 30.0
     rrf_k: int = 60
     clarify_k: int = 3
+    judge_k: int = 3
     recall_k: int = 10
     prior: TrustPrior = TrustPrior()
 
@@ -55,7 +56,10 @@ class Direct:
 
 @dataclass(frozen=True)
 class Clarify:
+    """candidates 是列給使用者選的前 clarify_k 名；pool 是交給小模型判斷的前 judge_k 名（同一個排序）。"""
+
     candidates: tuple[str, ...]
+    pool: tuple[str, ...] = field(default=(), compare=False)
 
 
 @dataclass(frozen=True)
@@ -74,6 +78,10 @@ def _ids(ranked: Ranked, n: int) -> tuple[str, ...]:
     return tuple(rid for rid, _ in ranked[:n])
 
 
+def _clarify(ranked: Ranked, th: Thresholds) -> Clarify:
+    return Clarify(_ids(ranked, th.clarify_k), _ids(ranked, th.judge_k))
+
+
 def rrf(lists: list[Ranked], k: int) -> Ranked:
     """reciprocal rank fusion：每一路第 r 名得 1/(k+r)，加總後排序。分數只代表名次，沒有絕對的信心。"""
     scores: dict[str, float] = {}
@@ -90,7 +98,7 @@ def decide_fts(rc: Recall, th: Thresholds) -> Decision:
     top, second = _top_two(ranked)
     if top >= th.t_abs and (second <= 0 or top / second >= th.ratio):
         return Direct(ranked[0][0])
-    return Clarify(_ids(ranked, th.clarify_k))
+    return _clarify(ranked, th)
 
 
 def decide_semantic(rc: Recall, th: Thresholds) -> Decision:
@@ -101,7 +109,7 @@ def decide_semantic(rc: Recall, th: Thresholds) -> Decision:
     top, second = _top_two(ranked)
     if top >= th.c_abs and top - second >= th.c_margin:
         return Direct(ranked[0][0])
-    return Clarify(_ids(ranked, th.clarify_k))
+    return _clarify(ranked, th)
 
 
 def decide_rrf(rc: Recall, th: Thresholds) -> Decision:
@@ -117,7 +125,7 @@ def decide_rrf(rc: Recall, th: Thresholds) -> Decision:
         return NoMatch()
     if sem and rc.fts and sem[0][0] == rc.fts[0][0] == fused[0][0] and cos >= th.c_abs:
         return Direct(fused[0][0])
-    return Clarify(_ids(fused, th.clarify_k))
+    return _clarify(fused, th)
 
 
 def decide_hybrid(rc: Recall, th: Thresholds) -> Decision:
@@ -143,7 +151,7 @@ def decide_hybrid(rc: Recall, th: Thresholds) -> Decision:
         b_top, b_second = _top_two(rc.fts)
         if b_top >= th.t_abs and (b_second <= 0 or b_top / b_second >= th.ratio):
             return Direct(rc.fts[0][0])
-    return Clarify(_ids(rrf([rc.fts, sem], th.rrf_k), th.clarify_k))
+    return _clarify(rrf([rc.fts, sem], th.rrf_k), th)
 
 
 FUSIONS: dict[Fusion, Callable[[Recall, Thresholds], Decision]] = {
