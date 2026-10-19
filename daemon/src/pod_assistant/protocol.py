@@ -1,0 +1,98 @@
+"""UI/daemon wire protocol (schema/protocol.md): one JSON object per line."""
+
+import json
+from typing import Annotated, Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
+
+PROTOCOL_VERSION = 1
+
+Tag = Literal["report", "proposal", "alert", "query"]
+PodState = Literal["idle", "thinking", "working", "report", "alert"]
+
+
+class _Message(BaseModel):
+    model_config = ConfigDict(extra="ignore", frozen=True)
+
+
+class Segment(_Message):
+    tag: Tag
+    text: str
+
+
+class Option(_Message):
+    id: str
+    label: str
+
+
+class Hello(_Message):
+    type: Literal["hello"] = "hello"
+    client: Literal["ui", "cli"]
+    version: int = PROTOCOL_VERSION
+
+
+class Query(_Message):
+    type: Literal["query"] = "query"
+    text: str
+    context: dict[str, Any] | None = None
+
+
+class Choose(_Message):
+    type: Literal["choose"] = "choose"
+    turn: str
+    option: str
+
+
+class Ack(_Message):
+    type: Literal["ack"] = "ack"
+    turn: str
+    index: int = Field(ge=0)
+
+
+class Dismiss(_Message):
+    type: Literal["dismiss"] = "dismiss"
+
+
+class Say(_Message):
+    type: Literal["say"] = "say"
+    turn: str
+    segments: list[Segment] = Field(min_length=1)
+    options: list[Option] | None = None
+
+
+class State(_Message):
+    type: Literal["state"] = "state"
+    pod: PodState
+
+
+class Error(_Message):
+    type: Literal["error"] = "error"
+    message: str
+
+
+ClientMessage = Hello | Query | Choose | Ack | Dismiss
+ServerMessage = Say | State | Error
+Message = ClientMessage | ServerMessage
+
+_adapter: TypeAdapter[Message] = TypeAdapter(Annotated[Message, Field(discriminator="type")])
+_known_types = {"hello", "query", "choose", "ack", "dismiss", "say", "state", "error"}
+
+
+def parse_line(line: str | bytes) -> Message | None:
+    """Parse one line. Unknown `type` returns None; malformed JSON or fields raise ValueError."""
+    try:
+        raw = json.loads(line)
+    except json.JSONDecodeError as e:
+        raise ValueError(f"not JSON: {e}") from e
+    if not isinstance(raw, dict) or "type" not in raw:
+        raise ValueError("message needs a `type` field")
+    if raw["type"] not in _known_types:
+        return None
+    try:
+        return _adapter.validate_python(raw)
+    except ValidationError as e:
+        raise ValueError(str(e)) from e
+
+
+def serialize(msg: Message) -> bytes:
+    return msg.model_dump_json(exclude_none=True).encode() + b"\n"
