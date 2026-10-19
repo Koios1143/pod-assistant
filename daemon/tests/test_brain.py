@@ -672,3 +672,16 @@ async def test_a_read_without_judged_values_still_runs_directly(tmp_path):
     h = Harness(tmp_path, ex, DIRECT, texts=[READ_WITH_SLOT, CURATED_READ])
     await h.query("狀態")
     assert ex.calls == [["statuser"]]
+
+
+async def test_users_explicit_path_beats_a_different_existing_file_from_the_judge(tmp_path):
+    work = tmp_path / "work"
+    work.mkdir()
+    (work / "logo.svg").write_text("<svg/>")
+    (work / "other.svg").write_text("<svg/>")
+    judge = FakeJudge(Verdict("demo-convert", {"input": "other.svg"}))
+    h = Harness(tmp_path, FakeExecutor(), UNSURE, judge=judge)
+    ctx = {"window.cwd": str(work), "clipboard.text": "other.svg"}
+    say = say_of(await h.query("把 logo.svg 轉檔 狀態", ctx))
+    assert texts(say)[-1] == f"proposal:執行 converter -o {work / 'logo.png'} {work / 'logo.svg'}"
+    assert h.routing()[0]["judge"]["slots"] == {"input": "other.svg"}

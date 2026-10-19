@@ -312,3 +312,24 @@ def test_judged_values_force_a_confirmation():
     assert gate("curated", "read", "auto", from_judge=True) is Gate.CONFIRM
     assert gate("config", "read", "never", from_judge=True) is Gate.CONFIRM
     assert gate("curated", "sudo", "auto", from_judge=True) is Gate.MANUAL
+
+
+def test_prefill_prefers_the_deterministic_value_unless_the_judged_one_extends_it(tmp_path, cands):
+    (tmp_path / "logo.svg").write_text("<svg/>")
+    (tmp_path / "my logo.svg").write_text("<svg/>")
+    (tmp_path / "other.svg").write_text("<svg/>")
+    ctx = {"window.cwd": str(tmp_path)}
+    conv = cands[0].slots
+    logo, mine, other = (str(tmp_path / n) for n in ("logo.svg", "my logo.svg", "other.svg"))
+    values, judged = slots.prefill(conv, {}, "把 logo.svg 轉一下", ctx, {"input": other})
+    assert values["input"] == logo and judged == frozenset()
+    values, judged = slots.prefill(conv, {}, "把 my logo.svg 轉一下", ctx, {"input": mine})
+    assert values["input"] == mine and judged == {"input"}
+    values, judged = slots.prefill(conv, {}, "把 other 轉一下", ctx, {"input": other})
+    assert values["input"] == other and judged == {"input"}
+
+
+def test_prefill_keeps_a_deterministic_number_over_a_longer_judged_one(tmp_path, cands):
+    width = cands[0].slots
+    values, judged = slots.prefill({"width": width["width"]}, {}, "寬 5", {}, {"width": 15})
+    assert values == {"width": 5} and judged == frozenset()

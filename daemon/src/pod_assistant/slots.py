@@ -199,20 +199,33 @@ def accept(slots: Mapping[str, Slot], raw: Mapping[str, Scalar], base: Path, wor
     return accepted, dropped
 
 
+def _extends(slot: Slot, deterministic: Scalar, judged: Scalar) -> bool:
+    """模型的值嚴格包含確定的抽取值（「my logo.svg」包含「logo.svg」）：確定的抽取被空白切斷了詞。
+    只看沒有固定集合的文字值；path 要在同一個資料夾，比檔名。"""
+    if not _free_text(slot) or not isinstance(deterministic, str) or not isinstance(judged, str) or deterministic == judged:
+        return False
+    if isinstance(slot, PathSlot):
+        d, j = Path(deterministic), Path(judged)
+        return d.parent == j.parent and d.name in j.name
+    return deterministic in judged
+
+
 def prefill(
     slots: Mapping[str, Slot], given: Values, text: str, context: Context, judged: Values | None = None
 ) -> tuple[Values, frozenset[str]]:
     """句子與情境能填的都先填上；default 與 ask 留給 complete。回傳（值, 值來自模型判斷的 slot 名稱）。
 
-    句子這一步先用小模型抽出、已經過 accept 的值（judged），沒有的再用確定的抽取。模型優先，因為確定的抽取
-    只看空白切開的詞：「把 my logo.svg 轉成 png」時它拿到 logo.svg，而 logo.svg 剛好也存在。"""
+    句子這一步，確定的抽取優先：使用者明講的路徑不能被模型換成別的檔案。唯一的例外是模型的值（已經過 accept）
+    嚴格包含確定的抽取值：確定的抽取只看空白切開的詞，「把 my logo.svg 轉成 png」時它拿到 logo.svg，
+    而 logo.svg 剛好也存在。"""
     values = dict(given)
     from_judge: set[str] = set()
     sentence = from_sentence(slots, text, context)
+    judged = judged or {}
     for name, slot in slots.items():
         if name in values:
             continue
-        if judged and name in judged:
+        if name in judged and (name not in sentence or _extends(slot, sentence[name], judged[name])):
             values[name] = judged[name]
             from_judge.add(name)
         elif name in sentence:

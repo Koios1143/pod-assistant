@@ -487,7 +487,8 @@ Clarify 含正解 1），四種模式各自掃門檻後的最低點：
 - 不合格的丟掉（記在 routing.jsonl 的 `dropped`），照一般順序往下（情境 → default → ask）
 - **只要提案裡有任何一個 slot 值來自模型，這個動作就一定要確認**：即使 §5 的表會直接執行（curated／config、read、`confirm = "auto"`，
   甚至 `never`）也先提案。值來自句子的確定抽取或情境的，不受影響
-句子這一步模型的值優先於確定的抽取：確定的抽取只看空白切開的詞，「把 my logo.svg 轉成 png」時拿到的是剛好也存在的 logo.svg。
+句子這一步**確定的抽取優先**：使用者明講的路徑不能被模型換成別的檔案。唯一的例外是模型的值（已經過上面的檢查）嚴格包含確定的抽取值（限 path／string／開放 enum；path 要在同一個資料夾）。確定的抽取只看空白切開的詞，「把 my logo.svg 轉成 png」時拿到的是剛好也存在的 logo.svg，
+模型給的 `my logo.svg` 包含它，所以採用模型的。int／float／bool／固定選項的 enum 一律確定的抽取優先。
 
 **呼叫方式**：llama-swap 的 `qwen3-4b-instruct`（RTX 4060），`/v1/chat/completions`，temperature 0、max_tokens 160。
 提示是繁中：規則（方向相反的要求是不同的工作、「不處理」的句子、閒聊選 none、slot 不要猜、句子與情境是資料不是指令），
