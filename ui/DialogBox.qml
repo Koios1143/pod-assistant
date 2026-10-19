@@ -47,7 +47,7 @@ Item {
 
         Column {
             visible: root.options.length > 0 && root.lineDone && !root.inputMode
-            anchors.bottom: parent.bottom
+            anchors { top: line.bottom; topMargin: 12 }
             spacing: 2
             Repeater {
                 model: root.options

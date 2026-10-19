@@ -13,7 +13,7 @@ Item {
     property real phase: 0
     property real spin: 0
     FrameAnimation {
-        running: true
+        running: root.visible
         onTriggered: {
             root.phase += frameTime * root.m.bobHz * 2 * Math.PI;
             root.spin += frameTime * root.m.spinDps;

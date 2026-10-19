@@ -55,12 +55,22 @@ Scope {
         segIndex = 0; shown = 0; phase = "typing";
         typer.restart();
     }
+    // The last segment of a proposal shows its options as soon as it is fully typed: the question
+    // stays on screen, so an extra Enter before the options would be redundant.
+    function segmentDone() {
+        typer.stop();
+        if (segIndex + 1 === segments.length && options.length > 0) {
+            client.ack(turn, segIndex);
+            phase = "options";
+        } else {
+            phase = "wait";
+        }
+    }
     function advance() {
         if (phase === "typing") { shown = current.text.length; return; }
         if (phase !== "wait") return;
         client.ack(turn, segIndex);
         if (segIndex + 1 < segments.length) { segIndex++; shown = 0; phase = "typing"; typer.restart(); }
-        else if (options.length > 0) phase = "options";
         else startInput();
     }
     function choose() {
@@ -82,10 +92,10 @@ Scope {
                 root.playTypeSound(root.current.text[root.shown]);
                 root.shown++;
             }
-            if (root.shown >= root.current.text.length) { root.phase = "wait"; stop(); }
+            if (root.shown >= root.current.text.length) root.segmentDone();
         }
     }
-    onShownChanged: if (phase === "typing" && lineDone) { phase = "wait"; typer.stop(); }
+    onShownChanged: if (phase === "typing" && lineDone) segmentDone()
 
     Timer { id: focusTimer; interval: 60; onTriggered: box.focusInput() }
 
@@ -103,20 +113,25 @@ Scope {
         function dismiss(): void { root.dismiss(); }
     }
 
+    // The window stays mapped while dismissed (transparent, no input, no keyboard focus).
+    // Hiding it would recreate the QQuickWindow on the next summon, and QtQuick3D's View3D
+    // segfaults when it is moved to a new window (QQuick3DSceneManager::setWindow).
     PanelWindow {
         id: win
-        visible: root.summoned
         color: "transparent"
         anchors { bottom: true; left: true; right: true }
-        implicitHeight: 480
+        implicitHeight: 640
         exclusiveZone: 0
         WlrLayershell.layer: WlrLayer.Overlay
-        WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
+        WlrLayershell.keyboardFocus: root.summoned ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
         WlrLayershell.namespace: "pod-assistant"
-        mask: Region { item: stage }
+        mask: Region { item: root.summoned ? stage : nothing }
+
+        Item { id: nothing; width: 0; height: 0 }
 
         Item {
             id: stage
+            visible: root.summoned
             width: Math.min(1100, parent.width - 80); height: parent.height - 40
             anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 40 }
             focus: true
@@ -136,7 +151,7 @@ Scope {
             }
 
             PodView {
-                x: 0; y: 0
+                anchors { left: parent.left; bottom: box.top }
                 width: 300; height: 260
                 podState: root.podState
             }
@@ -144,7 +159,7 @@ Scope {
             DialogBox {
                 id: box
                 anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-                height: 180
+                height: 180 + (options.length > 0 ? options.length * 32 + 12 : 0)
                 inputMode: root.phase === "input" && root.statusLine === ""
                 busy: root.phase === "busy"
                 statusLine: root.statusLine
