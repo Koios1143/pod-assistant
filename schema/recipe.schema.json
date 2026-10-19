@@ -1,0 +1,2191 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Pod recipe",
+  "$defs": {
+    "Action": {
+      "additionalProperties": false,
+      "description": "內嵌的動作：指令加上風險等級（answer.offer.run、playbook 的 fix 與 run step）。",
+      "oneOf": [
+        {
+          "required": [
+            "argv"
+          ]
+        },
+        {
+          "required": [
+            "shell"
+          ]
+        }
+      ],
+      "properties": {
+        "argv": {
+          "anyOf": [
+            {
+              "items": {
+                "anyOf": [
+                  {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "#/$defs/ConditionalArgv"
+                  }
+                ]
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Argv"
+        },
+        "shell": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Shell"
+        },
+        "risk": {
+          "enum": [
+            "read",
+            "write",
+            "system",
+            "sudo"
+          ],
+          "title": "Risk",
+          "type": "string"
+        }
+      },
+      "required": [
+        "risk"
+      ],
+      "title": "Action",
+      "type": "object"
+    },
+    "After": {
+      "additionalProperties": false,
+      "properties": {
+        "check": {
+          "anyOf": [
+            {
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/ExitZeroCheck"
+                },
+                {
+                  "$ref": "#/$defs/ExistsCheck"
+                },
+                {
+                  "$ref": "#/$defs/MatchCheck"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Check"
+        },
+        "say": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Say"
+          },
+          "title": "Say",
+          "type": "array"
+        },
+        "on_fail": {
+          "default": "escalate",
+          "enum": [
+            "escalate",
+            "say",
+            "none"
+          ],
+          "title": "On Fail",
+          "type": "string"
+        }
+      },
+      "title": "After",
+      "type": "object"
+    },
+    "AllCase": {
+      "additionalProperties": false,
+      "properties": {
+        "all": {
+          "items": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/MatchCond"
+              },
+              {
+                "$ref": "#/$defs/FieldCond"
+              }
+            ]
+          },
+          "minItems": 1,
+          "title": "All",
+          "type": "array"
+        },
+        "goto": {
+          "pattern": "^[a-z_][a-z0-9_]*$",
+          "title": "Goto",
+          "type": "string"
+        }
+      },
+      "required": [
+        "all",
+        "goto"
+      ],
+      "title": "AllCase",
+      "type": "object"
+    },
+    "Alternative": {
+      "additionalProperties": false,
+      "properties": {
+        "tool": {
+          "minLength": 1,
+          "title": "Tool",
+          "type": "string"
+        },
+        "when": {
+          "minLength": 1,
+          "title": "When",
+          "type": "string"
+        }
+      },
+      "required": [
+        "tool",
+        "when"
+      ],
+      "title": "Alternative",
+      "type": "object"
+    },
+    "AnswerBlock": {
+      "additionalProperties": false,
+      "properties": {
+        "say": {
+          "items": {
+            "$ref": "#/$defs/Say"
+          },
+          "minItems": 1,
+          "title": "Say",
+          "type": "array"
+        },
+        "data": {
+          "default": {},
+          "patternProperties": {
+            "^[a-z_][a-z0-9_]*$": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "title": "Data",
+          "type": "object"
+        },
+        "offer": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Offer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "say"
+      ],
+      "title": "AnswerBlock",
+      "type": "object"
+    },
+    "AnswerRecipe": {
+      "additionalProperties": false,
+      "properties": {
+        "schema": {
+          "const": 1,
+          "title": "Schema",
+          "type": "integer"
+        },
+        "id": {
+          "pattern": "^[a-z0-9]+(?:[-_][a-z0-9]+)*(?:/[a-z0-9]+(?:[-_][a-z0-9]+)*)*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "title": {
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "summary": {
+          "minLength": 1,
+          "title": "Summary",
+          "type": "string"
+        },
+        "tags": {
+          "default": [],
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Tags",
+          "type": "array"
+        },
+        "trust": {
+          "enum": [
+            "curated",
+            "config",
+            "imported",
+            "draft"
+          ],
+          "title": "Trust",
+          "type": "string"
+        },
+        "source": {
+          "$ref": "#/$defs/Source"
+        },
+        "match": {
+          "$ref": "#/$defs/Match"
+        },
+        "requires": {
+          "$ref": "#/$defs/Requires",
+          "default": {
+            "cmd": [],
+            "pkg": [],
+            "facts": []
+          }
+        },
+        "slots": {
+          "default": {},
+          "patternProperties": {
+            "^[a-z_][a-z0-9_]*$": {
+              "discriminator": {
+                "mapping": {
+                  "bool": "#/$defs/BoolSlot",
+                  "enum": "#/$defs/EnumSlot",
+                  "float": "#/$defs/FloatSlot",
+                  "int": "#/$defs/IntSlot",
+                  "path": "#/$defs/PathSlot",
+                  "string": "#/$defs/StringSlot"
+                },
+                "propertyName": "type"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/PathSlot"
+                },
+                {
+                  "$ref": "#/$defs/StringSlot"
+                },
+                {
+                  "$ref": "#/$defs/IntSlot"
+                },
+                {
+                  "$ref": "#/$defs/FloatSlot"
+                },
+                {
+                  "$ref": "#/$defs/BoolSlot"
+                },
+                {
+                  "$ref": "#/$defs/EnumSlot"
+                }
+              ]
+            }
+          },
+          "title": "Slots",
+          "type": "object"
+        },
+        "risk": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Risk"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "explain": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Explain"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "after": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/After"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "kind": {
+          "const": "answer",
+          "title": "Kind",
+          "type": "string"
+        },
+        "answer": {
+          "$ref": "#/$defs/AnswerBlock"
+        }
+      },
+      "required": [
+        "schema",
+        "id",
+        "title",
+        "summary",
+        "trust",
+        "source",
+        "match",
+        "kind",
+        "answer"
+      ],
+      "title": "AnswerRecipe",
+      "type": "object"
+    },
+    "AskStep": {
+      "additionalProperties": false,
+      "properties": {
+        "do": {
+          "const": "ask",
+          "title": "Do",
+          "type": "string"
+        },
+        "slot": {
+          "pattern": "^[a-z_][a-z0-9_]*$",
+          "title": "Slot",
+          "type": "string"
+        }
+      },
+      "required": [
+        "do",
+        "slot"
+      ],
+      "title": "AskStep",
+      "type": "object"
+    },
+    "BoolSlot": {
+      "additionalProperties": false,
+      "properties": {
+        "required": {
+          "default": false,
+          "title": "Required",
+          "type": "boolean"
+        },
+        "from": {
+          "default": [],
+          "items": {
+            "enum": [
+              "selection.text",
+              "selection.file",
+              "clipboard.text",
+              "clipboard.file",
+              "window.class",
+              "window.title",
+              "window.cwd",
+              "window.cwd_pick",
+              "terminal.last_output"
+            ],
+            "type": "string"
+          },
+          "title": "From",
+          "type": "array"
+        },
+        "ask": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ask"
+        },
+        "type": {
+          "const": "bool",
+          "title": "Type",
+          "type": "string"
+        },
+        "default": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Default"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "BoolSlot",
+      "type": "object"
+    },
+    "CollectStep": {
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": [
+            "argv"
+          ]
+        },
+        {
+          "required": [
+            "shell"
+          ]
+        }
+      ],
+      "properties": {
+        "argv": {
+          "anyOf": [
+            {
+              "items": {
+                "anyOf": [
+                  {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "#/$defs/ConditionalArgv"
+                  }
+                ]
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Argv"
+        },
+        "shell": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Shell"
+        },
+        "do": {
+          "const": "collect",
+          "title": "Do",
+          "type": "string"
+        },
+        "var": {
+          "pattern": "^[a-z_][a-z0-9_]*$",
+          "title": "Var",
+          "type": "string"
+        },
+        "trim": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Trim"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "do",
+        "var"
+      ],
+      "title": "CollectStep",
+      "type": "object"
+    },
+    "CommandRecipe": {
+      "additionalProperties": false,
+      "properties": {
+        "schema": {
+          "const": 1,
+          "title": "Schema",
+          "type": "integer"
+        },
+        "id": {
+          "pattern": "^[a-z0-9]+(?:[-_][a-z0-9]+)*(?:/[a-z0-9]+(?:[-_][a-z0-9]+)*)*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "title": {
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "summary": {
+          "minLength": 1,
+          "title": "Summary",
+          "type": "string"
+        },
+        "tags": {
+          "default": [],
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Tags",
+          "type": "array"
+        },
+        "trust": {
+          "enum": [
+            "curated",
+            "config",
+            "imported",
+            "draft"
+          ],
+          "title": "Trust",
+          "type": "string"
+        },
+        "source": {
+          "$ref": "#/$defs/Source"
+        },
+        "match": {
+          "$ref": "#/$defs/Match"
+        },
+        "requires": {
+          "$ref": "#/$defs/Requires",
+          "default": {
+            "cmd": [],
+            "pkg": [],
+            "facts": []
+          }
+        },
+        "slots": {
+          "default": {},
+          "patternProperties": {
+            "^[a-z_][a-z0-9_]*$": {
+              "discriminator": {
+                "mapping": {
+                  "bool": "#/$defs/BoolSlot",
+                  "enum": "#/$defs/EnumSlot",
+                  "float": "#/$defs/FloatSlot",
+                  "int": "#/$defs/IntSlot",
+                  "path": "#/$defs/PathSlot",
+                  "string": "#/$defs/StringSlot"
+                },
+                "propertyName": "type"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/PathSlot"
+                },
+                {
+                  "$ref": "#/$defs/StringSlot"
+                },
+                {
+                  "$ref": "#/$defs/IntSlot"
+                },
+                {
+                  "$ref": "#/$defs/FloatSlot"
+                },
+                {
+                  "$ref": "#/$defs/BoolSlot"
+                },
+                {
+                  "$ref": "#/$defs/EnumSlot"
+                }
+              ]
+            }
+          },
+          "title": "Slots",
+          "type": "object"
+        },
+        "risk": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Risk"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "explain": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Explain"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "after": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/After"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "kind": {
+          "const": "command",
+          "title": "Kind",
+          "type": "string"
+        },
+        "run": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Exec"
+            },
+            {
+              "$ref": "#/$defs/StepsRun"
+            }
+          ],
+          "title": "Run"
+        }
+      },
+      "required": [
+        "schema",
+        "id",
+        "title",
+        "summary",
+        "trust",
+        "source",
+        "match",
+        "kind",
+        "run"
+      ],
+      "title": "CommandRecipe",
+      "type": "object"
+    },
+    "Conclusion": {
+      "additionalProperties": false,
+      "properties": {
+        "say": {
+          "items": {
+            "$ref": "#/$defs/Say"
+          },
+          "minItems": 1,
+          "title": "Say",
+          "type": "array"
+        },
+        "fix": {
+          "anyOf": [
+            {
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/Action"
+                },
+                {
+                  "$ref": "#/$defs/RecipeRef"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Fix"
+        }
+      },
+      "required": [
+        "say"
+      ],
+      "title": "Conclusion",
+      "type": "object"
+    },
+    "ConditionalArgv": {
+      "additionalProperties": false,
+      "properties": {
+        "if": {
+          "pattern": "^[a-z_][a-z0-9_]*$",
+          "title": "If",
+          "type": "string"
+        },
+        "argv": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Argv",
+          "type": "array"
+        }
+      },
+      "required": [
+        "if",
+        "argv"
+      ],
+      "title": "ConditionalArgv",
+      "type": "object"
+    },
+    "EnumSlot": {
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": [
+            "choices"
+          ]
+        },
+        {
+          "required": [
+            "choices_cmd"
+          ]
+        }
+      ],
+      "properties": {
+        "required": {
+          "default": false,
+          "title": "Required",
+          "type": "boolean"
+        },
+        "from": {
+          "default": [],
+          "items": {
+            "enum": [
+              "selection.text",
+              "selection.file",
+              "clipboard.text",
+              "clipboard.file",
+              "window.class",
+              "window.title",
+              "window.cwd",
+              "window.cwd_pick",
+              "terminal.last_output"
+            ],
+            "type": "string"
+          },
+          "title": "From",
+          "type": "array"
+        },
+        "ask": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ask"
+        },
+        "type": {
+          "const": "enum",
+          "title": "Type",
+          "type": "string"
+        },
+        "choices": {
+          "anyOf": [
+            {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Choices"
+        },
+        "choices_cmd": {
+          "anyOf": [
+            {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Choices Cmd"
+        },
+        "default": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Default"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "EnumSlot",
+      "type": "object"
+    },
+    "EscalateStep": {
+      "additionalProperties": false,
+      "properties": {
+        "do": {
+          "const": "escalate",
+          "title": "Do",
+          "type": "string"
+        }
+      },
+      "required": [
+        "do"
+      ],
+      "title": "EscalateStep",
+      "type": "object"
+    },
+    "Exec": {
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": [
+            "argv"
+          ]
+        },
+        {
+          "required": [
+            "shell"
+          ]
+        }
+      ],
+      "properties": {
+        "argv": {
+          "anyOf": [
+            {
+              "items": {
+                "anyOf": [
+                  {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "#/$defs/ConditionalArgv"
+                  }
+                ]
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Argv"
+        },
+        "shell": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Shell"
+        }
+      },
+      "title": "Exec",
+      "type": "object"
+    },
+    "ExistsCheck": {
+      "additionalProperties": false,
+      "properties": {
+        "exists": {
+          "minLength": 1,
+          "title": "Exists",
+          "type": "string"
+        }
+      },
+      "required": [
+        "exists"
+      ],
+      "title": "ExistsCheck",
+      "type": "object"
+    },
+    "ExitZeroCheck": {
+      "additionalProperties": false,
+      "properties": {
+        "exit_zero": {
+          "const": true,
+          "title": "Exit Zero",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "exit_zero"
+      ],
+      "title": "ExitZeroCheck",
+      "type": "object"
+    },
+    "Explain": {
+      "additionalProperties": false,
+      "properties": {
+        "concept": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Concept"
+        },
+        "args": {
+          "additionalProperties": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "default": {},
+          "propertyNames": {
+            "minLength": 1
+          },
+          "title": "Args",
+          "type": "object"
+        },
+        "alternatives": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Alternative"
+          },
+          "title": "Alternatives",
+          "type": "array"
+        },
+        "see_also": {
+          "default": [],
+          "items": {
+            "pattern": "^(man|archwiki|tldr|file):\\S.*$",
+            "type": "string"
+          },
+          "title": "See Also",
+          "type": "array"
+        }
+      },
+      "title": "Explain",
+      "type": "object"
+    },
+    "FieldCase": {
+      "additionalProperties": false,
+      "properties": {
+        "var": {
+          "pattern": "^[a-z_][a-z0-9_]*$",
+          "title": "Var",
+          "type": "string"
+        },
+        "field": {
+          "minLength": 1,
+          "title": "Field",
+          "type": "string"
+        },
+        "equals": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Equals"
+        },
+        "goto": {
+          "pattern": "^[a-z_][a-z0-9_]*$",
+          "title": "Goto",
+          "type": "string"
+        }
+      },
+      "required": [
+        "var",
+        "field",
+        "equals",
+        "goto"
+      ],
+      "title": "FieldCase",
+      "type": "object"
+    },
+    "FieldCond": {
+      "additionalProperties": false,
+      "properties": {
+        "var": {
+          "pattern": "^[a-z_][a-z0-9_]*$",
+          "title": "Var",
+          "type": "string"
+        },
+        "field": {
+          "minLength": 1,
+          "title": "Field",
+          "type": "string"
+        },
+        "equals": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Equals"
+        }
+      },
+      "required": [
+        "var",
+        "field",
+        "equals"
+      ],
+      "title": "FieldCond",
+      "type": "object"
+    },
+    "FloatSlot": {
+      "additionalProperties": false,
+      "properties": {
+        "required": {
+          "default": false,
+          "title": "Required",
+          "type": "boolean"
+        },
+        "from": {
+          "default": [],
+          "items": {
+            "enum": [
+              "selection.text",
+              "selection.file",
+              "clipboard.text",
+              "clipboard.file",
+              "window.class",
+              "window.title",
+              "window.cwd",
+              "window.cwd_pick",
+              "terminal.last_output"
+            ],
+            "type": "string"
+          },
+          "title": "From",
+          "type": "array"
+        },
+        "ask": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ask"
+        },
+        "type": {
+          "const": "float",
+          "title": "Type",
+          "type": "string"
+        },
+        "default": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Default"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "FloatSlot",
+      "type": "object"
+    },
+    "IntSlot": {
+      "additionalProperties": false,
+      "properties": {
+        "required": {
+          "default": false,
+          "title": "Required",
+          "type": "boolean"
+        },
+        "from": {
+          "default": [],
+          "items": {
+            "enum": [
+              "selection.text",
+              "selection.file",
+              "clipboard.text",
+              "clipboard.file",
+              "window.class",
+              "window.title",
+              "window.cwd",
+              "window.cwd_pick",
+              "terminal.last_output"
+            ],
+            "type": "string"
+          },
+          "title": "From",
+          "type": "array"
+        },
+        "ask": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ask"
+        },
+        "type": {
+          "const": "int",
+          "title": "Type",
+          "type": "string"
+        },
+        "default": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Default"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "IntSlot",
+      "type": "object"
+    },
+    "InterpretStep": {
+      "additionalProperties": false,
+      "properties": {
+        "do": {
+          "const": "interpret",
+          "title": "Do",
+          "type": "string"
+        },
+        "model": {
+          "enum": [
+            "instruct",
+            "thinking"
+          ],
+          "title": "Model",
+          "type": "string"
+        },
+        "inputs": {
+          "items": {
+            "pattern": "^[a-z_][a-z0-9_]*$",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Inputs",
+          "type": "array"
+        },
+        "focus": {
+          "minLength": 1,
+          "title": "Focus",
+          "type": "string"
+        }
+      },
+      "required": [
+        "do",
+        "model",
+        "inputs",
+        "focus"
+      ],
+      "title": "InterpretStep",
+      "type": "object"
+    },
+    "Match": {
+      "additionalProperties": false,
+      "properties": {
+        "examples": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 10,
+          "minItems": 3,
+          "title": "Examples",
+          "type": "array"
+        },
+        "keywords": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Keywords",
+          "type": "array"
+        },
+        "negative": {
+          "default": [],
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Negative",
+          "type": "array"
+        },
+        "context": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MatchContext"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "examples",
+        "keywords"
+      ],
+      "title": "Match",
+      "type": "object"
+    },
+    "MatchCase": {
+      "additionalProperties": false,
+      "properties": {
+        "var": {
+          "pattern": "^[a-z_][a-z0-9_]*$",
+          "title": "Var",
+          "type": "string"
+        },
+        "match": {
+          "minLength": 1,
+          "title": "Match",
+          "type": "string"
+        },
+        "negate": {
+          "default": false,
+          "title": "Negate",
+          "type": "boolean"
+        },
+        "goto": {
+          "pattern": "^[a-z_][a-z0-9_]*$",
+          "title": "Goto",
+          "type": "string"
+        }
+      },
+      "required": [
+        "var",
+        "match",
+        "goto"
+      ],
+      "title": "MatchCase",
+      "type": "object"
+    },
+    "MatchCheck": {
+      "additionalProperties": false,
+      "properties": {
+        "match": {
+          "$ref": "#/$defs/MatchSpec"
+        }
+      },
+      "required": [
+        "match"
+      ],
+      "title": "MatchCheck",
+      "type": "object"
+    },
+    "MatchCond": {
+      "additionalProperties": false,
+      "properties": {
+        "var": {
+          "pattern": "^[a-z_][a-z0-9_]*$",
+          "title": "Var",
+          "type": "string"
+        },
+        "match": {
+          "minLength": 1,
+          "title": "Match",
+          "type": "string"
+        },
+        "negate": {
+          "default": false,
+          "title": "Negate",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "var",
+        "match"
+      ],
+      "title": "MatchCond",
+      "type": "object"
+    },
+    "MatchContext": {
+      "additionalProperties": false,
+      "properties": {
+        "mime": {
+          "default": [],
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Mime",
+          "type": "array"
+        },
+        "window_class": {
+          "default": [],
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Window Class",
+          "type": "array"
+        }
+      },
+      "title": "MatchContext",
+      "type": "object"
+    },
+    "MatchSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "var": {
+          "pattern": "^[a-z_][a-z0-9_]*$",
+          "title": "Var",
+          "type": "string"
+        },
+        "regex": {
+          "minLength": 1,
+          "title": "Regex",
+          "type": "string"
+        }
+      },
+      "required": [
+        "var",
+        "regex"
+      ],
+      "title": "MatchSpec",
+      "type": "object"
+    },
+    "Offer": {
+      "additionalProperties": false,
+      "properties": {
+        "label": {
+          "minLength": 1,
+          "title": "Label",
+          "type": "string"
+        },
+        "run": {
+          "$ref": "#/$defs/Action"
+        }
+      },
+      "required": [
+        "label",
+        "run"
+      ],
+      "title": "Offer",
+      "type": "object"
+    },
+    "PathSlot": {
+      "additionalProperties": false,
+      "properties": {
+        "required": {
+          "default": false,
+          "title": "Required",
+          "type": "boolean"
+        },
+        "from": {
+          "default": [],
+          "items": {
+            "enum": [
+              "selection.text",
+              "selection.file",
+              "clipboard.text",
+              "clipboard.file",
+              "window.class",
+              "window.title",
+              "window.cwd",
+              "window.cwd_pick",
+              "terminal.last_output"
+            ],
+            "type": "string"
+          },
+          "title": "From",
+          "type": "array"
+        },
+        "ask": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ask"
+        },
+        "type": {
+          "const": "path",
+          "title": "Type",
+          "type": "string"
+        },
+        "glob": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Glob"
+        },
+        "default": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Default"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "PathSlot",
+      "type": "object"
+    },
+    "PlaybookRecipe": {
+      "additionalProperties": false,
+      "properties": {
+        "schema": {
+          "const": 1,
+          "title": "Schema",
+          "type": "integer"
+        },
+        "id": {
+          "pattern": "^[a-z0-9]+(?:[-_][a-z0-9]+)*(?:/[a-z0-9]+(?:[-_][a-z0-9]+)*)*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "title": {
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "summary": {
+          "minLength": 1,
+          "title": "Summary",
+          "type": "string"
+        },
+        "tags": {
+          "default": [],
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Tags",
+          "type": "array"
+        },
+        "trust": {
+          "enum": [
+            "curated",
+            "config",
+            "imported",
+            "draft"
+          ],
+          "title": "Trust",
+          "type": "string"
+        },
+        "source": {
+          "$ref": "#/$defs/Source"
+        },
+        "match": {
+          "$ref": "#/$defs/Match"
+        },
+        "requires": {
+          "$ref": "#/$defs/Requires",
+          "default": {
+            "cmd": [],
+            "pkg": [],
+            "facts": []
+          }
+        },
+        "slots": {
+          "default": {},
+          "patternProperties": {
+            "^[a-z_][a-z0-9_]*$": {
+              "discriminator": {
+                "mapping": {
+                  "bool": "#/$defs/BoolSlot",
+                  "enum": "#/$defs/EnumSlot",
+                  "float": "#/$defs/FloatSlot",
+                  "int": "#/$defs/IntSlot",
+                  "path": "#/$defs/PathSlot",
+                  "string": "#/$defs/StringSlot"
+                },
+                "propertyName": "type"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/PathSlot"
+                },
+                {
+                  "$ref": "#/$defs/StringSlot"
+                },
+                {
+                  "$ref": "#/$defs/IntSlot"
+                },
+                {
+                  "$ref": "#/$defs/FloatSlot"
+                },
+                {
+                  "$ref": "#/$defs/BoolSlot"
+                },
+                {
+                  "$ref": "#/$defs/EnumSlot"
+                }
+              ]
+            }
+          },
+          "title": "Slots",
+          "type": "object"
+        },
+        "risk": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Risk"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "explain": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Explain"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "after": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/After"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "kind": {
+          "const": "playbook",
+          "title": "Kind",
+          "type": "string"
+        },
+        "steps": {
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "ask": "#/$defs/AskStep",
+                "collect": "#/$defs/CollectStep",
+                "escalate": "#/$defs/EscalateStep",
+                "interpret": "#/$defs/InterpretStep",
+                "rule": "#/$defs/RuleStep",
+                "run": "#/$defs/RunStep"
+              },
+              "propertyName": "do"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/CollectStep"
+              },
+              {
+                "$ref": "#/$defs/RuleStep"
+              },
+              {
+                "$ref": "#/$defs/AskStep"
+              },
+              {
+                "$ref": "#/$defs/RunStep"
+              },
+              {
+                "$ref": "#/$defs/InterpretStep"
+              },
+              {
+                "$ref": "#/$defs/EscalateStep"
+              }
+            ]
+          },
+          "minItems": 1,
+          "title": "Steps",
+          "type": "array"
+        },
+        "conclusions": {
+          "default": {},
+          "patternProperties": {
+            "^[a-z_][a-z0-9_]*$": {
+              "$ref": "#/$defs/Conclusion"
+            }
+          },
+          "title": "Conclusions",
+          "type": "object"
+        }
+      },
+      "required": [
+        "schema",
+        "id",
+        "title",
+        "summary",
+        "trust",
+        "source",
+        "match",
+        "kind",
+        "steps"
+      ],
+      "title": "PlaybookRecipe",
+      "type": "object"
+    },
+    "RecipeRef": {
+      "additionalProperties": false,
+      "properties": {
+        "recipe": {
+          "pattern": "^[a-z0-9]+(?:[-_][a-z0-9]+)*(?:/[a-z0-9]+(?:[-_][a-z0-9]+)*)*$",
+          "title": "Recipe",
+          "type": "string"
+        }
+      },
+      "required": [
+        "recipe"
+      ],
+      "title": "RecipeRef",
+      "type": "object"
+    },
+    "Requires": {
+      "additionalProperties": false,
+      "properties": {
+        "cmd": {
+          "default": [],
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Cmd",
+          "type": "array"
+        },
+        "pkg": {
+          "default": [],
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Pkg",
+          "type": "array"
+        },
+        "facts": {
+          "default": [],
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Facts",
+          "type": "array"
+        }
+      },
+      "title": "Requires",
+      "type": "object"
+    },
+    "Risk": {
+      "additionalProperties": false,
+      "properties": {
+        "level": {
+          "enum": [
+            "read",
+            "write",
+            "system",
+            "sudo"
+          ],
+          "title": "Level",
+          "type": "string"
+        },
+        "confirm": {
+          "default": "auto",
+          "enum": [
+            "auto",
+            "always",
+            "never"
+          ],
+          "title": "Confirm",
+          "type": "string"
+        },
+        "undo": {
+          "anyOf": [
+            {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Undo"
+        }
+      },
+      "required": [
+        "level"
+      ],
+      "title": "Risk",
+      "type": "object"
+    },
+    "RuleStep": {
+      "additionalProperties": false,
+      "properties": {
+        "do": {
+          "const": "rule",
+          "title": "Do",
+          "type": "string"
+        },
+        "cases": {
+          "items": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/MatchCase"
+              },
+              {
+                "$ref": "#/$defs/FieldCase"
+              },
+              {
+                "$ref": "#/$defs/AllCase"
+              }
+            ]
+          },
+          "minItems": 1,
+          "title": "Cases",
+          "type": "array"
+        }
+      },
+      "required": [
+        "do",
+        "cases"
+      ],
+      "title": "RuleStep",
+      "type": "object"
+    },
+    "RunStep": {
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": [
+            "argv"
+          ]
+        },
+        {
+          "required": [
+            "shell"
+          ]
+        }
+      ],
+      "properties": {
+        "argv": {
+          "anyOf": [
+            {
+              "items": {
+                "anyOf": [
+                  {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "#/$defs/ConditionalArgv"
+                  }
+                ]
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Argv"
+        },
+        "shell": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Shell"
+        },
+        "risk": {
+          "enum": [
+            "read",
+            "write",
+            "system",
+            "sudo"
+          ],
+          "title": "Risk",
+          "type": "string"
+        },
+        "do": {
+          "const": "run",
+          "title": "Do",
+          "type": "string"
+        }
+      },
+      "required": [
+        "risk",
+        "do"
+      ],
+      "title": "RunStep",
+      "type": "object"
+    },
+    "Say": {
+      "additionalProperties": false,
+      "properties": {
+        "tag": {
+          "enum": [
+            "report",
+            "proposal",
+            "alert",
+            "query"
+          ],
+          "title": "Tag",
+          "type": "string"
+        },
+        "text": {
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "tag",
+        "text"
+      ],
+      "title": "Say",
+      "type": "object"
+    },
+    "Source": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "enum": [
+            "manual",
+            "learned",
+            "hyprland-binds",
+            "desktop",
+            "systemd",
+            "tldr",
+            "navi",
+            "llm"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "ref": {
+          "default": "",
+          "title": "Ref",
+          "type": "string"
+        },
+        "generated_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Generated At"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "Source",
+      "type": "object"
+    },
+    "StepsRun": {
+      "additionalProperties": false,
+      "properties": {
+        "steps": {
+          "items": {
+            "$ref": "#/$defs/Exec"
+          },
+          "minItems": 1,
+          "title": "Steps",
+          "type": "array"
+        }
+      },
+      "required": [
+        "steps"
+      ],
+      "title": "StepsRun",
+      "type": "object"
+    },
+    "StringSlot": {
+      "additionalProperties": false,
+      "properties": {
+        "required": {
+          "default": false,
+          "title": "Required",
+          "type": "boolean"
+        },
+        "from": {
+          "default": [],
+          "items": {
+            "enum": [
+              "selection.text",
+              "selection.file",
+              "clipboard.text",
+              "clipboard.file",
+              "window.class",
+              "window.title",
+              "window.cwd",
+              "window.cwd_pick",
+              "terminal.last_output"
+            ],
+            "type": "string"
+          },
+          "title": "From",
+          "type": "array"
+        },
+        "ask": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ask"
+        },
+        "type": {
+          "const": "string",
+          "title": "Type",
+          "type": "string"
+        },
+        "default": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Default"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "StringSlot",
+      "type": "object"
+    },
+    "Trim": {
+      "additionalProperties": false,
+      "properties": {
+        "grep": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Grep"
+        },
+        "context": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Context"
+        },
+        "dedupe": {
+          "default": false,
+          "title": "Dedupe",
+          "type": "boolean"
+        },
+        "tail": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tail"
+        },
+        "head": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Head"
+        },
+        "max_tokens": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Tokens"
+        }
+      },
+      "title": "Trim",
+      "type": "object"
+    }
+  },
+  "discriminator": {
+    "mapping": {
+      "answer": "#/$defs/AnswerRecipe",
+      "command": "#/$defs/CommandRecipe",
+      "playbook": "#/$defs/PlaybookRecipe"
+    },
+    "propertyName": "kind"
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/CommandRecipe"
+    },
+    {
+      "$ref": "#/$defs/PlaybookRecipe"
+    },
+    {
+      "$ref": "#/$defs/AnswerRecipe"
+    }
+  ]
+}

@@ -1,0 +1,51 @@
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+from conftest import COMMAND, mutate
+from pod_assistant.cli import main
+
+REPO = Path(__file__).resolve().parents[2]
+
+
+def test_lint_exit_code_and_output_format(write, capsys):
+    good = write("good.toml", COMMAND)
+    assert main(["recipe", "lint", str(good)]) == 0
+    assert "共檢查 1 個檔案：0 個錯誤、0 個警告" in capsys.readouterr().out
+
+    bad = write("bad.toml", mutate(COMMAND, "{output}", "{oops}"))
+    assert main(["recipe", "lint", str(bad)]) == 1
+    out = capsys.readouterr().out
+    assert f"{bad}:run.argv.3: 錯誤 [template-ref]" in out
+    assert "1 個錯誤" in out
+
+
+def test_lint_warnings_alone_do_not_fail(write, capsys):
+    path = write("w.toml", mutate(COMMAND, '[risk]\nlevel = "write"\n', ""))
+    assert main(["recipe", "lint", str(path)]) == 0
+    assert "警告 [missing-risk]" in capsys.readouterr().out
+
+
+def test_lint_missing_path_is_a_usage_error(tmp_path, capsys):
+    assert main(["recipe", "lint", str(tmp_path / "nope")]) == 2
+
+
+def test_default_roots_do_not_depend_on_cwd():
+    outputs = []
+    for cwd in (REPO, REPO / "daemon"):
+        proc = subprocess.run(
+            [sys.executable, "-m", "pod_assistant", "recipe", "lint"],
+            cwd=cwd, capture_output=True, text=True,
+            env={**os.environ, "PYTHONPATH": str(REPO / "daemon" / "src")},
+        )
+        outputs.append(proc.stdout)
+    assert outputs[0] == outputs[1]
+    assert "共檢查" in outputs[0]
+    assert str(REPO) not in outputs[0]
+
+
+def test_schema_command_prints_json(capsys):
+    assert main(["recipe", "schema"]) == 0
+    assert json.loads(capsys.readouterr().out)["title"] == "Pod recipe"
