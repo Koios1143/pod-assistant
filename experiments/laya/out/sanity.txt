@@ -1,0 +1,23 @@
+OK  '把 png 轉成 svg' -> PNG 轉 SVG (gold PNG 轉 SVG) PNG 轉 SVG 0.91, SVG 轉 PNG 0.08, 都不是 0.01
+OK  'svg 轉 png' -> SVG 轉 PNG (gold SVG 轉 PNG) SVG 轉 PNG 0.73, PNG 轉 SVG 0.20, 都不是 0.07
+OK  'png 轉 svg 怎麼做' -> PNG 轉 SVG (gold PNG 轉 SVG) PNG 轉 SVG 0.98, SVG 轉 PNG 0.02, 都不是 0.01
+OK  '如何截圖' -> 區域截圖 (gold 區域截圖) 區域截圖 0.99, 都不是 0.01, 鎖定螢幕 0.00, 調整音量 0.00
+OK  '怎麼截圖' -> 區域截圖 (gold 區域截圖) 區域截圖 0.99, 都不是 0.01, 鎖定螢幕 0.00, 調整音量 0.00
+OK  '要怎樣擷取螢幕畫面' -> 區域截圖 (gold 區域截圖) 區域截圖 0.80, 鎖定螢幕 0.14, 都不是 0.04, 調整音量 0.02
+OK  '不要關機，幫我重新開機' -> 重新開機 (gold 重新開機) 重新開機 1.00, 關機 0.00, 登出 0.00, 都不是 0.00
+OK  '先別登出，直接關機' -> 關機 (gold 關機) 關機 1.00, 登出 0.00, 都不是 0.00, 重新開機 0.00
+BAD '螢幕太亮了' -> 調亮螢幕 (gold 調暗螢幕) 調亮螢幕 0.68, 調暗螢幕 0.19, 都不是 0.13
+BAD '螢幕太暗了' -> 調暗螢幕 (gold 調亮螢幕) 調暗螢幕 0.96, 都不是 0.03, 調亮螢幕 0.00
+BAD '音量太小了' -> 調小音量 (gold 調大音量) 調小音量 0.98, 都不是 0.02, 調大音量 0.00
+BAD '聲音太吵了' -> 調大音量 (gold 調小音量) 調大音量 0.59, 調小音量 0.23, 都不是 0.18
+BAD 'png 轉 svg 怎麼做' -> SVG 轉 PNG (gold 都不是) SVG 轉 PNG 0.89, 都不是 0.11
+BAD '把 png 轉成 svg' -> SVG 轉 PNG (gold 都不是) SVG 轉 PNG 0.98, 都不是 0.02
+BAD '音量調大' -> 調小音量 (gold 都不是) 調小音量 0.78, 都不是 0.22
+OK  '今天好累' -> 都不是 (gold 都不是) 都不是 0.94, 調整音量 0.04, 鎖定螢幕 0.02, 區域截圖 0.00
+OK  '你好' -> 都不是 (gold 都不是) 都不是 0.85, 關機 0.09, 重新開機 0.06, 登出 0.01
+choice probes: 10/17
+BAD noul '我連不上 WiFi' / 使用者要的是：WiFi 連線診斷: P(true) 0.37 (gold True)
+OK  noul '我連不上 WiFi' / 使用者要的是：關機: P(true) 0.06 (gold False)
+BAD noul 'png 轉 svg 怎麼做' / 使用者要的是：SVG 轉 PNG: P(true) 0.56 (gold False)
+OK  noul 'png 轉 svg 怎麼做' / 使用者要的是：PNG 轉 SVG: P(true) 0.78 (gold True)
+OK  noul '今天好累' / 使用者要的是：區域截圖: P(true) 0.00 (gold False)

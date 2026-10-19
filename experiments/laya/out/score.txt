@@ -1,0 +1,306 @@
+60 queries, 22 with a correct recipe, 38 whose answer is NoMatch
+stage 1: Counter({'nomatch': 45, 'clarify': 8, 'direct': 7})
+
+variant | placement | thresholds | cost | LOO cost | Direct 正確 | Direct 錯誤 | Clarify 含正解 | Clarify 不含正解 | NoMatch 正確 | NoMatch 錯誤 | wrong picks on NoMatch queries
+stage 1 only | - | default | 26 | - | 7 | 0 | 6 | 2 | 36 | 9 | 0
+stage 1 + 4B judge (k=3) | - | default | 18 | - | 13 | 0 | 0 | 0 | 38 | 9 | 0
+4B judge placement iii | - | default | 58 | - | 17 | 18 | 0 | 0 | 23 | 2 | 15
+4B judge placement ii | - | default | 58 | - | 17 | 18 | 0 | 0 | 23 | 2 | 15
+C5_en | i | t=0.85 (1 tied; t=0 cost 27) | 22 | 24 | 11 | 0 | 0 | 0 | 38 | 11 | 0
+B5_zh | i | t=0.75 (4 tied; t=0 cost 30) | 25 | 25 | 10 | 1 | 0 | 0 | 38 | 11 | 0
+A3_zh | i | t=0.7 (2 tied; t=0 cost 30) | 23 | 26 | 11 | 1 | 0 | 0 | 38 | 10 | 0
+C3_zh | i | t=0.8 (2 tied; t=0 cost 30) | 24 | 26 | 10 | 0 | 0 | 0 | 38 | 12 | 0
+N3_zh | i | t=0.35 (1 tied; t=0 cost 27) | 24 | 27 | 11 | 2 | 0 | 0 | 38 | 9 | 0
+M3_zh | i | t=0.75 (6 tied; t=0 cost 36) | 29 | 29 | 8 | 1 | 0 | 0 | 38 | 13 | 0
+M3_en | i | t=0.8 (6 tied; t=0 cost 33) | 29 | 29 | 8 | 1 | 0 | 0 | 38 | 13 | 0
+M5_zh | i | t=0.75 (9 tied; t=0 cost 39) | 29 | 29 | 8 | 1 | 0 | 0 | 38 | 13 | 0
+C3_en | i | t=0.8 (3 tied; t=0 cost 24) | 24 | 30 | 10 | 0 | 0 | 0 | 38 | 12 | 0
+C5_zh | i | t=0.9 (2 tied; t=0 cost 27) | 24 | 30 | 10 | 0 | 0 | 0 | 38 | 12 | 0
+A3_en | i | t=0.55 (1 tied; t=0 cost 31) | 25 | 30 | 10 | 1 | 0 | 0 | 38 | 11 | 0
+A5_en | i | t=0.2 (8 tied; t=0 cost 26) | 26 | 30 | 11 | 2 | 0 | 0 | 37 | 10 | 1
+B3_en | i | t=0.75 (4 tied; t=0 cost 30) | 26 | 30 | 11 | 2 | 0 | 0 | 37 | 10 | 1
+P3_zh | i | t=0.9 (1 tied; t=0 cost 33) | 28 | 30 | 8 | 0 | 0 | 0 | 38 | 14 | 0
+B3_zh | i | t=0.8 (2 tied; t=0 cost 30) | 26 | 31 | 11 | 2 | 0 | 0 | 37 | 10 | 1
+A5_zh | i | t=0.65 (9 tied; t=0 cost 29) | 28 | 31 | 10 | 2 | 0 | 0 | 37 | 11 | 1
+P3_en | i | t=0.9 (1 tied; t=0 cost 33) | 28 | 31 | 8 | 0 | 0 | 0 | 38 | 14 | 0
+M5_en | i | t=0.75 (6 tied; t=0 cost 33) | 29 | 32 | 8 | 1 | 0 | 0 | 38 | 13 | 0
+B5_en | i | t=0.85 (6 tied; t=0 cost 30) | 27 | 33 | 9 | 1 | 0 | 0 | 38 | 12 | 0
+N5_zh | i | t=0.85 (2 tied; t=0 cost 36) | 28 | 33 | 8 | 0 | 0 | 0 | 38 | 14 | 0
+N5_en | i | t=0.25 (1 tied; t=0 cost 30) | 27 | 34 | 10 | 3 | 0 | 0 | 38 | 9 | 0
+P5_en | i | t=0.85 (2 tied; t=0 cost 30) | 27 | 35 | 9 | 1 | 0 | 0 | 38 | 12 | 0
+N3_en | i | t=0.35 (1 tied; t=0 cost 31) | 28 | 35 | 9 | 2 | 0 | 0 | 38 | 11 | 0
+P5_zh | i | t=0.8 (3 tied; t=0 cost 30) | 28 | 36 | 9 | 2 | 0 | 0 | 38 | 11 | 0
+V3_en | ii | t=0.3 (3 tied; t=0 cost 58) | 25 | 25 | 15 | 5 | 0 | 0 | 35 | 5 | 3
+V3_zh | ii | t=0.5 (1 tied; t=0 cost 58) | 22 | 27 | 13 | 2 | 0 | 0 | 37 | 8 | 1
+C5_zh | ii | t=0.85 (1 tied; t=0 cost 138) | 33 | 35 | 6 | 1 | 0 | 0 | 38 | 15 | 0
+C3_zh | ii | t=0.85 (1 tied; t=0 cost 138) | 35 | 37 | 5 | 1 | 0 | 0 | 38 | 16 | 0
+C5_zh± | ii | lo=0.85 hi=0.85 (1 tied; t=0 cost 138) | 33 | 38 | 6 | 1 | 0 | 0 | 38 | 15 | 0
+C3_zh± | ii | lo=0.85 hi=0.85 (2 tied; t=0 cost 138) | 35 | 38 | 5 | 1 | 0 | 0 | 38 | 16 | 0
+P5_zh± | ii | lo=0.8 hi=1.01 (2 tied; t=0 cost 150) | 39 | 40 | 0 | 0 | 6 | 2 | 37 | 15 | 0
+B5_en± | ii | lo=0.95 hi=1.01 (1 tied; t=0 cost 144) | 40 | 40 | 0 | 0 | 8 | 4 | 34 | 14 | 0
+C5_en | ii | t=0.85 (1 tied; t=0 cost 144) | 37 | 41 | 7 | 3 | 0 | 0 | 36 | 14 | 2
+C5_en± | ii | lo=0.85 hi=0.9 (2 tied; t=0 cost 144) | 37 | 41 | 5 | 2 | 2 | 1 | 36 | 14 | 1
+A3_zh± | ii | lo=0.95 hi=1.01 (1 tied; t=0 cost 99) | 41 | 41 | 0 | 0 | 5 | 4 | 36 | 15 | 0
+A3_en± | ii | lo=0.9 hi=1.01 (2 tied; t=0 cost 69) | 41 | 42 | 0 | 0 | 6 | 4 | 35 | 15 | 0
+M3_en± | ii | lo=0.9 hi=1.01 (1 tied; t=0 cost 150) | 41 | 42 | 0 | 0 | 3 | 0 | 38 | 19 | 0
+M3_zh± | ii | lo=0.95 hi=1.01 (1 tied; t=0 cost 153) | 42 | 42 | 0 | 0 | 2 | 0 | 38 | 20 | 0
+M5_en± | ii | lo=0.85 hi=1.01 (2 tied; t=0 cost 156) | 42 | 42 | 0 | 0 | 3 | 2 | 37 | 18 | 0
+P5_en± | ii | lo=0.85 hi=1.01 (2 tied; t=0 cost 150) | 42 | 42 | 0 | 0 | 4 | 2 | 36 | 18 | 0
+C3_en | ii | t=0.85 (1 tied; t=0 cost 138) | 39 | 43 | 6 | 3 | 0 | 0 | 36 | 15 | 2
+M5_zh± | ii | lo=0.95 hi=1.01 (1 tied; t=0 cost 168) | 42 | 43 | 0 | 0 | 3 | 1 | 37 | 19 | 0
+N3_zh± | ii | lo=0.8 hi=0.95 (4 tied; t=0 cost 120) | 41 | 44 | 0 | 0 | 3 | 1 | 38 | 18 | 0
+N5_en± | ii | lo=0.75 hi=1.01 (1 tied; t=0 cost 126) | 42 | 44 | 0 | 0 | 3 | 1 | 37 | 19 | 0
+A5_zh± | ii | lo=0.85 hi=1.01 (2 tied; t=0 cost 97) | 43 | 44 | 0 | 0 | 8 | 8 | 31 | 13 | 0
+N3_en± | ii | lo=0.8 hi=1.01 (10 tied; t=0 cost 114) | 43 | 44 | 0 | 0 | 2 | 1 | 37 | 20 | 0
+P3_en | ii | t=0.95 (1 tied; t=0 cost 153) | 44 | 44 | 0 | 0 | 0 | 0 | 38 | 22 | 0
+P5_en | ii | t=0.95 (1 tied; t=0 cost 150) | 44 | 44 | 0 | 0 | 0 | 0 | 38 | 22 | 0
+B5_zh± | ii | lo=0.95 hi=1.01 (2 tied; t=0 cost 138) | 43 | 45 | 0 | 0 | 7 | 6 | 32 | 15 | 0
+P3_zh | ii | t=0.9 (1 tied; t=0 cost 150) | 43 | 45 | 1 | 1 | 0 | 0 | 38 | 20 | 0
+A3_en | ii | t=0.95 (1 tied; t=0 cost 69) | 45 | 45 | 3 | 3 | 0 | 0 | 36 | 18 | 2
+P3_zh± | ii | lo=0.6 hi=1.01 (10 tied; t=0 cost 150) | 40 | 46 | 0 | 0 | 9 | 6 | 33 | 12 | 0
+P3_en± | ii | lo=0.5 hi=1.01 (6 tied; t=0 cost 153) | 41 | 46 | 0 | 0 | 11 | 9 | 30 | 10 | 0
+A5_en | ii | t=0.95 (1 tied; t=0 cost 74) | 43 | 46 | 4 | 3 | 0 | 0 | 36 | 17 | 2
+N3_zh | ii | t=0.95 (2 tied; t=0 cost 120) | 44 | 46 | 0 | 0 | 0 | 0 | 38 | 22 | 0
+N5_en | ii | t=0.75 (1 tied; t=0 cost 126) | 44 | 46 | 2 | 2 | 0 | 0 | 37 | 19 | 1
+M3_en | ii | t=0.9 (1 tied; t=0 cost 150) | 44 | 46 | 1 | 2 | 0 | 0 | 38 | 19 | 0
+N5_zh± | ii | lo=0.9 hi=1.01 (4 tied; t=0 cost 147) | 45 | 46 | 0 | 0 | 0 | 1 | 37 | 22 | 0
+B5_en | ii | t=0.95 (1 tied; t=0 cost 144) | 46 | 46 | 6 | 6 | 0 | 0 | 34 | 14 | 4
+M3_zh | ii | t=0.95 (1 tied; t=0 cost 153) | 46 | 46 | 0 | 2 | 0 | 0 | 38 | 20 | 0
+N3_en | ii | t=0.95 (1 tied; t=0 cost 114) | 44 | 47 | 0 | 0 | 0 | 0 | 38 | 22 | 0
+B3_en± | ii | lo=0.95 hi=1.01 (1 tied; t=0 cost 138) | 47 | 47 | 0 | 0 | 6 | 11 | 29 | 14 | 0
+M5_zh | ii | t=0.95 (1 tied; t=0 cost 168) | 47 | 47 | 1 | 3 | 0 | 0 | 37 | 19 | 1
+C3_en± | ii | lo=0.85 hi=0.9 (2 tied; t=0 cost 138) | 39 | 48 | 4 | 2 | 2 | 1 | 36 | 15 | 1
+A3_zh | ii | t=0.95 (1 tied; t=0 cost 99) | 48 | 48 | 3 | 6 | 0 | 0 | 36 | 15 | 2
+P5_zh | ii | t=0.95 (2 tied; t=0 cost 150) | 44 | 49 | 0 | 0 | 0 | 0 | 38 | 22 | 0
+A5_en± | ii | lo=0.8 hi=1.01 (4 tied; t=0 cost 74) | 40 | 50 | 0 | 0 | 8 | 5 | 34 | 13 | 0
+B3_zh± | ii | lo=0.95 hi=1.01 (2 tied; t=0 cost 141) | 47 | 50 | 0 | 0 | 6 | 10 | 29 | 15 | 0
+N5_zh | ii | t=0.95 (2 tied; t=0 cost 147) | 47 | 50 | 0 | 1 | 0 | 0 | 37 | 22 | 1
+M5_en | ii | t=0.85 (3 tied; t=0 cost 156) | 48 | 50 | 1 | 4 | 0 | 0 | 37 | 18 | 1
+B5_zh | ii | t=0.95 (1 tied; t=0 cost 138) | 54 | 57 | 5 | 8 | 0 | 0 | 32 | 15 | 6
+A5_zh | ii | t=0.85 (1 tied; t=0 cost 97) | 53 | 60 | 7 | 9 | 0 | 0 | 31 | 13 | 7
+B3_zh | ii | t=0.95 (1 tied; t=0 cost 141) | 66 | 66 | 4 | 12 | 0 | 0 | 29 | 15 | 9
+B3_en | ii | t=0.95 (1 tied; t=0 cost 138) | 67 | 67 | 4 | 13 | 0 | 0 | 29 | 14 | 9
+V3_zh | iii | t=0.55 (3 tied; t=0 cost 58) | 18 | 25 | 15 | 2 | 0 | 0 | 37 | 6 | 1
+C5_zh | iii | t=0.9 (2 tied; t=0 cost 132) | 25 | 25 | 10 | 1 | 0 | 0 | 38 | 11 | 0
+C3_zh | iii | t=0.9 (2 tied; t=0 cost 132) | 27 | 27 | 9 | 1 | 0 | 0 | 38 | 12 | 0
+V3_en | iii | t=0.95 (1 tied; t=0 cost 58) | 18 | 28 | 13 | 0 | 0 | 0 | 38 | 9 | 0
+P3_zh | iii | t=0.9 (1 tied; t=0 cost 138) | 28 | 30 | 8 | 0 | 0 | 0 | 38 | 14 | 0
+P3_en | iii | t=0.95 (1 tied; t=0 cost 141) | 30 | 30 | 7 | 0 | 0 | 0 | 38 | 15 | 0
+P5_en | iii | t=0.95 (1 tied; t=0 cost 138) | 30 | 30 | 7 | 0 | 0 | 0 | 38 | 15 | 0
+M3_en | iii | t=0.9 (1 tied; t=0 cost 138) | 29 | 31 | 8 | 1 | 0 | 0 | 38 | 13 | 0
+M3_zh | iii | t=0.95 (1 tied; t=0 cost 144) | 31 | 31 | 7 | 1 | 0 | 0 | 38 | 14 | 0
+N3_zh | iii | t=0.85 (4 tied; t=0 cost 115) | 30 | 32 | 8 | 2 | 0 | 0 | 38 | 12 | 0
+N5_en | iii | t=0.8 (3 tied; t=0 cost 117) | 32 | 32 | 8 | 2 | 0 | 0 | 37 | 13 | 1
+M5_zh | iii | t=0.95 (1 tied; t=0 cost 153) | 32 | 32 | 8 | 2 | 0 | 0 | 37 | 13 | 1
+N3_en | iii | t=0.95 (1 tied; t=0 cost 103) | 30 | 33 | 7 | 0 | 0 | 0 | 38 | 15 | 0
+A3_en | iii | t=0.95 (1 tied; t=0 cost 65) | 33 | 33 | 9 | 3 | 0 | 0 | 36 | 12 | 2
+P5_zh | iii | t=0.9 (1 tied; t=0 cost 138) | 29 | 34 | 8 | 1 | 0 | 0 | 38 | 13 | 0
+M5_en | iii | t=0.85 (2 tied; t=0 cost 141) | 33 | 35 | 8 | 3 | 0 | 0 | 37 | 12 | 1
+B5_en | iii | t=0.95 (1 tied; t=0 cost 138) | 35 | 35 | 11 | 5 | 0 | 0 | 34 | 10 | 4
+A5_en | iii | t=0.95 (1 tied; t=0 cost 69) | 33 | 36 | 9 | 3 | 0 | 0 | 36 | 12 | 2
+N5_zh | iii | t=0.95 (2 tied; t=0 cost 137) | 33 | 36 | 7 | 1 | 0 | 0 | 37 | 15 | 1
+A3_zh | iii | t=0.95 (1 tied; t=0 cost 95) | 36 | 36 | 9 | 6 | 0 | 0 | 36 | 9 | 2
+C5_en | iii | t=0.9 (1 tied; t=0 cost 135) | 28 | 37 | 10 | 2 | 0 | 0 | 37 | 11 | 1
+C3_en | iii | t=0.95 (2 tied; t=0 cost 129) | 30 | 37 | 7 | 0 | 0 | 0 | 38 | 15 | 0
+B5_zh | iii | t=0.95 (1 tied; t=0 cost 135) | 43 | 46 | 10 | 7 | 0 | 0 | 32 | 11 | 6
+A5_zh | iii | t=0.95 (1 tied; t=0 cost 92) | 44 | 50 | 8 | 6 | 0 | 0 | 33 | 13 | 5
+B3_zh | iii | t=0.95 (1 tied; t=0 cost 135) | 56 | 56 | 9 | 12 | 0 | 0 | 29 | 10 | 9
+B3_en | iii | t=0.95 (1 tied; t=0 cost 132) | 57 | 57 | 9 | 13 | 0 | 0 | 29 | 9 | 9
+
+Over-eagerness, every query handed to stage 2 with no threshold (t=0): wrong picks among the NoMatch queries
+  4B judge (top 3): 15/38
+  A3_zh: 24/38
+  A3_en: 15/38
+  A5_zh: 23/38
+  A5_en: 15/38
+  B3_zh: 38/38
+  B3_en: 38/38
+  B5_zh: 38/38
+  B5_en: 38/38
+  N3_zh: 30/38
+  N3_en: 25/38
+  N5_zh: 34/38
+  N5_en: 30/38
+  M3_zh: 38/38
+  M3_en: 38/38
+  M5_zh: 38/38
+  M5_en: 38/38
+  C3_zh: 38/38
+  C3_en: 38/38
+  C5_zh: 38/38
+  C5_en: 38/38
+  P3_zh: 38/38
+  P3_en: 38/38
+  P5_zh: 38/38
+  P5_en: 38/38
+
+Per-entry: best placement-(i) and placement-(ii) variant by LOO cost, against stage 1 + 4B judge
+
+[C5_en placement i, t=0.85, cost 22, LOO 24]
+  r004 +0 'png 轉 svg 怎麼做' answers=NoMatch: judge NoMatch -> laya NoMatch
+  r008 +2 'WiFi 密碼是多少' answers=['tldr/nmcli-device/print-the-password-and-qr-code']: judge Direct tldr/nmcli-device/print-the-password-and-qr-code -> laya NoMatch
+  r010 +0 '截圖存去哪了' answers=['hyprland-bind/screenshot-area']: judge NoMatch -> laya NoMatch
+  r012 +0 '解壓縮這個' answers=NoMatch: judge NoMatch -> laya NoMatch
+  r028 +2 '清一下 pacman 的快取' answers=['tldr/pacman/empty-the-entire-pacman-cache']: judge Direct tldr/pacman/empty-the-entire-pacman-cache -> laya NoMatch
+  r046 +0 '怎麼把視窗移到另一個工作區' answers=['hyprland-bind/move-to-workspace']: judge Direct hyprland-bind/move-to-workspace -> laya Direct hyprland-bind/move-to-workspace
+  r058 +0 'convert svg to png' answers=['svg-to-png']: judge Direct svg-to-png -> laya Direct svg-to-png
+
+[V3_zh placement iii, t=0.55, cost 18, LOO 25]
+  r004 +0 'png 轉 svg 怎麼做' answers=NoMatch: judge NoMatch -> laya NoMatch
+  r010 +0 '截圖存去哪了' answers=['hyprland-bind/screenshot-area']: judge NoMatch -> laya NoMatch
+  r012 +0 '解壓縮這個' answers=NoMatch: judge NoMatch -> laya NoMatch
+  r029 +1 '更新系統' answers=['tldr/pacman/synchronize-and-update-all-packages']: judge NoMatch -> laya Direct tldr/steamos-update/update-the-operating-system
+  r042 -2 '這張照片縮成一半大小' answers=['tldr/magick-convert/scale-an-image-to-50-of']: judge NoMatch -> laya Direct tldr/magick-convert/scale-an-image-to-50-of
+  r046 +0 '怎麼把視窗移到另一個工作區' answers=['hyprland-bind/move-to-workspace']: judge Direct hyprland-bind/move-to-workspace -> laya Direct hyprland-bind/move-to-workspace
+  r051 +3 '復原剛剛那個' answers=NoMatch: judge NoMatch -> laya Direct tldr/vim/enter-normal-mode-and-undo-the
+  r052 -2 '防火牆有開嗎' answers=['tldr/ufw-status/show-whether-the-firewall-is-active']: judge NoMatch -> laya Direct tldr/ufw-status/show-whether-the-firewall-is-active
+  r058 +0 'convert svg to png' answers=['svg-to-png']: judge Direct svg-to-png -> laya Direct svg-to-png
+
+[V3_en placement ii, t=0.3, cost 25, LOO 25]
+  r002 +2 'logo.svg 給我一張 512 寬的 png' answers=['svg-to-png']: judge Direct svg-to-png -> laya NoMatch
+  r004 +0 'png 轉 svg 怎麼做' answers=NoMatch: judge NoMatch -> laya NoMatch
+  r006 +2 'csie 的網路一直斷' answers=['wifi-diagnose']: judge Direct wifi-diagnose -> laya NoMatch
+  r010 +0 '截圖存去哪了' answers=['hyprland-bind/screenshot-area']: judge NoMatch -> laya NoMatch
+  r011 +1 '解壓縮這個' answers=['tldr/tar/extract-a-compressed-archive-file-into']: judge NoMatch -> laya Direct tldr/brotli/decompress-a-file-creating-an-uncompress
+  r012 +3 '解壓縮這個' answers=NoMatch: judge NoMatch -> laya Direct tldr/brotli/decompress-a-file-creating-an-uncompress
+  r029 +1 '更新系統' answers=['tldr/pacman/synchronize-and-update-all-packages']: judge NoMatch -> laya Direct tldr/steamos-update/update-the-operating-system
+  r033 -2 '哪個程式佔了 8080 port' answers=['tldr/lsof/find-the-process-that-opened-a']: judge NoMatch -> laya Direct tldr/lsof/find-the-process-that-opened-a
+  r038 -2 '下載這個 YouTube 影片的音訊' answers=['tldr/yt-dlp/extract-audio-from-a-video-requires']: judge NoMatch -> laya Direct tldr/yt-dlp/extract-audio-from-a-video-requires
+  r042 -2 '這張照片縮成一半大小' answers=['tldr/magick-convert/scale-an-image-to-50-of']: judge NoMatch -> laya Direct tldr/magick-convert/scale-an-image-to-50-of
+  r046 +0 '怎麼把視窗移到另一個工作區' answers=['hyprland-bind/move-to-workspace']: judge Direct hyprland-bind/move-to-workspace -> laya Direct hyprland-bind/move-to-workspace
+  r050 +3 '用 ssh 連到實驗室的機器' answers=NoMatch: judge NoMatch -> laya Direct tldr/tailscale-ssh/ssh-to-a-specific-host-which
+  r051 +3 '復原剛剛那個' answers=NoMatch: judge NoMatch -> laya Direct tldr/vim/enter-normal-mode-and-undo-the
+  r052 -2 '防火牆有開嗎' answers=['tldr/ufw-status/show-whether-the-firewall-is-active']: judge NoMatch -> laya Direct tldr/ufw-status/show-whether-the-firewall-is-active
+  r058 +0 'convert svg to png' answers=['svg-to-png']: judge Direct svg-to-png -> laya Direct svg-to-png
+
+Focus entries, every variant at t=0 (pure argmax), placement ii:
+     4B judge (top 3): none
+  r004 'png 轉 svg 怎麼做' answers=NoMatch
+     A3_zh: svg-to-png 0.459
+     A3_en: svg-to-png 0.394
+     A5_zh: svg-to-png 0.410
+     A5_en: none 0.420
+     B3_zh: svg-to-png 0.590
+     B3_en: svg-to-png 0.624
+     B5_zh: svg-to-png 0.599
+     B5_en: svg-to-png 0.684
+     N3_zh: svg-to-png 0.307
+     N3_en: svg-to-png 0.309
+     N5_zh: tldr/circo/render-the-output-in-ps-pdf 0.253
+     N5_en: tldr/circo/render-the-output-in-ps-pdf 0.233
+     M3_zh: tldr/svgtopam/convert-an-svg-file-to-netpbm 0.518
+     M3_en: tldr/svgtopam/convert-an-svg-file-to-netpbm 0.480
+     M5_zh: tldr/svgtopam/convert-an-svg-file-to-netpbm 0.257
+     M5_en: tldr/circo/render-the-output-in-ps-pdf 0.275
+     C3_zh: tldr/ksvgtopng5/convert-an-svg-file-should-be 0.750
+     C3_en: svg-to-png 0.776
+     C5_zh: tldr/ksvgtopng5/convert-an-svg-file-should-be 0.750
+     C5_en: svg-to-png 0.776
+     P3_zh: tldr/ksvgtopng5/convert-an-svg-file-should-be 0.739
+     P3_en: tldr/ksvgtopng5/convert-an-svg-file-should-be 0.767
+     P5_zh: tldr/ksvgtopng5/convert-an-svg-file-should-be 0.739
+     P5_en: tldr/ksvgtopng5/convert-an-svg-file-should-be 0.767
+     4B judge (top 3): none
+  r010 '截圖存去哪了' answers=['hyprland-bind/screenshot-area']
+     A3_zh: none 0.710
+     A3_en: none 0.906
+     A5_zh: none 0.370
+     A5_en: none 0.525
+     B3_zh: hyprland-bind/screenshot-area 0.790
+     B3_en: hyprland-bind/screenshot-area 0.522
+     B5_zh: hyprland-bind/screenshot-area 0.805
+     B5_en: hyprland-bind/screenshot-area 0.807
+     N3_zh: tldr/grim/screenshot-and-copy-the-image-to 0.402
+     N3_en: tldr/grim/screenshot-and-copy-the-image-to 0.397
+     N5_zh: hyprland-bind/screenshot-flameshot 0.225
+     N5_en: hyprland-bind/screenshot-flameshot 0.360
+     M3_zh: tldr/grim/screenshot-and-copy-the-image-to 0.700
+     M3_en: tldr/grim/screenshot-and-copy-the-image-to 0.439
+     M5_zh: hyprland-bind/screenshot-screen 0.332
+     M5_en: hyprland-bind/screenshot-flameshot 0.467
+     C3_zh: hyprland-bind/screenshot-area 0.272
+     C3_en: hyprland-bind/screenshot-area 0.178
+     C5_zh: hyprland-bind/screenshot-area 0.272
+     C5_en: hyprland-bind/screenshot-area 0.178
+     P3_zh: tldr/grim/screenshot-and-copy-the-image-to 0.140
+     P3_en: tldr/grim/screenshot-and-copy-the-image-to 0.139
+     P5_zh: tldr/grim/screenshot-and-copy-the-image-to 0.140
+     P5_en: tldr/grim/screenshot-and-copy-the-image-to 0.139
+     4B judge (top 3): tldr/brotli/decompress-a-file-creating-an-uncompress
+  r012 '解壓縮這個' answers=NoMatch
+     A3_zh: tldr/brotli/decompress-a-file-creating-an-uncompress 0.946
+     A3_en: none 0.590
+     A5_zh: tldr/brotli/decompress-a-file-creating-an-uncompress 0.667
+     A5_en: none 0.719
+     B3_zh: tldr/brotli/decompress-a-file-creating-an-uncompress 0.976
+     B3_en: tldr/brotli/decompress-a-file-creating-an-uncompress 0.975
+     B5_zh: tldr/brotli/decompress-a-file-creating-an-uncompress 0.969
+     B5_en: tldr/brotli/decompress-a-file-creating-an-uncompress 0.890
+     N3_zh: tldr/brotli/decompress-a-file-creating-an-uncompress 0.345
+     N3_en: svg-to-png 0.460
+     N5_zh: none 0.531
+     N5_en: svg-to-png 0.408
+     M3_zh: svg-to-png 0.743
+     M3_en: svg-to-png 0.700
+     M5_zh: svg-to-png 0.685
+     M5_en: svg-to-png 0.433
+     C3_zh: svg-to-png 0.267
+     C3_en: tldr/brotli/decompress-a-file-creating-an-uncompress 0.507
+     C5_zh: svg-to-png 0.267
+     C5_en: tldr/uncompress/uncompress-files-verbosely-write-to-stde 0.618
+     P3_zh: tldr/brotli/decompress-a-file-creating-an-uncompress 0.183
+     P3_en: tldr/zmore/open-a-compressed-file 0.351
+     P5_zh: tldr/uncompress/uncompress-files-verbosely-write-to-stde 0.296
+     P5_en: tldr/uncompress/uncompress-files-verbosely-write-to-stde 0.757
+     4B judge (top 3): hyprland-bind/move-to-workspace
+  r046 '怎麼把視窗移到另一個工作區' answers=['hyprland-bind/move-to-workspace']
+     A3_zh: none 0.348
+     A3_en: none 0.396
+     A5_zh: hyprland-bind/move-to-workspace 0.929
+     A5_en: hyprland-bind/move-to-workspace 0.875
+     B3_zh: hyprland-bind/move-to-special-workspace 0.543
+     B3_en: hyprland-bind/move-to-special-workspace 0.493
+     B5_zh: hyprland-bind/move-to-workspace 0.269
+     B5_en: hyprland-bind/workspace-next 0.253
+     N3_zh: hyprland-bind/move-to-workspace 0.495
+     N3_en: hyprland-bind/move-to-special-workspace 0.350
+     N5_zh: hyprland-bind/move-to-workspace 0.668
+     N5_en: hyprland-bind/move-to-workspace 0.751
+     M3_zh: hyprland-bind/move-to-workspace 0.439
+     M3_en: hyprland-bind/move-to-special-workspace 0.736
+     M5_zh: hyprland-bind/move-to-workspace 0.256
+     M5_en: hyprland-bind/workspace-next 0.319
+     C3_zh: hyprland-bind/workspace-next 0.793
+     C3_en: hyprland-bind/workspace-next 0.789
+     C5_zh: hyprland-bind/workspace-next 0.793
+     C5_en: hyprland-bind/workspace-next 0.789
+     P3_zh: hyprland-bind/move-to-special-workspace 0.481
+     P3_en: hyprland-bind/move-to-special-workspace 0.536
+     P5_zh: hyprland-bind/move-to-special-workspace 0.481
+     P5_en: hyprland-bind/move-to-special-workspace 0.536
+     4B judge (top 3): svg-to-png
+  r058 'convert svg to png' answers=['svg-to-png']
+     A3_zh: tldr/ksvgtopng5/convert-an-svg-file-should-be 0.493
+     A3_en: none 0.652
+     A5_zh: none 0.259
+     A5_en: none 0.380
+     B3_zh: tldr/ksvgtopng5/convert-an-svg-file-should-be 0.706
+     B3_en: tldr/ksvgtopng5/convert-an-svg-file-should-be 0.563
+     B5_zh: tldr/ksvgtopng5/convert-an-svg-file-should-be 0.281
+     B5_en: tldr/pdftocairo/convert-to-png-with-200ppi-resolution 0.287
+     N3_zh: svg-to-png 0.359
+     N3_en: svg-to-png 0.351
+     N5_zh: tldr/svgtopam/convert-an-svg-file-to-netpbm 0.222
+     N5_en: svg-to-png 0.274
+     M3_zh: tldr/svgtopam/convert-an-svg-file-to-netpbm 0.584
+     M3_en: tldr/svgtopam/convert-an-svg-file-to-netpbm 0.451
+     M5_zh: tldr/svgtopam/convert-an-svg-file-to-netpbm 0.267
+     M5_en: svg-to-png 0.293
+     C3_zh: svg-to-png 0.841
+     C3_en: svg-to-png 0.886
+     C5_zh: svg-to-png 0.841
+     C5_en: svg-to-png 0.886
+     P3_zh: tldr/ksvgtopng5/convert-an-svg-file-should-be 0.867
+     P3_en: tldr/ksvgtopng5/convert-an-svg-file-should-be 0.866
+     P5_zh: tldr/ksvgtopng5/convert-an-svg-file-should-be 0.867
+     P5_en: tldr/ksvgtopng5/convert-an-svg-file-should-be 0.866

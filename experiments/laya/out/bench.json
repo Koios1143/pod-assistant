@@ -1,0 +1,51 @@
+{
+ "threads": 14,
+ "load_s": 3.9930235700012418,
+ "maxrss_before_load_mib": 510.3046875,
+ "maxrss_after_load_mib": 2688.07421875,
+ "maxrss_end_mib": 2688.07421875,
+ "rounds": 5,
+ "queries": 60,
+ "A5_zh (1 choice, 6 options)": {
+  "n": 300,
+  "median_ms": 266.3180904928595,
+  "p90_ms": 317.24433800263796,
+  "max_ms": 435.955698005273,
+  "round_medians_ms": [
+   244.8,
+   252.6,
+   284.2,
+   248.8,
+   281.0
+  ],
+  "median_input_tokens": 216.0
+ },
+ "B3_zh (1 choice, 3 options)": {
+  "n": 300,
+  "median_ms": 185.43656050314894,
+  "p90_ms": 230.99830601131544,
+  "max_ms": 524.9324189935578,
+  "round_medians_ms": [
+   173.0,
+   182.7,
+   187.7,
+   174.3,
+   194.3
+  ],
+  "median_input_tokens": 140.5
+ },
+ "C5_zh (5 noul)": {
+  "n": 300,
+  "median_ms": 425.87003700464265,
+  "p90_ms": 538.1225150049431,
+  "max_ms": 617.5441420054995,
+  "round_medians_ms": [
+   369.4,
+   412.7,
+   438.4,
+   402.7,
+   437.3
+  ],
+  "median_input_tokens": 384.0
+ }
+}
