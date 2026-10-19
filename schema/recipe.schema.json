@@ -1284,7 +1284,7 @@
             "type": "string"
           },
           "maxItems": 10,
-          "minItems": 3,
+          "minItems": 1,
           "title": "Examples",
           "type": "array"
         },

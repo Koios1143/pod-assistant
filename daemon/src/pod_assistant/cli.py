@@ -42,7 +42,10 @@ def cmd_recipe_lint(args: argparse.Namespace) -> int:
     for f in result.findings:
         where = _display(f.path, root) + (f":{f.loc}" if f.loc else "")
         print(f"{where}: {_SEVERITY_ZH[f.severity]} [{f.code}] {f.message}")
-    print(f"共檢查 {result.files} 個檔案：{len(result.errors)} 個錯誤、{len(result.warnings)} 個警告")
+    summary = f"共檢查 {result.files} 個檔案：{len(result.errors)} 個錯誤、{len(result.warnings)} 個警告"
+    if result.awaiting_examples:
+        summary += f"、{result.awaiting_examples} 份 recipe 待 LLM 增補 examples"
+    print(summary)
     return 1 if result.errors else 0
 
 

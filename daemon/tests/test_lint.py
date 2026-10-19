@@ -155,3 +155,14 @@ def test_models_round_trip_aliases():
     dumped = recipe.model_dump(by_alias=True, exclude_none=True)
     assert dumped["run"]["argv"][1] == {"if": "width", "argv": ["-w", "{width}"]}
     assert dumped["schema"] == 1
+
+
+def test_imported_recipe_may_have_one_example_but_curated_may_not(write):
+    one = '["轉檔"]'
+    imported = mutate(mutate(COMMAND, '["轉檔", "幫我轉檔", "convert it"]', one), 'trust   = "curated"', 'trust   = "imported"')
+    imported = mutate(imported, 'type = "manual"', 'type = "tldr"\ngenerated_at = 2026-01-01T00:00:00+08:00')
+    result = lint.lint_paths([write("imp.toml", imported)])
+    assert result.errors == []
+    assert result.awaiting_examples == 1
+    curated = mutate(COMMAND, '["轉檔", "幫我轉檔", "convert it"]', one)
+    assert "examples-count" in codes(lint.lint_paths([write("cur.toml", curated)]), "error")

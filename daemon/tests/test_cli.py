@@ -62,3 +62,9 @@ def test_eval_recall_reports_every_tokenizer_and_the_context_caveat(capsys):
 
 def test_eval_recall_rejects_malformed_weights(capsys):
     assert main(["eval", "recall", "--weights", "1,2"]) == 2
+
+
+def test_lint_summary_counts_recipes_awaiting_examples(write, capsys):
+    text = mutate(mutate(COMMAND, '["轉檔", "幫我轉檔", "convert it"]', '["轉檔"]'), 'trust   = "curated"', 'trust   = "draft"')
+    assert main(["recipe", "lint", str(write("d.toml", text))]) == 0
+    assert "1 份 recipe 待 LLM 增補 examples" in capsys.readouterr().out

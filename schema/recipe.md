@@ -417,6 +417,8 @@ LLM 不只在使用者發問時才出現；匯入和更新 recipe 時也會用�
 
 - 個人 recipe 優先：`private_data/recipes/` 與 `recipes/` 有相同 id 時，以 private 為準
 - `match.examples` 3–10 句；`keywords` 必填；`negative` 選填
+- examples 的下限只對 `curated` 強制 3 句（lint 報錯）；`config`／`imported`／`draft` 在 LLM 增補前（§13）
+  只需要 1 句，lint 不逐檔警告，只在摘要列出「N 份 recipe 待 LLM 增補 examples」；上限 10 句對所有人適用
 - slot 的 `from` 先不加入信心概念：候選不只一個就 `ask`
 - 操作紀錄先只處理命令列；undo 只在使用者要求時提案（§11）
 - `say` 先用完整的 `{ tag, text }` 寫法，之後再看要不要簡化

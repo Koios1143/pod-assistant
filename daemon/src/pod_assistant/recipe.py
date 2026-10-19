@@ -77,7 +77,7 @@ class MatchContext(StrictModel):
 
 
 class Match(StrictModel):
-    examples: list[Text] = Field(min_length=3, max_length=10)
+    examples: list[Text] = Field(min_length=1, max_length=10)
     keywords: list[Text] = Field(min_length=1)
     negative: list[Text] = []
     context: MatchContext | None = None

@@ -117,10 +117,18 @@ def known_ids(roots: Iterable[Path]) -> set[str]:
     return result.raw_ids | {item.recipe.id for item in result.loaded}
 
 
+MIN_EXAMPLES = 3
+
+
+def needs_examples(recipe: RecipeBase) -> bool:
+    return len(recipe.match.examples) < MIN_EXAMPLES
+
+
 @dataclass
 class LintResult:
     files: int
     findings: list[Finding]
+    awaiting_examples: int = 0
 
     @property
     def errors(self) -> list[Finding]:
@@ -139,7 +147,8 @@ def lint_paths(paths: Iterable[Path], reference_roots: Iterable[Path] = ()) -> L
     for item in corpus.items:
         for fn in CHECKS:
             findings.extend(fn(item, corpus))
-    return LintResult(len(files), findings)
+    awaiting = sum(1 for i in corpus.items if i.recipe.trust != "curated" and needs_examples(i.recipe))
+    return LintResult(len(files), findings, awaiting)
 
 
 def walk(node: Any, loc: tuple = (), key: str = "") -> Iterator[tuple[tuple, str, Any]]:
@@ -251,6 +260,15 @@ def risk_confirm(item: Loaded, corpus: Corpus) -> Iterable[Finding]:
     if item.recipe.trust in ("imported", "draft") and risk.confirm == "never":
         yield item.finding(
             "warning", "untrusted-never", f"trust = {item.recipe.trust} 一律視為 confirm = \"always\"，\"never\" 不會生效", ("risk", "confirm")
+        )
+
+
+@check
+def curated_examples(item: Loaded, corpus: Corpus) -> Iterable[Finding]:
+    # 其他 trust 的 recipe 在 LLM 增補前可以只有 1 句（spec 已決定），所以只擋 curated。
+    if item.recipe.trust == "curated" and needs_examples(item.recipe):
+        yield item.finding(
+            "error", "examples-count", f"curated 的 match.examples 至少 {MIN_EXAMPLES} 句", ("match", "examples")
         )
 
 
