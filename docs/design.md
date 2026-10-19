@@ -108,6 +108,19 @@ LLM 不是被省掉，而是被移到便宜的位置：
 模型整理成 draft → 使用者確認後存進 `private_data/recipes/learned/`（trust = curated）。
 學術上可對照 Voyager（skill library）與 LATM（LLMs as Tool Makers）。
 
+依 kind 期待不同（2026-10-19 討論）：command、answer 可以從一次成功的經驗整理出來；
+playbook 不期待 4B 模型一次寫出整份，因為收集什麼、規則的 regex、步驟順序都不是一次經驗看得出來的，
+lint 也只能擋格式錯誤，擋不了語意錯誤。playbook 改成**一條規則一條規則長大**：
+
+```
+規則都沒命中 → interpret 讀 log，找到原因並引用原文的證據行
+→ 使用者確認原因正確
+→ Pod 提議把證據行變成一條新的 rule case ＋一個結論，加進這份 playbook（draft，需確認）
+→ 下次同樣的問題由規則直接命中，不用模型
+```
+
+模型每次只做一件小事；同一個問題第二次發生就不需要 LLM。全新的 playbook 由使用者手寫，或交給地堡起草。
+
 ### 假想案例
 - **查事實**「我的顯卡是什麼」→ 查 facts → 套模板回答
 - **要我做**（反白 `logo.svg`）「把這個轉成 png」→ 召回 svg-to-png → slot 從 selection 填好 →
