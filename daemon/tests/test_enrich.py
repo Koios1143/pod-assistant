@@ -151,7 +151,7 @@ def test_plan_filters_by_source_ids_and_limit(dirs, corpus):
 def test_s2twp_keeps_words_taiwan_already_uses():
     assert enrich.to_taiwan("默认 信息 文件") == "預設 資訊 檔案"
     assert enrich.to_taiwan("清單項目 說明文件") == "清單項目 說明文件"
-    assert enrich.to_taiwan("有什麼參數 把兩個檔案連接起來") == "有什麼參數 把兩個檔案連接起來"
+    assert enrich.to_taiwan("有什麼參數 把兩個檔案連接起來 列出這種類型的檔案") == "有什麼參數 把兩個檔案連接起來 列出這種類型的檔案"
     assert enrich.to_taiwan("列出目前的會話") == "列出目前的工作階段"
 
 
