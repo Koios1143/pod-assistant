@@ -575,9 +575,58 @@ LLM 不只在使用者發問時才出現；匯入和更新 recipe 時也會用�
 | 補齊 `examples` 到 5–8 句（繁中為主） | 匯入的、從設定產生的 |
 | 補齊 `keywords`（含中文同義詞） | 同上 |
 | 翻譯或撰寫 `title`、`summary` | tldr（英文原文保留在 examples） |
-| 撰寫 `explain.concept` | 有需要時 |
+| ~~撰寫 `explain.concept`~~ | 這一輪不做：模型會把事實寫錯（instruct 說 tar 是「壓縮」），而解說正是使用者學東西的地方 |
 
-產出的欄位以內容雜湊快取：來源沒變就不重新產生，update 只處理有變動的 recipe。
+### 實作（2026-10-20，`pod-dev enrich`，`daemon/src/pod_assistant/enrich.py`、`overlay.py`）
+
+- 匯入器會整個重建輸出目錄，所以增補不寫回 recipe，而是另存 overlay：
+  `private_data/enrich/<與 private_data/recipes/ 相同的相對路徑>.toml`。內容是 `[enrich]`（`source_hash`、`model`、`generated_at`）
+  加上增補的欄位；pydantic 只允許 `title`、`summary`、`match.examples`、`match.keywords`，其他欄位（run、slots、risk、trust、explain……）讀檔時就被拒絕
+- `source_hash` 是送進提示的 recipe 欄位（id、kind、title、summary、examples、keywords、指令、快捷鍵）的雜湊。
+  雜湊相同才套用；不同就忽略，`pod-dev recipe lint` 在摘要列出「N 份 recipe 改過了，待重新增補」。只有 `config`／`imported` 會套用，`curated` 永遠不套用
+- 合併：`title`、`summary` 取代，被取代的原文留在 examples；examples 是原本的在前，加上產生的，去重、最多 10 句；keywords 取聯集；trust 不變
+- 產生：每份 recipe 一次請求，`response_format` 用 JSON schema 約束（llama-server 要 `reasoning_format: "none"`）。
+  已經是中文的 title／summary（hyprland 模板、tldr 的 zh_TW 頁）是人寫的，只補 examples 與 keywords。
+  每個字串都經過 OpenCC `s2twp`，再丟掉沒有中文的、太長的、抄標題或原本例句的，去重
+- s2twp 把模型本來就寫對的台灣用語也換掉，所以「項目」「說明文件」「參數」「連接」「類型」先保護起來；s2twp 不認得的「會話」改成「工作階段」。
+  「文件」仍會變成「檔案」，意思是說明文件時就不對（試跑 992 份裡約 12 份）
+- 冪等、可續跑：每份完成就原子寫入（暫存檔＋rename），重跑時雜湊相同的跳過；改一份 recipe 只重做那一份（實測）。
+  沒插電（Mains 電源 online ≠ 1）拒絕執行，除非 `--force`。選項：`--source`、`--ids`、`--ids-from`、`--limit`、`--dry-run`、`--workers`、`--url`
+- 模型服務：`--parallel 16`、每個 slot 2048 token、q8_0 KV cache、`--cache-ram 0`。
+  llama-server 預設的 8 GiB 主記憶體 prompt cache 在試跑時長到 7.7 GB RSS，機器開始 swap、生成掉到 1 token/s，最後被 OOM killer 停掉；關掉後 RSS 穩定在約 1 GB
+
+### 試跑（2026-10-20）
+
+範圍：hyprland 全部 52、navi 全部 237、`eval/router.jsonl` 每句在目前 router 下 FTS 與語意各前 10 名的 recipe（553 份）、
+另外隨機 200 份 tldr（seed 20261019），共 992 份。
+
+- 速度（RTX 4060，16 個請求同時）：每分鐘 149 份、生成 424 token/s（每份約 170 token）、失敗 0；GPU 使用率 87–91%，
+  VRAM 5.1 GB，llama-server RSS 最高 1.07 GB。以這個速度，剩下的 7847 份 tldr 約 53 分鐘，全部 8839 份從頭約 60 分鐘
+  （llama-swap 若還是 `--parallel 1`，每分鐘約 27 份，約 5.5 小時）。之後的 `pod-dev index build` 每份約 7.9 句新文字，
+  CPU embedding 每秒 20 句：992 份是 7794 句、6.5 分鐘；全部約再 52 分鐘
+- 品質（抽 20 份逐句看）：title／summary 意思錯的 1 份（gpg clearsign 寫成「清單簽署」），其餘對但有幾份生硬；
+  例句約 120 句裡意思錯的約 8 句（7%，例如 killall 寫成「把 firefox 的執行檔殺掉」、tldr 說明頁寫成「看看容器內容」），
+  不通順的約 8 句；20 份裡 9 份至少有一處意思錯，算上生硬的約 15 份。殘留的大陸用語少：「套接字」「配置」「全域性」各幾份
+- 評估（`pod-dev eval route --judge --accept eval/router-accept.json`，標記二；`--enrich` 套用增補）：
+
+| | 只有規則，目前門檻 | ＋模型，目前門檻 | 只有規則，掃到的最低點 | ＋模型，掃到的最低點 |
+|---|---|---|---|---|
+| 不套用 | 26 | **18** | 25 | 18 |
+| 套用（title、summary、examples、keywords） | 47 | 61 | 33 | 36（`C_abs` 0.925、`C_min` 0.925） |
+| 只套用 title、summary、keywords | 36 | 32 | 29 | 24 |
+
+  - 變好的 5 句都是標記二認可的 tldr：r024 電池、r033 8080 port、r038 YouTube 音訊、r042 照片縮一半、r052 防火牆
+  - 變差的：r006（bm25 隨語料改變，FTS 不再 Direct）以及 16 句原本 NoMatch 的句子變成 Direct 到某份 tldr／navi。
+    其中約 6 句其實做得到（r014 nvidia-smi、r026 df、r036 ffmpeg 轉 gif、r040 soffice、r041 pdfunite、r050 ssh），只是不在標記二裡；
+    約 12 句是真的錯（r029「更新系統」選 steamos-update、r047「這個指令什麼意思」選 winicontoppm 的說明頁、r059「wifi」選開關 Wi-Fi……）
+  - 原因：中文的 title 與例句讓評估句附近的 tldr cosine 變高，40 句「recipe 尚未寫」的句子大多從 NoMatch 進到 Clarify，
+    模型又很願意選「看起來相關」的那份（§12）。只留 title／summary 也一樣變差，所以不只是例句的問題
+  - 限制：只有試跑的 992 份有增補，而且刻意挑了評估句的候選；全部跑完時其他 tldr 也會變成中文，負例被搶走的機會只會更多。
+    標記二是在增補前、以當時的候選標的
+
+決定（2026-10-20）：overlay 照樣產生、lint 照樣檢查，但 **router 預設不套用**（daemon、`eval recall`、`eval route`；
+要比較時加 `--enrich`，`pod-dev serve --enrich` 也可以）。`index build` 兩種文字都算，切換不用等。
+要讓增補進 router，得先處理模型判斷太願意選的問題（或補 curated recipe 讓負例變少），再用 `--enrich --grid` 重掃。
 
 ## 已決定
 
@@ -631,6 +680,9 @@ LLM 不只在使用者發問時才出現；匯入和更新 recipe 時也會用�
   組合方式與門檻見 §12「兩路都有時」；向量快取只是快取，可刪掉重建
 - 階段二的小模型判斷（2026-10-19）：只在規則判成 Clarify 時呼叫，候選取前 3 名，門檻不變；模型的 slot 值當不可信輸入檢查；
   模型不通時退回讓使用者選。模型給的 path／string 值必須逐字出現在句子或情境裡，用了模型的值就一定要確認（§12）。「接近 NoMatch」的一段與「Direct 但 slot 沒填到」都量過，目前不交給模型（§12「小模型判斷」）
+- 建置階段的 LLM 增補（§13，2026-10-20）：存成 `private_data/enrich/` 的 overlay，只允許 title、summary、examples、keywords，
+  以送進提示的欄位雜湊判斷是否過期；不寫 `explain.concept`；字串一律經過 s2twp（保護「項目」「說明文件」「參數」「連接」「類型」）。
+  試跑讓評估變差，router 預設不套用，`--enrich` 才套用
 - FTS 斷詞用中文二字切分（`bigram`），不用 trigram（2026-10-19，`pod-dev eval recall --tokenizer all`）：
   trigram 對「截圖」「網路」這類單獨的兩字查詢完全沒有結果；單字切分（`char`）讓「的」「這」之類的雜訊
   也算命中，負例過門檻的句數是 bigram 的兩倍。欄位權重先全部設為 1：語料只有 4 份 recipe，
@@ -643,7 +695,9 @@ LLM 不只在使用者發問時才出現；匯入和更新 recipe 時也會用�
 - [x] 評估資料接受「tldr 真的能做到」的答案（`eval/router-accept.json`，2026-10-19 使用者確認）；門檻已重掃（§12）
 - [x] 召回的 k 值、RRF 各路權重：兩路各取前 10；RRF 只用來排 Clarify 的候選（k = 60、權重相同），
       判斷看 cosine 與 bm25（§12）。情境路做了之後再看要不要加權
-- [ ] 建置階段用 LLM 補齊 examples 時，要不要人工抽查？抽查比例？
+- [ ] 建置階段用 LLM 補齊 examples 時，要不要人工抽查？抽查比例？（試跑抽 20 份：例句意思錯約 7%，§13）
+- [ ] 增補要不要進 router：試跑讓代價 18 → 61（重掃後 36）；要先讓模型判斷少選「看起來相關」的 tldr，或把標記二擴充到增補後的候選（§13）
+- [ ] 要不要跑完全部 8839 份（插電約 60 分鐘＋ embedding 約 52 分鐘）：在 router 不套用之前，只對之後的實驗有用
 - [ ] shell history 要改用 atuin，還是先直接讀 zsh history
 - [ ] 模板語法沒有跳脫寫法：指令裡本來就有的 `{word}`（例如 tldr `imv` 頁的 `{filename_effective}`）會被當成 slot。
       目前匯入時直接略過這種範例
