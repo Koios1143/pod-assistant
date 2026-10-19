@@ -1,0 +1,13 @@
+[Unit]
+Description=llama-swap model server for Pod (127.0.0.1:8080)
+Documentation=file://%h/pod-assistant/config/llama-swap.yaml
+
+[Service]
+Type=simple
+Environment=POD_ROOT=%h/pod-assistant
+ExecStart=%h/llama-swap/build/llama-swap-linux-amd64 -config ${POD_ROOT}/config/llama-swap.yaml -listen 127.0.0.1:8080
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target
