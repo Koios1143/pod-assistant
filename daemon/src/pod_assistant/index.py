@@ -12,7 +12,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import lint
+from . import lint, overlay
 from .recipe import RecipeBase
 
 _RUN = re.compile(r"[A-Za-z0-9]+|[㄀-ㄯ㐀-䶿一-鿿豈-﫿]+")
@@ -108,14 +108,22 @@ def router_roots(root: Path) -> list[Path]:
     return [p for p in (root / "recipes", lint.private_recipes_dir(root)) if p.is_dir()]
 
 
-def load_recipes(roots: Iterable[Path]) -> list[RecipeBase]:
-    """載入通過 schema 驗證的 recipe；同 id 時 private_data 勝出，同層重複取第一個。"""
+def load_recipes(roots: Iterable[Path], overlays: overlay.OverlayDirs | None = None) -> list[RecipeBase]:
+    """載入通過 schema 驗證的 recipe，套用符合的增補（§13）；同 id 時 private_data 勝出，同層重複取第一個。"""
+    items = lint.load_files(lint.toml_files(roots)).loaded
+    if overlays is not None:
+        items = overlay.apply(items, overlays).items
     chosen: dict[str, lint.Loaded] = {}
-    for item in lint.load_files(lint.toml_files(roots)).loaded:
+    for item in items:
         current = chosen.get(item.recipe.id)
         if current is None or (item.private and not current.private):
             chosen[item.recipe.id] = item
     return [item.recipe for item in chosen.values()]
+
+
+def router_corpus(root: Path, roots: Iterable[Path] = ()) -> list[RecipeBase]:
+    """Router、評估、向量快取用的語料：recipes/ 與 private_data/recipes/（或指定的 roots），套用增補。"""
+    return load_recipes(list(roots) or router_roots(root), overlay.OverlayDirs.for_root(root))
 
 
 class RecipeIndex:

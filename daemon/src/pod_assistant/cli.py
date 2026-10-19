@@ -5,7 +5,7 @@ from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
 
-from . import embed, evalset, index, judge, lint, recall, route_eval, router
+from . import embed, evalset, index, judge, lint, overlay, recall, route_eval, router
 from .importers import emit, hyprland, navi, tldr
 from .recipe import recipe_json_schema
 
@@ -40,13 +40,15 @@ def cmd_recipe_lint(args: argparse.Namespace) -> int:
             print(f"找不到路徑：{p}", file=sys.stderr)
         return 2
 
-    result = lint.lint_paths(targets, reference_roots=roots)
+    result = lint.lint_paths(targets, reference_roots=roots, prepare=overlay.preparer(overlay.OverlayDirs.for_root(root)))
     for f in result.findings:
         where = _display(f.path, root) + (f":{f.loc}" if f.loc else "")
         print(f"{where}: {_SEVERITY_ZH[f.severity]} [{f.code}] {f.message}")
     summary = f"共檢查 {result.files} 個檔案：{len(result.errors)} 個錯誤、{len(result.warnings)} 個警告"
     if result.awaiting_examples:
         summary += f"、{result.awaiting_examples} 份 recipe 待 LLM 增補 examples"
+    if result.stale_overlays:
+        summary += f"、{result.stale_overlays} 份 recipe 改過了，待重新增補（pod-dev enrich）"
     print(summary)
     return 1 if result.errors else 0
 
@@ -105,7 +107,7 @@ def cmd_eval_recall(args: argparse.Namespace) -> int:
         print("--weights 需要 5 個以逗號分隔的數字（id,title,summary,keywords,examples）", file=sys.stderr)
         return 2
 
-    recipes = index.load_recipes([Path(p) for p in args.root] or index.router_roots(root))
+    recipes = index.router_corpus(root, [Path(p) for p in args.root])
     names = list(index.TOKENIZERS) if args.tokenizer == "all" else [args.tokenizer]
     for i, name in enumerate(names):
         idx = index.RecipeIndex(recipes, name, weights)
@@ -167,7 +169,7 @@ def cmd_eval_route(args: argparse.Namespace) -> int:
     if report.errors:
         print(f"{_display(path, root)} 有 {len(report.errors)} 個錯誤，請先跑 pod-dev eval check", file=sys.stderr)
         return 1
-    recipes = index.load_recipes([Path(p) for p in args.root] or index.router_roots(root))
+    recipes = index.router_corpus(root, [Path(p) for p in args.root])
     known = {r.id for r in recipes}
     idx = index.RecipeIndex(recipes)
     fields = ("t_abs", "ratio", "t_min", "c_abs", "c_margin", "c_min", "agree_boost", "fused_t_min")
@@ -287,7 +289,7 @@ def cmd_index_build(args: argparse.Namespace) -> int:
     root = _require_root()
     if root is None:
         return 2
-    recipes = index.load_recipes(index.router_roots(root))
+    recipes = index.router_corpus(root)
     embedder = embed.HttpEmbedder(args.url, args.model, timeout=120.0)
     cache = embed.VectorCache(embed.cache_path(root))
 

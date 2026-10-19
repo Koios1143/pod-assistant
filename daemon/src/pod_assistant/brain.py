@@ -636,7 +636,7 @@ class RouterBrain:
 
 def build(root: Path, thresholds: Thresholds = Thresholds()) -> RouterBrain:
     """向量快取裡缺的 recipe 在背景補算；補完之前它們只能靠 FTS 找到。"""
-    recipes = index.load_recipes(index.router_roots(root))
+    recipes = index.router_corpus(root)
     history = lint.private_data_dir(root) / "history"
     cache = embed.VectorCache(embed.cache_path(root))
     embedder = embed.HttpEmbedder(timeout=10.0)

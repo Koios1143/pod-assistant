@@ -5,6 +5,7 @@ description = "Pod 虛擬助理的大腦 daemon 與 recipe 工具"
 requires-python = ">=3.12"
 dependencies = [
     "numpy>=2.5.4",
+    "opencc>=1.4.2",
     "pydantic>=2.12",
     "tomli-w>=1.2.0",
 ]
