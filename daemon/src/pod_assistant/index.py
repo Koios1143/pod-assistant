@@ -90,6 +90,11 @@ def recipe_fields(recipe: RecipeBase) -> dict[str, str]:
     }
 
 
+def router_roots(root: Path) -> list[Path]:
+    """Router 實際會查的語料。schema/examples 是文件，不在其中（它們的 id 和真實產生的 recipe 重複）。"""
+    return [p for p in (root / "recipes", root / "private_data" / "recipes") if p.is_dir()]
+
+
 def load_recipes(roots: Iterable[Path]) -> list[RecipeBase]:
     """載入通過 schema 驗證的 recipe；同 id 時 private_data 勝出，同層重複取第一個。"""
     chosen: dict[str, lint.Loaded] = {}

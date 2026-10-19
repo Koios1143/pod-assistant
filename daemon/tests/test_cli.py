@@ -68,3 +68,9 @@ def test_lint_summary_counts_recipes_awaiting_examples(write, capsys):
     text = mutate(mutate(COMMAND, '["轉檔", "幫我轉檔", "convert it"]', '["轉檔"]'), 'trust   = "curated"', 'trust   = "draft"')
     assert main(["recipe", "lint", str(write("d.toml", text))]) == 0
     assert "1 份 recipe 待 LLM 增補 examples" in capsys.readouterr().out
+
+
+def test_eval_recall_reads_only_the_given_roots(tmp_path, capsys):
+    (tmp_path / "recipes").mkdir()
+    assert main(["eval", "recall", "--root", str(tmp_path / "recipes")]) == 0
+    assert "語料 0 份 recipe" in capsys.readouterr().out

@@ -94,3 +94,16 @@ def test_private_recipe_overrides_shared_by_id(tmp_path):
         )
     loaded = index.load_recipes([tmp_path / "recipes", tmp_path / "private_data" / "recipes"])
     assert [r.title for r in loaded] == ["私人版"]
+
+
+def test_router_corpus_excludes_schema_examples(tmp_path):
+    for sub in ("recipes", "private_data/recipes", "schema/examples"):
+        (tmp_path / sub).mkdir(parents=True)
+    assert index.router_roots(tmp_path) == [tmp_path / "recipes", tmp_path / "private_data" / "recipes"]
+
+
+def test_real_repo_router_corpus_never_includes_documentation_examples():
+    from pod_assistant import lint
+
+    root = lint.find_repo_root()
+    assert all("examples" not in p.parts for p in index.router_roots(root))

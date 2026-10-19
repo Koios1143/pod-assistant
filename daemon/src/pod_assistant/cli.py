@@ -70,7 +70,7 @@ def cmd_eval_check(args: argparse.Namespace) -> int:
         print(f"共 {len(report.entries)} 筆有效、{len(report.errors)} 個錯誤")
         return 1
 
-    known = lint.known_ids(lint.default_roots(root))
+    known = lint.known_ids(index.router_roots(root))
     print(f"共 {len(report.entries)} 筆")
     print("依意圖：" + "、".join(f"{k} {v}" for k, v in sorted(report.by_intent().items())))
     pending = report.pending(known)
@@ -103,7 +103,7 @@ def cmd_eval_recall(args: argparse.Namespace) -> int:
         print("--weights 需要 5 個以逗號分隔的數字（id,title,summary,keywords,examples）", file=sys.stderr)
         return 2
 
-    recipes = index.load_recipes(lint.default_roots(root))
+    recipes = index.load_recipes([Path(p) for p in args.root] or index.router_roots(root))
     names = list(index.TOKENIZERS) if args.tokenizer == "all" else [args.tokenizer]
     for i, name in enumerate(names):
         idx = index.RecipeIndex(recipes, name, weights)
@@ -139,6 +139,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = ev.add_parser("recall", help="量階段一關鍵字路（FTS5）的 recall")
     p.add_argument("--k", type=int, default=5)
     p.add_argument("--tokenizer", choices=[*index.TOKENIZERS, "all"], default="bigram")
+    p.add_argument("--root", action="append", default=[], help="改用這些 recipe 目錄當語料（可重複）；預設為 recipes/ 與 private_data/recipes/")
     p.add_argument("--weights", default="1,1,1,1,1", help="bm25 欄位權重：id,title,summary,keywords,examples")
     p.set_defaults(func=cmd_eval_recall)
 
