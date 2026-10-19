@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
-from ..lint import REF
+from ..template import REF
 from ..recipe import CommandRecipe, EnumSlot, Exec, Explain, Match, Requires, Risk, Slot, Source, StringSlot
 from .emit import Imported, SlugPool, slugify, source_time
 from .shellcmd import infer_risk, program_of, to_form

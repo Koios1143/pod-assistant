@@ -11,6 +11,7 @@ from typing import Any, Literal
 
 from pydantic import ValidationError
 
+from . import template
 from .errors import describe_errors
 from .recipe import RECIPE_ADAPTER, CommandRecipe, PlaybookRecipe, RecipeBase
 
@@ -175,9 +176,6 @@ def walk(node: Any, loc: tuple = (), key: str = "") -> Iterator[tuple[tuple, str
 _TEMPLATE_SECTIONS = {"slots", "run", "risk", "steps", "conclusions", "answer", "after"}
 _TEMPLATE_KEYS = {"text", "argv", "shell", "default", "focus", "undo", "exists", "match", "regex"}
 _REGEX_KEYS = {"match", "regex", "grep"}
-_FILTERS = {"dir", "name", "stem", "ext"}
-# 數字開頭的 {2,3} 是 regex 量詞，不是引用。
-REF = re.compile(r"(?<!\$)\{([A-Za-z_][A-Za-z0-9_]*)(?:\|([A-Za-z0-9_]+))?\}")
 
 
 def _template_strings(dump: dict[str, Any]) -> Iterator[tuple[tuple, str]]:
@@ -195,12 +193,12 @@ def _template_strings(dump: dict[str, Any]) -> Iterator[tuple[tuple, str]]:
 def template_refs(item: Loaded, corpus: Corpus) -> Iterable[Finding]:
     names = item.recipe.scope_names()
     for loc, text in _template_strings(item.dump()):
-        for m in REF.finditer(text):
-            if m[1] not in names:
-                yield item.finding("error", "template-ref", f"模板引用了不存在的名稱 {{{m[1]}}}", loc)
-            if m[2] and m[2] not in _FILTERS:
+        for ref in template.refs(text):
+            if ref.name not in names:
+                yield item.finding("error", "template-ref", f"模板引用了不存在的名稱 {{{ref.name}}}", loc)
+            if ref.filter and ref.filter not in template.FILTERS:
                 yield item.finding(
-                    "error", "template-filter", f"不支援的 filter「{m[2]}」（只有 {'、'.join(sorted(_FILTERS))}）", loc
+                    "error", "template-filter", f"不支援的 filter「{ref.filter}」（只有 {'、'.join(sorted(template.FILTERS))}）", loc
                 )
 
 
@@ -216,7 +214,7 @@ def regexes_compile(item: Loaded, corpus: Corpus) -> Iterable[Finding]:
     for loc, key, value in walk(item.dump()):
         if isinstance(value, str) and key in _REGEX_KEYS and loc[0] != "match":
             try:
-                re.compile(REF.sub(re.escape("SLOT"), value))
+                re.compile(template.REF.sub(re.escape("SLOT"), value))
             except re.error as exc:
                 yield item.finding("error", "regex", f"regex 無法編譯：{exc}", loc)
 
