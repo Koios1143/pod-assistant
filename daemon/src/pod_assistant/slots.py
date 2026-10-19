@@ -181,9 +181,10 @@ def accept(slots: Mapping[str, Slot], raw: Mapping[str, Scalar], base: Path) -> 
 def prefill(slots: Mapping[str, Slot], given: Values, text: str, context: Context, judged: Values | None = None) -> Values:
     """句子與情境能填的都先填上；default 與 ask 留給 complete。
 
-    句子這一步先用確定的抽取，抽不到的再用小模型抽出、已經過 accept 的值（judged）。"""
+    句子這一步先用小模型抽出、已經過 accept 的值（judged），沒有的再用確定的抽取。模型優先，因為確定的抽取
+    只看空白切開的詞：「把 my logo.svg 轉成 png」時它拿到 logo.svg，而 logo.svg 剛好也存在。"""
     values = dict(given)
-    extracted = {**(judged or {}), **from_sentence(slots, text, context)}
+    extracted = {**from_sentence(slots, text, context), **(judged or {})}
     for name, slot in slots.items():
         if name in values:
             continue

@@ -557,3 +557,14 @@ async def test_confident_stage_one_does_not_call_the_judge(tmp_path):
     h = Harness(tmp_path, FakeExecutor(), DIRECT, judge=judge)
     assert texts(say_of(await h.query("截圖")))[0] == "report:截圖要按 Print。"
     assert judge.calls == [] and h.routing()[0]["judge"] is None
+
+
+async def test_judge_slot_wins_over_the_whitespace_extractor(tmp_path):
+    work = tmp_path / "work"
+    work.mkdir()
+    (work / "logo.svg").write_text("<svg/>")
+    (work / "my logo.svg").write_text("<svg/>")
+    judge = FakeJudge(Verdict("demo-convert", {"input": "my logo.svg"}))
+    h = Harness(tmp_path, FakeExecutor(), UNSURE, judge=judge)
+    say = say_of(await h.query("把 my logo.svg 轉檔 狀態", {"window.cwd": str(work)}))
+    assert texts(say)[-1] == f"proposal:執行 converter -o '{work / 'my logo.png'}' '{work / 'my logo.svg'}'"
