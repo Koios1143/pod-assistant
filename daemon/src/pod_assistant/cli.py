@@ -107,7 +107,7 @@ def cmd_eval_recall(args: argparse.Namespace) -> int:
         print("--weights 需要 5 個以逗號分隔的數字（id,title,summary,keywords,examples）", file=sys.stderr)
         return 2
 
-    recipes = index.router_corpus(root, [Path(p) for p in args.root])
+    recipes = index.router_corpus(root, [Path(p) for p in args.root], enriched=not args.no_enrich)
     names = list(index.TOKENIZERS) if args.tokenizer == "all" else [args.tokenizer]
     for i, name in enumerate(names):
         idx = index.RecipeIndex(recipes, name, weights)
@@ -169,7 +169,7 @@ def cmd_eval_route(args: argparse.Namespace) -> int:
     if report.errors:
         print(f"{_display(path, root)} 有 {len(report.errors)} 個錯誤，請先跑 pod-dev eval check", file=sys.stderr)
         return 1
-    recipes = index.router_corpus(root, [Path(p) for p in args.root])
+    recipes = index.router_corpus(root, [Path(p) for p in args.root], enriched=not args.no_enrich)
     known = {r.id for r in recipes}
     idx = index.RecipeIndex(recipes)
     fields = ("t_abs", "ratio", "t_min", "c_abs", "c_margin", "c_min", "agree_boost", "fused_t_min")
@@ -400,6 +400,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--tokenizer", choices=[*index.TOKENIZERS, "all"], default="bigram")
     p.add_argument("--root", action="append", default=[], help="改用這些 recipe 目錄當語料（可重複）；預設為 recipes/ 與 private_data/recipes/")
     p.add_argument("--weights", default="1,1,1,1,1", help="bm25 欄位權重：id,title,summary,keywords,examples")
+    p.add_argument("--no-enrich", action="store_true", help="不套用 private_data/enrich/ 的 LLM 增補（比較增補前後）")
     p.set_defaults(func=cmd_eval_recall)
 
     p = ev.add_parser("route", help="量 router 的判斷（Direct／Clarify／NoMatch），可掃門檻")
@@ -418,6 +419,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--imported-prior", type=float, help="imported 與 draft 的分數倍數")
     p.add_argument("--quiet", action="store_true", help="不列逐句結果")
     p.add_argument("--root", action="append", default=[], help="改用這些 recipe 目錄當語料（可重複）")
+    p.add_argument("--no-enrich", action="store_true", help="不套用 private_data/enrich/ 的 LLM 增補（比較增補前後）")
     p.add_argument("--file", help="評估資料集；預設 eval/router.jsonl")
     p.add_argument("--accept", help="第二種標記：JSON {句子 id: [也算對的 recipe id]}，給「recipe 尚未寫」的句子")
     p.add_argument("--judge", action="store_true", help="加上階段二的模型判斷（呼叫 llama-swap；回應會快取）")
