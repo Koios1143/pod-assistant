@@ -2,7 +2,9 @@
 
 - 模型是 llama-swap 的 qwen3-4b-instruct，走 OpenAI 相容的 /v1/chat/completions
 - 輸出用 JSON schema 約束（llama-server 把 schema 轉成 grammar）。schema 每次依候選產生：
-  `anyOf` 每個候選一支 `{"choice": <id>, "slots": {<只有那份 recipe 的 slot>}}`，再加一支 `none`
+  `anyOf` 每個候選一支 `{"choice": "<編號>", "slots": {<只有那份 recipe 的 slot>}}`，再加一支 `none`。
+  choice 用候選的編號而不是 id：限制成 id 時，模型想寫的是編號（不約束時它回 `"selected": "3"`），
+  被 grammar 擋下後幾乎都落到 none（「怎麼截圖」「鎖定螢幕的快捷鍵是什麼」都是；2026-10-19 實測）
 - 一定要送 `reasoning_format: "none"`：不送時 llama-server 把開頭當成可能的思考段落，grammar 不從第一個
   token 生效；提示裡沒寫「只輸出 JSON」時，模型會先寫一段簡體的分析，輸出根本不是 JSON（2026-10-19 實測）
 - 模型的輸出是**不可信的輸入**：choice 只接受候選的 id，slot 值之後還要經過和使用者回答一樣的檢查
@@ -47,7 +49,7 @@ CONTEXT_CHARS = 200
 
 SYSTEM = """\
 你是 Pod 的判斷模組。使用者說了一句話，下面列出幾個候選作法（recipe）。
-選出能完成使用者要求的那一個；沒有一個做得到就選 none。
+choice 填能完成使用者要求的那個候選的編號；沒有一個做得到就填 none。
 - 看使用者要的結果，不要只看相同的字。方向相反的要求是不同的工作：「png 轉 svg」和「svg 轉 png」不同；
   沒有候選做那個方向就選 none
 - 「不處理」列出的句子，是那份 recipe 不負責的要求
@@ -115,7 +117,7 @@ def _branch(choice: str, slots: Mapping[str, Slot]) -> dict[str, Any]:
 
 
 def response_schema(candidates: Sequence[RecipeBase], allow_none: bool = True) -> dict[str, Any]:
-    branches = [_branch(r.id, r.slots) for r in candidates]
+    branches = [_branch(str(i), r.slots) for i, r in enumerate(candidates, start=1)]
     if allow_none:
         branches.append(_branch(NONE, {}))
     return {"anyOf": branches}
@@ -174,17 +176,18 @@ def parse_reply(content: str, candidates: Sequence[RecipeBase], allow_none: bool
         raise JudgeError(f"輸出不是 JSON：{content[:120]!r}") from e
     if not isinstance(data, dict):
         raise JudgeError(f"輸出不是物件：{content[:120]!r}")
-    by_id = {r.id: r for r in candidates}
+    by_number = {str(i): r for i, r in enumerate(candidates, start=1)}
     choice = data.get("choice")
     if choice == NONE and allow_none:
         return None, {}
-    if choice not in by_id:
-        raise JudgeError(f"choice 不是候選之一：{choice!r}")
+    if choice not in by_number:
+        raise JudgeError(f"choice 不是候選的編號：{choice!r}")
+    recipe = by_number[choice]
     raw = data.get("slots", {})
     if not isinstance(raw, dict):
         raise JudgeError(f"slots 不是物件：{raw!r}")
-    slots = {k: v for k, v in raw.items() if k in by_id[choice].slots and _scalar(v)}
-    return choice, slots
+    slots = {k: v for k, v in raw.items() if k in recipe.slots and _scalar(v)}
+    return recipe.id, slots
 
 
 def request_body(model: str, query: str, context: Mapping[str, Any], candidates: Sequence[RecipeBase], allow_none: bool, max_tokens: int) -> dict[str, Any]:
@@ -233,7 +236,8 @@ class HttpJudge:
         post = self.transport or http_transport(self.base_url, self.timeout)
         start = self.clock()
         resp = post(body)
-        latency = (self.clock() - start) * 1000
+        # 評估用的快取把第一次呼叫的牆鐘時間存在 _wall_ms（快取命中時量到的時間沒有意義）
+        latency = resp.get("_wall_ms", (self.clock() - start) * 1000)
         try:
             first = resp["choices"][0]
             content = first["message"]["content"]

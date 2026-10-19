@@ -76,7 +76,7 @@ def cands():
 def test_schema_has_one_branch_per_candidate_plus_none(cands):
     schema = judge.response_schema(cands)
     choices = [b["properties"]["choice"]["const"] for b in schema["anyOf"]]
-    assert choices == ["conv", "other", "none"]
+    assert choices == ["1", "2", "none"]
     conv, other, none = (b["properties"]["slots"] for b in schema["anyOf"])
     assert conv["properties"] == {
         "input": {"type": "string", "minLength": 1},
@@ -91,7 +91,7 @@ def test_schema_has_one_branch_per_candidate_plus_none(cands):
 
 def test_schema_without_none_for_slot_extraction(cands):
     schema = judge.response_schema(cands[:1], allow_none=False)
-    assert [b["properties"]["choice"]["const"] for b in schema["anyOf"]] == ["conv"]
+    assert [b["properties"]["choice"]["const"] for b in schema["anyOf"]] == ["1"]
 
 
 def test_prompt_lists_candidates_negative_slots_and_context(cands):
@@ -121,7 +121,7 @@ def http(response):
 
 
 def test_http_judge_parses_choice_and_keeps_only_that_recipes_slots(cands):
-    j, sent = http(reply(json.dumps({"choice": "conv", "slots": {"input": "a.svg", "width": 512, "flag": True}})))
+    j, sent = http(reply(json.dumps({"choice": "1", "slots": {"input": "a.svg", "width": 512, "flag": True}})))
     v = j.judge("q", {}, cands)
     assert (v.choice, dict(v.slots), v.prompt_tokens) == ("conv", {"input": "a.svg", "width": 512}, 321)
     body = sent[0]
@@ -139,7 +139,8 @@ def test_http_judge_none(cands):
     [
         reply("not json"),
         reply('{"choice": "made-up", "slots": {}}'),
-        reply('{"choice": "conv", "slots": {"input": "a.sv', finish="length"),
+        reply('{"choice": "3", "slots": {}}'),
+        reply('{"choice": "1", "slots": {"input": "a.sv', finish="length"),
         {"error": "boom"},
         JudgeError("connection refused"),
     ],
