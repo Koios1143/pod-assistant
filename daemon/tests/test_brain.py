@@ -389,7 +389,7 @@ async def test_no_match_says_the_local_model_is_missing(tmp_path):
     h = Harness(tmp_path, FakeExecutor(), Thresholds())
     msgs = await h.query("Pod，今天好累")
     assert msgs[0] == State(pod="thinking") and msgs[-1] == State(pod="idle")
-    assert "本地模型還沒有安裝" in texts(say_of(msgs))[1]
+    assert "本地模型還沒有接上這個功能" in texts(say_of(msgs))[1]
 
 
 async def test_choose_on_a_stale_turn_only_returns_idle(tmp_path):
@@ -444,7 +444,7 @@ async def test_failed_command_reports_exit_and_stderr(tmp_path, svg):
     done = say_of(await h.choose(proposal.turn, "run"))
     assert texts(done)[0] == "alert:執行失敗（exit 1）。"
     assert "converter: cannot parse file" in texts(done)[1]
-    assert "本地模型還沒有安裝" in texts(done)[2]
+    assert "本地模型還沒有接上這個功能" in texts(done)[2]
     assert h.actions()[0]["exit"] == 1
 
 

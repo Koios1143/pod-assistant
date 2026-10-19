@@ -48,7 +48,7 @@ from .template import Scope, Unbound, render_argv, render_regex, render_text
 
 Send = Callable[[ServerMessage], Awaitable[None]]
 
-NO_LLM = "這一步本來會交給本地模型處理，但本地模型還沒有安裝。"
+NO_LLM = "這一步本來會交給本地模型處理，但本地模型還沒有接上這個功能。"
 CANCEL_WORDS = {"取消", "算了", "不用了", "cancel"}
 EVIDENCE_LINES = 5
 OUTPUT_LINES = 15
@@ -277,7 +277,7 @@ class RouterBrain:
 
     def _no_match(self, reply: Reply) -> None:
         reply.add("report", "沒有找到符合這個需求的 recipe。")
-        reply.add("report", "這類請求本來會交給本地模型處理，但本地模型還沒有安裝。")
+        reply.add("report", "這類請求本來會交給本地模型處理，但本地模型還沒有接上這個功能。")
 
     async def _handle(self, turn: str, reply: Reply, recipe: RecipeBase, q: Query, seed: Values | None = None) -> TaskState:
         ctx = q.context or {}
@@ -456,7 +456,7 @@ class RouterBrain:
         if on_fail != "none" and result.stderr.strip():
             reply.add("report", "錯誤訊息的最後幾行：\n" + _tail(result.stderr, EVIDENCE_LINES))
         if on_fail == "escalate":
-            reply.add("report", "錯誤原因本來會交給本地模型解讀，但本地模型還沒有安裝。")
+            reply.add("report", "錯誤原因本來會交給本地模型解讀，但本地模型還沒有接上這個功能。")
 
 
     async def _drive(self, turn: str, reply: Reply, task: Task, cursor: PlaybookCursor) -> TaskState:
@@ -551,7 +551,7 @@ class RouterBrain:
                 shown = True
         if not shown:
             reply.add("report", "收集到的資料裡沒有明顯的錯誤訊息。")
-        reply.add("report", "這一步本來要交給本地模型解讀，必要時再向地堡請求支援；本地模型還沒有安裝，地堡支援也還沒有實作。")
+        reply.add("report", "這一步本來要交給本地模型解讀，必要時再向地堡請求支援；本地模型還沒有接上這個功能，地堡支援也還沒有實作。")
 
 
 def build(root: Path, thresholds: Thresholds = Thresholds()) -> RouterBrain:

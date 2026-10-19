@@ -12,4 +12,6 @@ ExecStart=/usr/bin/uv run --project %h/pod-assistant/daemon pod-dev serve
 Environment=PATH=%h/.local/bin:%h/.cargo/bin:/usr/local/bin:/usr/bin
 Environment=LANG=zh_TW.UTF-8
 Restart=on-failure
+# uv exits 143 when systemd stops it with SIGTERM
+SuccessExitStatus=143
 RestartSec=2
