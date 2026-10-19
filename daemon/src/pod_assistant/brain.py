@@ -7,6 +7,7 @@
 - after.on_fail = escalate → 回報 exit code 與 stderr 的最後幾行
 """
 
+import os
 import re
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field, replace
@@ -139,10 +140,24 @@ def _label(text: str) -> str:
     return text if len(text) <= _LABEL_MAX else text[: _LABEL_MAX - 1] + "…"
 
 
+def clarify_labels(titles: list[str]) -> list[str]:
+    """截斷後撞名的選項（tldr 同一頁的標題常常開頭相同）改顯示共同開頭之後的部分。"""
+    labels = [_label(t) for t in titles]
+    for label in set(labels):
+        clash = [i for i, x in enumerate(labels) if x == label]
+        if len(clash) > 1:
+            prefix = os.path.commonprefix([titles[i] for i in clash])
+            cut = prefix.rfind(" ") + 1 if " " in prefix else len(prefix)
+            for i in clash:
+                labels[i] = _label("…" + titles[i][cut:])
+    return labels
+
+
 def options_for(pending: Pending) -> list[Option]:
     match pending:
         case ClarifyChoice(candidates=cands):
-            return [Option(id=f"c{i}", label=_label(r.title)) for i, r in enumerate(cands)] + [Option(id="none", label="都不是")]
+            labels = clarify_labels([r.title for r in cands])
+            return [Option(id=f"c{i}", label=label) for i, label in enumerate(labels)] + [Option(id="none", label="都不是")]
         case Proposal(explain=explain, explained=explained):
             opts = [Option(id="run", label="執行")]
             if explain is not None and not explained:

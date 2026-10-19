@@ -418,3 +418,13 @@ async def test_failed_command_reports_exit_and_stderr(tmp_path, svg):
     assert "converter: cannot parse file" in texts(done)[1]
     assert "本地模型還沒有安裝" in texts(done)[2]
     assert h.actions()[0]["exit"] == 1
+
+
+async def test_clarify_labels_disambiguate_titles_that_truncate_alike():
+    from pod_assistant.brain import clarify_labels
+
+    a = "tar：Extract a (compressed) archive file into the current directory verbosely"
+    b = "tar：Extract a (compressed) archive file into the target directory"
+    labels = clarify_labels([a, b, "短的"])
+    assert labels[0] != labels[1] and labels[2] == "短的"
+    assert labels[1] == "…target directory"
