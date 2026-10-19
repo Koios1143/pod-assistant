@@ -23,7 +23,7 @@ Scope {
 
     readonly property var current: segments[segIndex]
     readonly property var tagNames: ({ report: "報告", proposal: "提案", alert: "警告", query: "詢問" })
-    readonly property string statusLine: client.up ? "" : "警告：無法連線到 daemon"
+    readonly property string statusLine: client.up ? "" : "警告：無法連線到 daemon。請先在終端機執行 uv run --project ~/pod-assistant/daemon pod-dev serve"
     readonly property bool lineDone: current !== undefined && shown >= current.text.length
 
     // Hook for per-character sound. Intentionally empty: the original game SFX are copyrighted
