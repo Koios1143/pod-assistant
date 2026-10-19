@@ -281,6 +281,18 @@ def test_navi_variable_lines_become_enum_slots_with_choices_cmd(tmp_path):
     assert hello.run.argv == ["echo", "hello", "{name}"] and hello.slots["name"].type == "string"
 
 
+def test_navi_skips_cheats_whose_command_is_not_installed_and_counts_them(tmp_path):
+    (tmp_path / "pkg.cheat").write_text(
+        "% pkg\n\n# Install with eopkg\neopkg install <pkg>\n\n# Install with zypper\nzypper in <pkg>\n\n"
+        "# Update zypper\nzypper up\n\n# Say hi\necho hi\n",
+        encoding="utf-8",
+    )
+    result = navi.import_navi([tmp_path], which=lambda c: "/usr/bin/echo" if c == "echo" else None)
+    assert [r.id for r in result.recipes] == ["navi/pkg/say-hi"]
+    note = next(n for n in result.notes if "沒有安裝" in n)
+    assert "略過 3 個" in note and "zypper×2" in note and "eopkg×1" in note
+
+
 def test_navi_with_no_cheats_says_so_plainly(tmp_path, capsys):
     result = navi.import_navi([tmp_path / "missing"])
     assert result.recipes == []

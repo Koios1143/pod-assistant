@@ -8,7 +8,7 @@ import re
 import shutil
 import tomllib
 import unicodedata
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -21,6 +21,10 @@ _KEY_ORDER = (
     "schema", "id", "kind", "title", "summary", "tags", "trust", "source", "match", "requires",
     "slots", "run", "answer", "steps", "conclusions", "risk", "explain", "after",
 )
+
+
+def is_installed(command: str, which: Callable[[str], str | None]) -> bool:
+    return which(command) is not None
 
 
 @dataclass

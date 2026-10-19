@@ -6,14 +6,17 @@
 
 import os
 import re
+import shutil
 import subprocess
+from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
 from ..template import REF
 from ..recipe import CommandRecipe, EnumSlot, Exec, Explain, Match, Requires, Risk, Slot, Source, StringSlot
-from .emit import Imported, SlugPool, slugify, source_time
+from .emit import Imported, is_installed, SlugPool, slugify, source_time
 from .shellcmd import infer_risk, program_of, to_form
 
 SOURCE_PREFIX = "navi"
@@ -132,10 +135,11 @@ def cheat_dirs() -> list[Path]:
     return [FALLBACK_CHEATS.expanduser()]
 
 
-def import_navi(dirs: list[Path] | None = None) -> Imported:
+def import_navi(dirs: list[Path] | None = None, which: Callable[[str], str | None] = shutil.which) -> Imported:
     dirs = [d.expanduser() for d in (dirs if dirs is not None else cheat_dirs())]
     files = sorted({p for d in dirs if d.is_dir() for p in d.rglob("*.cheat")})
     ids, recipes, skipped = SlugPool(), [], []
+    missing: Counter[str] = Counter()
     for path in files:
         base = next(d for d in dirs if d in path.parents)
         rel = str(path.relative_to(base))
@@ -147,6 +151,8 @@ def import_navi(dirs: list[Path] | None = None) -> Imported:
             result = to_recipe(cheat, cf, rel, file_id, slug, stamp)
             if isinstance(result, str):
                 skipped.append(f"{rel}:{cheat.line}：{result}")
+            elif absent := [c for c in result.requires.cmd if not is_installed(c, which)]:
+                missing.update(absent)
             else:
                 recipes.append(result)
     where = "、".join(str(d) for d in dirs)
@@ -154,6 +160,10 @@ def import_navi(dirs: list[Path] | None = None) -> Imported:
         notes = [f"navi：在 {where} 找不到任何 .cheat 檔，產生 0 份 recipe（目錄{'存在' if any(d.is_dir() for d in dirs) else '不存在'}）"]
     else:
         notes = [f"navi：在 {where} 找到 {len(files)} 個 .cheat 檔，產生 {len(recipes)} 份 recipe"]
+    if missing:
+        top = "、".join(f"{c}×{n}" for c, n in missing.most_common(30))
+        more = f"…（共 {len(missing)} 種指令）" if len(missing) > 30 else ""
+        notes.append(f"沒有安裝指令而略過 {sum(missing.values())} 個：{top}{more}")
     if skipped:
         notes.append(f"略過 {len(skipped)} 個：" + "；".join(skipped[:5]))
     return Imported(recipes, notes)
