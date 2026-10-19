@@ -1,0 +1,15 @@
+[Unit]
+Description=Pod assistant daemon (pod-dev serve)
+Documentation=file://%h/pod-assistant/schema/protocol.md
+PartOf=graphical-session.target
+
+# Started by Hyprland's autostart (systemctl --user start pod-daemon.service), after Hyprland has
+# exported WAYLAND_DISPLAY and HYPRLAND_INSTANCE_SIGNATURE, which hyprctl offers need.
+[Service]
+Type=simple
+ExecStart=/usr/bin/uv run --project %h/pod-assistant/daemon pod-dev serve
+# The systemd user PATH lacks ~/.local/bin and ~/.cargo/bin; recipes check requires.cmd against PATH.
+Environment=PATH=%h/.local/bin:%h/.cargo/bin:/usr/local/bin:/usr/bin
+Environment=LANG=zh_TW.UTF-8
+Restart=on-failure
+RestartSec=2
