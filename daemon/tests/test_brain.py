@@ -1,4 +1,6 @@
 import json
+import os
+import stat
 import threading
 from pathlib import Path
 
@@ -612,3 +614,19 @@ async def test_unserializable_judge_value_does_not_abort_the_turn(tmp_path):
     say = say_of(await h.query("轉檔 狀態"))
     assert texts(say)[0] == "report:判斷你要的是「demo-convert」。"
     assert not h.routing_path.exists() or h.routing_path.read_text() == ""
+
+
+async def test_routing_record_clips_long_values_and_is_private(tmp_path):
+    long = "x" * 5000
+    judge = FakeJudge(Verdict("demo-convert", {"input": long, "width": 64}))
+    old = os.umask(0)
+    try:
+        h = Harness(tmp_path, FakeExecutor(), UNSURE, judge=judge)
+        await h.query("轉檔 狀態 " + long)
+    finally:
+        os.umask(old)
+    [line] = h.routing()
+    assert len(line["query"]) == 500 and len(line["judge"]["slots"]["input"]) == 500 and line["judge"]["slots"]["width"] == 64
+    assert all(len(v) <= 500 for v in line["judge"]["dropped"].values())
+    assert stat.S_IMODE(h.routing_path.stat().st_mode) == 0o600
+    assert stat.S_IMODE(h.routing_path.parent.stat().st_mode) == 0o700

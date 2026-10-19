@@ -211,6 +211,13 @@ def _decision_json(d: Decision) -> dict[str, Any]:
             return {"kind": "nomatch"}
 
 
+ROUTING_FIELD_CHARS = 500
+
+
+def _clip(v: Any) -> Any:
+    return v[:ROUTING_FIELD_CHARS] if isinstance(v, str) else v
+
+
 def _verdict_json(v: judging.Verdict | judging.JudgeFailure | None, dropped: Mapping[str, str]) -> dict[str, Any] | None:
     match v:
         case None:
@@ -219,7 +226,8 @@ def _verdict_json(v: judging.Verdict | judging.JudgeFailure | None, dropped: Map
             return {"error": reason}
         case judging.Verdict():
             return {
-                "choice": v.choice, "slots": dict(v.slots), "dropped": dict(dropped),
+                "choice": v.choice, "slots": {k: _clip(x) for k, x in v.slots.items()},
+                "dropped": {k: _clip(x) for k, x in dropped.items()},
                 "latency_ms": round(v.latency_ms), "prompt_tokens": v.prompt_tokens,
             }
 
@@ -335,7 +343,7 @@ class RouterBrain:
         try:
             self.routing.append(
                 RoutingRecord(
-                    ts=now(), query=q.text, fts=_top(fts) or [], sem=_top(sem), stage1=_decision_json(stage1),
+                    ts=now(), query=_clip(q.text), fts=_top(fts) or [], sem=_top(sem), stage1=_decision_json(stage1),
                     judge=_verdict_json(verdict, dropped), outcome=_decision_json(final),
                 )
             )

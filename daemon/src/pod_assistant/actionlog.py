@@ -5,6 +5,7 @@
 """
 
 import json
+import os
 from dataclasses import asdict, dataclass
 from datetime import datetime
 from pathlib import Path
@@ -50,6 +51,8 @@ class JsonlLog:
         self.path = path
 
     def append(self, record: ActionRecord | RoutingRecord) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        with self.path.open("a", encoding="utf-8") as f:
-            f.write(json.dumps(asdict(record), ensure_ascii=False) + "\n")
+        line = json.dumps(asdict(record), ensure_ascii=False) + "\n"
+        self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        fd = os.open(self.path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)  # 句子與路徑是個人資料
+        with os.fdopen(fd, "a", encoding="utf-8") as f:
+            f.write(line)
