@@ -96,7 +96,8 @@ def test_private_recipe_overrides_shared_by_id(tmp_path):
     assert [r.title for r in loaded] == ["私人版"]
 
 
-def test_router_corpus_excludes_schema_examples(tmp_path):
+def test_router_corpus_excludes_schema_examples(tmp_path, monkeypatch):
+    monkeypatch.delenv("POD_PRIVATE_DATA")
     for sub in ("recipes", "private_data/recipes", "schema/examples"):
         (tmp_path / sub).mkdir(parents=True)
     assert index.router_roots(tmp_path) == [tmp_path / "recipes", tmp_path / "private_data" / "recipes"]

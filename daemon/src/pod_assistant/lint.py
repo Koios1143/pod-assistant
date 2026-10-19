@@ -1,5 +1,6 @@
 """載入 recipe 並做語意檢查（模型擋不住的跨欄位規則）。"""
 
+import os
 import re
 import tomllib
 from collections import defaultdict
@@ -67,12 +68,20 @@ def find_repo_root(start: Path | None = None) -> Path | None:
     return None
 
 
+def private_recipes_dir(root: Path) -> Path:
+    env = os.environ.get("POD_PRIVATE_DATA")
+    return (Path(env) if env else root / "private_data") / "recipes"
+
+
 def default_roots(root: Path) -> list[Path]:
-    candidates = [root / "recipes", root / "private_data" / "recipes", root / "schema" / "examples"]
+    candidates = [root / "recipes", private_recipes_dir(root), root / "schema" / "examples"]
     return [p for p in candidates if p.is_dir()]
 
 
 def _is_private(path: Path) -> bool:
+    env = os.environ.get("POD_PRIVATE_DATA")
+    if env and path.resolve().is_relative_to(Path(env).resolve()):
+        return True
     parts = path.parts
     return any(parts[i : i + 2] == ("private_data", "recipes") for i in range(len(parts) - 1))
 

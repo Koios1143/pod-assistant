@@ -8,7 +8,7 @@
 {"id": "r008", "query": "WiFi 密碼是多少", "intent": "fact", "expect": "wifi-show-password", "note": "wifi-diagnose 的 negative"}
 {"id": "r009", "query": "怎麼截圖", "intent": "howto", "expect": "hyprland-bind/screenshot-area"}
 {"id": "r010", "query": "截圖存去哪了", "intent": "fact", "expect": "hyprland-bind/screenshot-area"}
-{"id": "r011", "query": "解壓縮這個", "intent": "do", "expect": "tldr/tar/extract", "context": {"selection.file": "/home/koios/Downloads/dataset.tar.gz"}, "slots": {"source": "/home/koios/Downloads/dataset.tar.gz"}}
+{"id": "r011", "query": "解壓縮這個", "intent": "do", "expect": "tldr/tar/extract-a-compressed-archive-file-into", "context": {"selection.file": "/home/koios/Downloads/dataset.tar.gz"}, "slots": {"source": "/home/koios/Downloads/dataset.tar.gz"}}
 {"id": "r012", "query": "解壓縮這個", "intent": "do", "expect": "unzip-extract", "context": {"selection.file": "/home/koios/Downloads/hw3.zip"}, "note": "跟 r011 同一句話，只差在情境的 MIME"}
 {"id": "r013", "query": "把這個資料夾壓成 zip 傳給助教", "intent": "do", "expect": "zip-folder", "context": {"window.class": "kitty", "window.cwd": "/home/koios/course/hw3"}}
 {"id": "r014", "query": "我的顯卡是什麼", "intent": "fact", "expect": "fact/gpu"}

@@ -447,3 +447,5 @@ LLM 不只在使用者發問時才出現；匯入和更新 recipe 時也會用�
 - [ ] 召回的 k 值、RRF 各路權重
 - [ ] 建置階段用 LLM 補齊 examples 時，要不要人工抽查？抽查比例？
 - [ ] shell history 要改用 atuin，還是先直接讀 zsh history
+- [ ] 模板語法沒有跳脫寫法：指令裡本來就有的 `{word}`（例如 tldr `imv` 頁的 `{filename_effective}`）會被當成 slot。
+      目前匯入時直接略過這種範例

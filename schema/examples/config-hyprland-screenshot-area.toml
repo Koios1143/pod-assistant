@@ -1,5 +1,5 @@
 # 範例：由 importers/hyprland-binds 自動產生，實際會放在
-# private_data/recipes/hyprland-binds/。
+# private_data/recipes/hyprland/。
 # 描述來自 bind 上方的註解（"Screenshot selected area, copy and save"），
 # 中文說法由本地 LLM 增補（見 match.examples 的後半）。
 

@@ -133,7 +133,7 @@ def cmd_import(args: argparse.Namespace) -> int:
         result = tldr.import_tldr(pages)
     else:
         result = navi.import_navi([Path(p) for p in args.cheats] or None)
-    out = Path(args.out) if args.out else root / "private_data" / "recipes" / args.source
+    out = Path(args.out) if args.out else lint.private_recipes_dir(root) / args.source
     for note in result.notes:
         print(note)
     count = emit.write_tree(out, result.recipes)

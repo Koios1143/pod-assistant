@@ -2,6 +2,11 @@ from pathlib import Path
 
 import pytest
 
+
+@pytest.fixture(autouse=True)
+def _no_personal_recipes(tmp_path_factory, monkeypatch):
+    monkeypatch.setenv("POD_PRIVATE_DATA", str(tmp_path_factory.mktemp("private_data")))
+
 COMMAND = """\
 schema  = 1
 id      = "demo-convert"
