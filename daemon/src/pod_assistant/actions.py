@@ -61,7 +61,7 @@ def _tokens(cmds: tuple[Command, ...]) -> list[str]:
 
 def explain_lines(explain: Explain | None, cmds: tuple[Command, ...], include_concept: bool) -> list[str]:
     """選「解說」時的 report 段落：完整指令、概念、指令裡實際出現的參數、替代工具、參考資料。"""
-    lines = [f"完整指令：{display(cmds)}"]
+    lines = [f"完整指令：{display(cmds)}"] if cmds else []
     if explain is None:
         return lines
     if include_concept and explain.concept:

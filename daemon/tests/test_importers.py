@@ -73,7 +73,8 @@ def test_hyprland_groups_identical_actions_into_one_recipe(config):
     recipes = by_id(hyprland.import_hyprland(config, getenv))
     shot = recipes["hyprland-bind/screenshot-area"]
     assert shot.answer.data["keys"] == "Print 或 Alt + Shift + S"
-    assert shot.answer.data["comment"] == "Screenshot selected area, copy and save"
+    assert "設定檔裡的註解：Screenshot selected area, copy and save" in shot.explain.concept
+    assert [x.text for x in shot.answer.say] == ["「區域截圖」的快捷鍵是 {keys}。"]
     assert shot.match.examples[0] == "Screenshot selected area, copy and save"
     assert "hyprland-bind/screenshot-screen" in recipes
 
@@ -114,7 +115,7 @@ def test_hyprland_unknown_dispatcher_is_system_risk(config):
 
 def test_hyprland_trailing_comment_is_a_description_but_urls_and_code_are_not(config):
     recipes = by_id(hyprland.import_hyprland(config, getenv))
-    assert recipes["hyprland-bind/layout-togglesplit"].answer.data["comment"] == "dwindle only"
+    assert "設定檔裡的註解：dwindle only" in recipes["hyprland-bind/layout-togglesplit"].explain.concept
     assert "comment" not in recipes["hyprland-bind/open-terminal"].answer.data
     assert "comment" not in recipes["hyprland-bind/window-close"].answer.data
 

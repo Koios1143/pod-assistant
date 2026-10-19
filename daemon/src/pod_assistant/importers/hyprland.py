@@ -317,13 +317,13 @@ def _offer(group: BindGroup) -> Offer | None:
     if len(group.actions) != 1 or any(isinstance(b.action, Closure) or b.mouse for b in binds):
         return None
     return Offer(
-        label=f"現在執行：{group.kind.phrase}",
+        label=group.kind.phrase,
         run=Action(argv=["hyprctl", "dispatch", group.actions[0]], risk=group.kind.risk),
     )
 
 
-def _concept(group: BindGroup) -> str | None:
-    lines: list[str] = []
+def _concept(group: BindGroup, where: str) -> str:
+    lines = [f"這個快捷鍵寫在 {where} 第 {group.first_line} 行。"]
     if group.comment:
         lines.append(f"設定檔裡的註解：{group.comment}")
     closures = [b for b in group.binds if isinstance(b.action, Closure)]
@@ -334,24 +334,19 @@ def _concept(group: BindGroup) -> str | None:
         lines += [f"- {pretty_keys(b.keys)}：{_action_text(b)}" for b in group.binds[:12]]
         if len(group.binds) > 12:
             lines.append(f"- 其餘 {len(group.binds) - 12} 個按鍵類似")
-    return "\n".join(lines) or None
+    return "\n".join(lines)
 
 
 def to_recipe(group: BindGroup, slug: str, config: Path, generated_at: datetime) -> AnswerRecipe:
     kind, where = group.kind, home_relative(config)
     keys_text = _join_keys(group.keys)
-    comment = group.comment
     title = kind.phrase if kind.templated else f"{kind.phrase}（{keys_text}）"
     summary = f"{kind.phrase}的快捷鍵：{keys_text}" if kind.templated else title
     say = [Say(tag="report", text=f"「{kind.phrase}」的快捷鍵是 {{keys}}。")]
     data: dict[str, Any] = {"keys": keys_text, "file": where, "line": group.first_line}
-    if comment and len(comment) <= 200:
-        data["comment"] = comment
-        say.append(Say(tag="report", text="設定檔裡的註解：{comment}"))
-    say.append(Say(tag="report", text="這個快捷鍵寫在 {file} 第 {line} 行。"))
     offer = _offer(group)
     requires = _requires(group) + (["hyprctl"] if offer else [])
-    concept = _concept(group)
+    concept = _concept(group, where)
     return AnswerRecipe(
         schema=1,
         kind="answer",

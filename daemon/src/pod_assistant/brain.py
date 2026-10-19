@@ -90,7 +90,14 @@ class ClarifyChoice:
     query: Query
 
 
-Pending = Proposal | ClarifyChoice
+@dataclass(frozen=True)
+class AnswerNote:
+    """沒有「執行」的回答：脈絡放在「解說」後面，使用者要求才說。"""
+
+    explain: Explain
+
+
+Pending = Proposal | ClarifyChoice | AnswerNote
 
 
 @dataclass(frozen=True)
@@ -163,6 +170,8 @@ def options_for(pending: Pending) -> list[Option]:
             if explain is not None and not explained:
                 opts.append(Option(id="explain", label="解說"))
             return opts + [Option(id="cancel", label="取消")]
+        case AnswerNote():
+            return [Option(id="explain", label="解說"), Option(id="ok", label="了解")]
 
 
 def _ask_text(name: str, slot: Slot) -> str:
@@ -315,6 +324,14 @@ class RouterBrain:
                 if option == "run":
                     return await self._execute(turn, reply, p)
                 return None
+            case AnswerNote(explain=explain):
+                if option == "explain":
+                    for line in explain_lines(explain, (), include_concept=True):
+                        reply.add("report", line)
+                    return Idle()
+                if option == "ok":
+                    return Idle()
+                return None
 
 
     def _answer(self, turn: str, reply: Reply, task: Task, r: AnswerRecipe, missing: list[str]) -> TaskState:
@@ -322,6 +339,8 @@ class RouterBrain:
         reply.says(r.answer.say, scope)
         offer = r.answer.offer
         if offer is None:
+            if r.explain and (r.explain.concept or r.explain.see_also):
+                return AwaitingChoice(turn, AnswerNote(r.explain))
             return Idle()
         if missing:
             reply.add("report", f"「{offer.label}」{_install_line(r, missing)}")
@@ -330,7 +349,7 @@ class RouterBrain:
         if gate(r.trust, offer.run.risk) is Gate.MANUAL:
             self._manual(reply, cmds)
             return Idle()
-        reply.add("proposal", f"可以幫你「{offer.label}」，要執行嗎？")
+        reply.add("proposal", f"要{offer.label}嗎？")
         return AwaitingChoice(turn, Proposal(task, cmds, offer.run.risk, explain=r.explain))
 
 

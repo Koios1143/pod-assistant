@@ -256,7 +256,7 @@ async def test_answer_says_the_fact_and_runs_the_offer_only_on_run(tmp_path):
     h = Harness(tmp_path, FakeExecutor(), DIRECT)
     msgs = await h.query("截圖")
     say = say_of(msgs)
-    assert texts(say) == ["report:截圖要按 Print。", "proposal:可以幫你「現在截圖」，要執行嗎？"]
+    assert texts(say) == ["report:截圖要按 Print。", "proposal:要現在截圖嗎？"]
     assert option_ids(say) == ["run", "cancel"]
     assert h.executor.calls == []
 
@@ -264,6 +264,27 @@ async def test_answer_says_the_fact_and_runs_the_offer_only_on_run(tmp_path):
     assert h.executor.calls == [["shooter", "area"]]
     assert State(pod="working") in done and done[-1] == State(pod="idle")
     assert [a["argv"] for a in h.actions()] == [["shooter", "area"]]
+
+
+NOTE = recipe("demo-swap", "answer", "交換", """
+[answer]
+data = { keys = "Super + Ctrl + 方向鍵" }
+say  = [{ tag = "report", text = "交換視窗要按 {keys}。" }]
+
+[explain]
+concept = "寫在 hyprland.lua 第 352 行。"
+""", trust="config")
+
+
+async def test_answer_keeps_context_behind_explain(tmp_path):
+    h = Harness(tmp_path, FakeExecutor(), DIRECT, texts=[NOTE])
+    say = say_of(await h.query("交換"))
+    assert texts(say) == ["report:交換視窗要按 Super + Ctrl + 方向鍵。"]
+    assert option_ids(say) == ["explain", "ok"]
+    assert texts(say_of(await h.choose(say.turn, "explain"))) == ["report:寫在 hyprland.lua 第 352 行。"]
+
+    again = say_of(await h.query("交換"))
+    assert await h.choose(again.turn, "ok") == [State(pod="idle")]
 
 
 async def test_command_asks_then_proposes_explains_runs_and_checks(tmp_path, svg):
