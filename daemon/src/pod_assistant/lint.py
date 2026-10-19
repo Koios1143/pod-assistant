@@ -143,6 +143,7 @@ class LintResult:
     files: int
     findings: list[Finding]
     awaiting_examples: int = 0
+    stale_overlays: int = 0
 
     @property
     def errors(self) -> list[Finding]:
@@ -153,16 +154,21 @@ class LintResult:
         return [f for f in self.findings if f.severity == "warning"]
 
 
-def lint_paths(paths: Iterable[Path], reference_roots: Iterable[Path] = ()) -> LintResult:
+# 載入後、檢查前對 recipe 做的轉換（套用 overlay.py 的增補）：回傳轉換後的 recipe、額外的 finding、過期的增補數。
+Prepare = Callable[[list[Loaded]], tuple[list[Loaded], list[Finding], int]]
+
+
+def lint_paths(paths: Iterable[Path], reference_roots: Iterable[Path] = (), prepare: Prepare | None = None) -> LintResult:
     files = toml_files(paths)
     result = load_files(files)
-    corpus = Corpus(result.loaded, result.raw_ids | known_ids(reference_roots))
-    findings = list(result.findings)
+    loaded, extra, stale = prepare(result.loaded) if prepare else (result.loaded, [], 0)
+    corpus = Corpus(loaded, result.raw_ids | known_ids(reference_roots))
+    findings = [*result.findings, *extra]
     for item in corpus.items:
         for fn in CHECKS:
             findings.extend(fn(item, corpus))
     awaiting = sum(1 for i in corpus.items if i.recipe.trust != "curated" and needs_examples(i.recipe))
-    return LintResult(len(files), findings, awaiting)
+    return LintResult(len(files), findings, awaiting, stale)
 
 
 def walk(node: Any, loc: tuple = (), key: str = "") -> Iterator[tuple[tuple, str, Any]]:

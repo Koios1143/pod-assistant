@@ -76,8 +76,11 @@ class MatchContext(StrictModel):
     window_class: list[Text] = []
 
 
+MAX_EXAMPLES = 10
+
+
 class Match(StrictModel):
-    examples: list[Text] = Field(min_length=1, max_length=10)
+    examples: list[Text] = Field(min_length=1, max_length=MAX_EXAMPLES)
     keywords: list[Text] = Field(min_length=1)
     negative: list[Text] = []
     context: MatchContext | None = None
