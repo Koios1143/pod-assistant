@@ -607,6 +607,7 @@ class WriteShape:
     parse: Callable[[Sequence[str]], Writes | None]
     effect: str
     content: Callable[[bytes], bool] | None = None
+    single: Callable[[bytes], bool] | None = None
 
 
 def _options(
@@ -800,6 +801,24 @@ def _raster(head: bytes) -> bool:
     ) or head[4:12] in (b"ftypavif", b"ftypheic", b"ftypheix", b"ftypmif1")
 
 
+def _single_frame(head: bytes) -> bool:
+    """只有 JPEG、BMP 與沒有 acTL 的 PNG 確定是單張。GIF、TIFF、WebP、HEIF／AVIF 可以裝多張；APNG 的 acTL 一定在第一個 IDAT 前，
+    順著區塊讀到 IDAT 都沒看到才算單張，讀不到 IDAT 也當成不確定。"""
+    if head.startswith((b"\xff\xd8\xff", b"BM")):
+        return True
+    if not head.startswith(b"\x89PNG\r\n\x1a\n"):
+        return False
+    pos = 8
+    while pos + 8 <= len(head):
+        kind = head[pos + 4 : pos + 8]
+        if kind == b"acTL":
+            return False
+        if kind in (b"IDAT", b"IEND"):
+            return True
+        pos += 12 + int.from_bytes(head[pos : pos + 4], "big")
+    return False
+
+
 def _media(head: bytes) -> bool:
     return head.startswith((b"\x1a\x45\xdf\xa3", b"OggS", b"fLaC", b"ID3", b"\xff\xfb", b"\xff\xf3", b"\xff\xf2", b"GIF8")) or (
         head[:4] == b"RIFF" and head[8:12] in (b"WAVE", b"AVI ")
@@ -818,7 +837,7 @@ FORCEABLE: dict[str, WriteShape] = {
     # Info-ZIP unzip 預設拿掉 ../ 與開頭的 /
     "unzip": WriteShape(_unzip, "會解開壓縮檔"),
     # 轉檔：讀一個檔、寫一個新檔，輸入要真的是點陣圖／影音檔
-    "magick": WriteShape(_magick, "會寫出轉好的圖片", _raster),
+    "magick": WriteShape(_magick, "會寫出轉好的圖片", _raster, _single_frame),
     "ffmpeg": WriteShape(_ffmpeg, "會寫出轉好的影音檔", _media),
     "mkdir": WriteShape(_mkdir, "會建立資料夾"),
 }
@@ -921,17 +940,19 @@ def _force_refusal(shape: WriteShape, writes: Writes, given: Given, home: Path) 
                 return f"讀不到 {p}，或它不是一般檔案"
             if not shape.content(head):
                 return f"{p} 的內容不是這個程式該處理的格式"
+            if shape.single is not None and not shape.single(head):
+                return f"{p} 可能含有多張圖（動圖、多頁、多影格）：轉檔會另外寫出一串「輸出名-N」的檔案，還會覆寫已有的"
     return None
 
 
 def _head(path: str) -> bytes | None:
-    """一般檔案的前 16 個位元組。先看 stat 再開，開的時候不等待：FIFO 或裝置檔會讓 open 或 read 一直卡著。"""
+    """一般檔案的前 64 KB（PNG 要讀到第一個 IDAT 才知道是不是 APNG）。先看 stat 再開，開的時候不等待：FIFO 或裝置檔會讓 open 或 read 一直卡著。"""
     try:
         if not stat.S_ISREG(os.stat(path).st_mode):
             return None
         fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
         try:
-            return os.read(fd, 16)
+            return os.read(fd, 65536)
         finally:
             os.close(fd)
     except OSError:

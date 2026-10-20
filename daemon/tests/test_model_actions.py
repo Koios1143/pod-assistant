@@ -3,6 +3,7 @@
 import pytest
 from test_brain import FakeExecutor, option_ids, say_of, texts
 from test_fallback import FakeServer, harness, propose
+from test_forceable import PNG
 
 from pod_assistant.executor import Result
 from pod_assistant.protocol import State
@@ -80,7 +81,6 @@ async def test_extraction_shows_and_runs_the_keep_old_files_flag_pod_adds(tmp_pa
     assert ex.calls == [runs.split()]
 
 
-PNG = b"\x89PNG\r\n\x1a\n" + b"\0" * 16
 
 
 @pytest.mark.parametrize(("result", "kept"), [(Result(-9, "", "", timed_out=True), False), (Result(1, "", "boom"), False), (Result(0, "", ""), True)])
@@ -181,3 +181,4 @@ async def test_a_command_stopped_for_endless_output_is_reported(tmp_path):
     say = say_of(await h.query("磁碟空間"))
     done = say_of(await h.choose(say.turn, "run"))
     assert texts(done)[0] == "alert:指令的輸出超過 16 MB，已經中止。"
+

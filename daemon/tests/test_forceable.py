@@ -66,7 +66,12 @@ def test_a_path_qualified_program_is_never_looked_up_by_its_basename():
     assert isinstance(fb.vet("/usr/bin/df -h", has, home=HOME), fb.Shown)
 
 
-PNG = b"\x89PNG\r\n\x1a\n" + b"\0" * 16
+def png(*chunk_types: bytes) -> bytes:
+    """A PNG signature followed by empty chunks of the given types (the sniff reads chunk headers only)."""
+    return b"\x89PNG\r\n\x1a\n" + b"".join(b"\0\0\0\0" + t + b"\0\0\0\0" for t in chunk_types)
+
+
+PNG = png(b"IHDR", b"IDAT", b"IEND")
 MKV = b"\x1a\x45\xdf\xa3" + b"\0" * 16
 
 
@@ -397,3 +402,51 @@ def test_a_fifo_input_is_refused_without_blocking(tmp_path):
     v = fb.vet(command, has, said=f"轉 {tmp_path}/a.png", home=HOME)
     assert time.monotonic() - start < 1
     assert v == fb.Shown(command, f"讀不到 {tmp_path}/a.png，或它不是一般檔案")
+
+
+MULTI_FRAME_HEADS = {
+    "gif": b"GIF89a" + b"\0" * 16,
+    "tif": b"II*\x00" + b"\0" * 16,
+    "tiff": b"MM\x00*" + b"\0" * 16,
+    "webp": b"RIFF\0\0\0\0WEBPVP8 " + b"\0" * 16,
+    "heic": b"\0\0\0\x18ftypheic" + b"\0" * 16,
+    "heif": b"\0\0\0\x18ftypmif1" + b"\0" * 16,
+    "avif": b"\0\0\0\x18ftypavif" + b"\0" * 16,
+    "png": png(b"IHDR", b"acTL", b"IDAT", b"IEND"),
+    "apng-late-actl": png(b"IHDR", b"gAMA", b"sRGB", b"acTL", b"fcTL", b"IDAT"),
+    "png-no-idat-in-sight": png(b"IHDR", b"gAMA"),
+}
+
+
+@pytest.mark.parametrize("kind", MULTI_FRAME_HEADS)
+def test_inputs_that_can_hold_several_frames_are_refused_by_content_whatever_the_extension(tmp_path, kind):
+    """ImageMagick writes one `out-N.ext` per frame next to the output and overwrites what is there (a 2-frame GIF over b2-0.png)."""
+    src = tmp_path / "in.png"
+    src.write_bytes(MULTI_FRAME_HEADS[kind])
+    command = f"magick {src} {tmp_path}/in-out.jpg"
+    v = fb.vet(command, has, said=f"轉 {src}", home=HOME)
+    assert isinstance(v, fb.Shown) and "多張" in v.reason, v
+
+
+def test_a_plain_png_jpeg_and_bmp_stay_forceable(tmp_path):
+    for name, head in {"a.png": PNG, "b.jpg": b"\xff\xd8\xff\xe0" + b"\0" * 16, "c.bmp": b"BM" + b"\0" * 16}.items():
+        (tmp_path / name).write_bytes(head)
+        v = fb.vet(f"magick {tmp_path}/{name} {tmp_path}/{name[0]}-x.webp", has, said=f"轉 {tmp_path}/{name}", home=HOME)
+        assert isinstance(v, fb.Forceable), (name, v)
+
+
+def test_a_real_two_frame_gif_makes_magick_overwrite_a_sibling_so_vet_refuses_it(tmp_path):
+    import shutil
+    import subprocess
+
+    if shutil.which("magick") is None:
+        pytest.skip("magick is not installed")
+    work = tmp_path / "w"
+    work.mkdir()
+    subprocess.run(["magick", "-size", "4x4", "xc:red", "xc:blue", "-loop", "0", str(work / "in.gif")], check=True)
+    victim = work / "in-b2-0.png"
+    victim.write_bytes(b"precious")
+    v = fb.vet(f"magick {work}/in.gif {work}/in-b2.png", has, said=f"轉 {work}/in.gif", home=HOME)
+    assert isinstance(v, fb.Shown) and "多張" in v.reason, v
+    subprocess.run(["magick", str(work / "in.gif"), str(work / "in-b2.png")], check=True)
+    assert victim.read_bytes() != b"precious", "premise: magick really does write and overwrite in-b2-N.png"
