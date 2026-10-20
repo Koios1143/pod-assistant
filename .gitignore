@@ -9,3 +9,6 @@ __pycache__/
 
 # Too large for the repo; the single clips in demo/ are what README.md shows
 /demo/all.gif
+
+# Agent instructions for this machine stay local
+/CLAUDE.md
