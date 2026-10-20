@@ -361,7 +361,7 @@ class RouterBrain:
         fts = self.index.search(q.text, self.th.recall_k, self.th.prior)
         sem = await asyncio.to_thread(self.semantic.search, q.text, self.th.recall_k) if self.semantic else None
         stage1 = decide(Recall(fts, sem), self.th)
-        chatting = self.fallback is not None and conv.follows_chat(self.conversation.last_kind, isinstance(stage1, Direct))
+        chatting = self.fallback is not None and conv.follows_chat(self.conversation.last_kind, isinstance(stage1, Clarify))
         verdict = None
         if isinstance(stage1, Clarify) and self.judge is not None and not chatting:
             pool = [self.recipes[i] for i in stage1.pool]

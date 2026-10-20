@@ -8,6 +8,7 @@ from pod_assistant import conversation as conv
 from pod_assistant import fallback as fb
 from pod_assistant.judge import Verdict
 from pod_assistant.protocol import Segment
+from pod_assistant.router import Thresholds
 
 
 def chat(*lines: str) -> dict:
@@ -65,11 +66,11 @@ def test_extend_last_adds_to_the_same_exchange():
     assert conv.Conversation().extend_last([Segment(tag="report", text="x")]).turns == ()
 
 
-def test_follows_chat_only_after_chat_and_without_a_confident_match():
-    assert conv.follows_chat("chat", confident=False)
-    assert not conv.follows_chat("chat", confident=True)
-    assert not conv.follows_chat("model-answer", confident=False)
-    assert not conv.follows_chat(None, confident=False)
+def test_follows_chat_only_after_chat_and_when_stage_one_is_unsure():
+    assert conv.follows_chat("chat", unsure=True)
+    assert not conv.follows_chat("chat", unsure=False)
+    assert not conv.follows_chat("model-answer", unsure=True)
+    assert not conv.follows_chat(None, unsure=True)
 
 
 @pytest.mark.asyncio
@@ -134,3 +135,13 @@ async def test_a_confident_match_after_chat_still_runs_the_recipe(tmp_path):
     await h.query("Hi")
     assert texts(say_of(await h.query("截圖")))[0] == "report:截圖要按 Print。"
     assert len(server.bodies) == 1
+
+
+@pytest.mark.asyncio
+async def test_a_no_match_after_chat_keeps_its_references(tmp_path):
+    server = ScriptedServer(chat("你好。"), chat("收到。"))
+    h = harness(tmp_path, server, Thresholds(t_abs=1e9, ratio=1e9, t_min=1e9))
+    await h.query("Hi")
+    await h.query("截圖")
+    assert "參考" in server.bodies[1]["messages"][-1]["content"]
+    assert h.routing()[1]["outcome"] == {"kind": "nomatch"}

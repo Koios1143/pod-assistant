@@ -73,7 +73,7 @@ def history_messages(turns: Sequence[Exchange], budget: int) -> list[dict[str, s
     return kept
 
 
-def follows_chat(last: Kind | None, confident: bool) -> bool:
-    """上一輪是閒聊、這句又沒有把握對上 recipe（「哈哈」「還好」「謝謝」）時，直接當成閒聊的延續交給 fallback，
-    不交給判斷從勉強相關的 recipe 裡挑一個。"""
-    return last == "chat" and not confident
+def follows_chat(last: Kind | None, unsure: bool) -> bool:
+    """上一輪是閒聊、這句又是階段一沒把握的（Clarify；「哈哈」「還好」「謝謝」常勉強對上幾份 recipe）時，
+    當成閒聊的延續交給 fallback，不交給判斷從勉強相關的 recipe 裡挑一個。階段一 Direct 照常執行；NoMatch 本來就交給 fallback。"""
+    return last == "chat" and unsure
