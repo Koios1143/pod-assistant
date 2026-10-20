@@ -1,5 +1,7 @@
 """▸ 複製, ▸ 執行 and ▸ 執行… on the commands the fallback model proposes (schema/recipe.md §12「警告與確認」)."""
 
+from pathlib import Path
+
 import pytest
 from test_brain import FakeExecutor, option_ids, say_of, texts
 from test_fallback import FakeServer, harness, propose
@@ -11,6 +13,7 @@ from pod_assistant.protocol import State
 pytestmark = pytest.mark.asyncio
 
 QUESTION = "query:確定執行嗎？"
+CWD_HOME = "report:在 ~ 執行"
 CHANGED = "alert:提案之後檢查的結果變了，多了新的警告，請再確認一次。"
 
 
@@ -57,11 +60,11 @@ async def test_a_warned_command_runs_only_after_the_second_confirmation_and_logs
     ex = FakeExecutor()
     h = harness(tmp_path, FakeServer(propose("nmcli radio wifi off")), ex)
     say = say_of(await h.query("把 wifi 關掉"))
-    assert texts(say)[-2:] == ["proposal:執行 nmcli radio wifi off", "report:這個指令有 1 項要注意的地方；選「執行…」會先列出警告，再確認一次。"]
+    assert texts(say)[-2:] == ["proposal:執行 nmcli radio wifi off", "report:這個指令有 2 項要注意的地方；選「執行…」會先列出警告，再確認一次。"]
     assert option_ids(say) == ["run", "copy", "cancel"] and say.options[0].label == "執行…"
 
     confirm = say_of(await h.choose(say.turn, "run"))
-    assert texts(confirm) == ["report:完整指令：nmcli radio wifi off", f"alert:{fb.NOT_VETTED}", QUESTION]
+    assert texts(confirm) == ["report:完整指令：nmcli radio wifi off", CWD_HOME, f"alert:{fb.NOT_VETTED}", f"alert:nmcli {fb.NETWORK_CHANGE}", QUESTION]
     assert option_ids(confirm) == ["cancel", "confirm"], "the UI lands on the first option, so one stray Enter must cancel"
     assert ex.calls == []
 
@@ -71,7 +74,7 @@ async def test_a_warned_command_runs_only_after_the_second_confirmation_and_logs
     [action] = h.actions()
     assert action | {"ts": "", "cwd": ""} == {
         "ts": "", "recipe": "model-fallback", "trust": "draft", "query": "把 wifi 關掉", "argv": ["nmcli", "radio", "wifi", "off"],
-        "cwd": "", "exit": 0, "risk": "write", "undo": None, "confirmed_with_warnings": [fb.NOT_VETTED],
+        "cwd": "", "exit": 0, "risk": "write", "undo": None, "confirmed_with_warnings": [fb.NOT_VETTED, f"nmcli {fb.NETWORK_CHANGE}"],
     }
 
 
@@ -199,3 +202,56 @@ async def test_a_command_that_cannot_run_any_more_at_the_confirmation_says_so(tm
     done = say_of(await h.choose(say.turn, "confirm"))
     assert texts(done)[0].startswith("alert:提案之後情況變了，現在沒辦法執行（這個作法要用到 nmcli")
     assert ex.calls == [] and h.actions() == []
+
+
+def fake_home(monkeypatch, path):
+    path.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: path))
+
+
+async def test_the_confirmation_says_where_the_command_runs_and_checks_relative_paths_there(tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    fake_home(monkeypatch, home)
+    h = harness(tmp_path, FakeServer(propose("touch .profile")), FakeExecutor())
+    say = say_of(await h.query("建立 .profile", {"window.cwd": str(home)}))
+    confirm = say_of(await h.choose(say.turn, "run"))
+    assert texts(confirm)[:2] == ["report:完整指令：touch .profile", "report:在 ~ 執行（終端機目前的目錄）"]
+    assert "alert:會碰到設定檔、自動啟動或 PATH 上的位置（.profile），放進這裡的東西之後可能自動執行" in texts(confirm)
+
+
+async def test_the_confirmation_abbreviates_the_home_in_the_directory_it_names(tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    fake_home(monkeypatch, home)
+    (home / "proj").mkdir()
+    (tmp_path / "elsewhere").mkdir()
+    for cwd, shown in ((home / "proj", "~/proj"), (tmp_path / "elsewhere", str(tmp_path / "elsewhere"))):
+        h = harness(tmp_path, FakeServer(propose("touch x")), FakeExecutor())
+        say = say_of(await h.query("建立 x", {"window.cwd": str(cwd)}))
+        confirm = say_of(await h.choose(say.turn, "run"))
+        assert texts(confirm)[1] == f"report:在 {shown} 執行（終端機目前的目錄）"
+    h = harness(tmp_path, FakeServer(propose("touch x")), FakeExecutor())
+    confirm = say_of(await h.choose(say_of(await h.query("建立 x")).turn, "run"))
+    assert texts(confirm)[1] == "report:在 ~ 執行"
+
+
+async def test_a_reask_because_the_command_changed_does_not_claim_new_warnings(tmp_path, monkeypatch):
+    fake_home(monkeypatch, tmp_path / "home-a")
+    h = harness(tmp_path, FakeServer(propose("rm ~/old.txt")), FakeExecutor())
+    say = say_of(await h.query("刪掉 ~/old.txt"))
+    await h.choose(say.turn, "run")
+    fake_home(monkeypatch, tmp_path / "home-b")
+    again = say_of(await h.choose(say.turn, "confirm"))
+    assert texts(again)[0] == "alert:提案之後要執行的指令變了，請看過現在的指令再確認一次。"
+    assert f"report:完整指令：rm {tmp_path}/home-b/old.txt" in texts(again)
+
+
+async def test_a_reask_where_both_changed_says_both(tmp_path, monkeypatch):
+    fake_home(monkeypatch, tmp_path / "home-a")
+    (tmp_path / "home-b").mkdir()
+    (tmp_path / "home-b" / "a.jpg").write_bytes(b"precious")
+    h = harness(tmp_path, FakeServer(propose("cp ~/a.png ~/a.jpg")), FakeExecutor())
+    say = say_of(await h.query("複製 ~/a.png"))
+    await h.choose(say.turn, "run")
+    fake_home(monkeypatch, tmp_path / "home-b")
+    again = say_of(await h.choose(say.turn, "confirm"))
+    assert texts(again)[0] == "alert:提案之後要執行的指令變了，警告也不同了，請看過現在的指令再確認一次。"

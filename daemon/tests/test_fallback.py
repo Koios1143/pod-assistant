@@ -138,7 +138,7 @@ async def test_command_with_shell_syntax_runs_as_the_displayed_text_after_the_se
     assert option_ids(say) == ["run", "copy", "cancel"] and say.options[0].label == "執行…"
     assert h.routing()[0]["fallback"]["vet"] == {"gate": "warn", "warnings": [fb.NOT_VETTED, fb.SHELL_SYNTAX]}
     confirm = say_of(await h.choose(say.turn, "run"))
-    assert texts(confirm) == [f"report:完整指令：{command}", f"alert:{fb.NOT_VETTED}", f"alert:{fb.SHELL_SYNTAX}", "query:確定執行嗎？"]
+    assert texts(confirm) == [f"report:完整指令：{command}", "report:在 ~ 執行", f"alert:{fb.NOT_VETTED}", f"alert:{fb.SHELL_SYNTAX}", "query:確定執行嗎？"]
     assert ex.calls == []
     await h.choose(say.turn, "confirm")
     assert ex.calls == [["sh", "-c", command]]

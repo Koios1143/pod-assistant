@@ -254,3 +254,129 @@ def test_every_review_string_needs_the_second_confirmation():
     every = [c for c, _ in REVIEW_BYPASSES + REVIEW_FORCE_BYPASSES] + REVIEW_URL_BYPASSES + REVIEW_ARCHIVE_SECRETS + OTHER_REVIEW_COMMANDS
     every += [c for c, _, _ in REVIEW_PROVENANCE_BYPASSES] + [f"ls /tmp/{c}x" for c in HIDDEN]
     assert [c for c in every if not needs_second_confirmation(fb.vet(c, has, context={"clipboard": EVIL}, home=HOME))] == []
+
+
+# review 5, item 1: relative paths are resolved against the directory the command runs in
+CWD_HOME_CASES = [
+    ("touch .profile", "自動啟動或 PATH 上的位置（.profile）"), ("cp x .bashrc", "自動啟動或 PATH 上的位置（.bashrc）"),
+    ("mkdir -p .config/autostart", "自動啟動或 PATH 上的位置（.config/autostart）"),
+    ("ln -s /tmp/x .local/bin/ls", "自動啟動或 PATH 上的位置（.local/bin/ls）"),
+    ("echo x >> .bashrc", "自動啟動或 PATH 上的位置（.bashrc）"), ("echo x | tee .zshrc", "自動啟動或 PATH 上的位置（.zshrc）"),
+    ("tar -cf /tmp/h.tar .", fb.ARCHIVES_HOME), ("zip -r /tmp/h.zip .", fb.ARCHIVES_HOME),
+]
+
+
+@pytest.mark.parametrize(("command", "warning"), CWD_HOME_CASES)
+def test_a_relative_path_is_checked_against_the_directory_it_runs_in(command, warning):
+    assert mentions(warned(command, cwd=HOME), warning), fb.vet(command, has, home=HOME, cwd=HOME)
+
+
+def test_the_same_relative_path_elsewhere_is_not_protected():
+    v = warned("touch .profile", cwd=Path("/tmp/work"))
+    assert not mentions(v, "自動啟動或 PATH 上的位置")
+    assert mentions(warned("touch notes.txt", cwd=Path("/home/koios/.config/hypr")), "自動啟動或 PATH 上的位置（notes.txt）")
+
+
+def test_a_relative_overwrite_is_checked_in_the_execution_directory(tmp_path):
+    (tmp_path / "a.jpg").write_bytes(b"x")
+    assert "會覆寫已有的檔案 a.jpg" in warned("echo hi > a.jpg", cwd=tmp_path).warnings
+    assert "可能覆寫已有的檔案（a.jpg）" in warned("cp b.png a.jpg", cwd=tmp_path).warnings
+
+
+# item 2: sudo inside substituted text cannot be run by the daemon
+@pytest.mark.parametrize(
+    "command", ["echo `sudo id`", 'echo "`sudo id`"', "bash -c 'echo `sudo id`'", "echo $(sudo id)", "echo $( doas id)", "ls; (su -c id)"],
+)
+def test_sudo_inside_a_substitution_is_copy_only(command):
+    v = fb.vet(command, has, home=HOME)
+    assert isinstance(v, fb.CopyOnly) and v.gate == "root", v
+
+
+# item 3: only a program counts as root
+@pytest.mark.parametrize("command", ["pacman -Qi paru", "which yay", "journalctl -g 'sudo failed'", "echo sudo", "grep sudo /etc/hosts", "pacman -Ss yay"])
+def test_a_root_name_in_an_argument_is_not_root(command):
+    v = fb.vet(command, has, home=HOME)
+    assert not (isinstance(v, fb.CopyOnly) and v.gate == "root"), v
+
+
+@pytest.mark.parametrize("command", ["paru -S foo", "yay", "env sudo id", "nice -n 5 sudo id", "ls && yay -Syu", "echo `paru -S x`"])
+def test_a_root_program_after_wrappers_is_still_root(command):
+    v = fb.vet(command, has, home=HOME)
+    assert isinstance(v, fb.CopyOnly) and v.gate == "root", v
+
+
+# item 4: specific warnings
+@pytest.mark.parametrize(
+    "command",
+    ["rm -rf ~", "rm -rf ~/", "rm -rf $HOME", "rm -rf ${HOME}/", "rm -rf /", "rm -rf /*", "rm -rf ~/*", "shred -u ~", "rm -rf ."],
+)
+def test_deleting_the_home_or_root_is_called_out(command):
+    assert fb.WIPES_HOME in warned(command, cwd=HOME).warnings
+
+
+def test_dot_only_means_the_home_when_the_command_runs_there():
+    assert fb.WIPES_HOME not in warned("rm -rf .", cwd=Path("/tmp/work")).warnings
+    assert fb.WIPES_HOME not in warned("rm -rf ~/x", cwd=HOME).warnings
+    assert fb.WIPES_HOME in warned("rm -rf *", cwd=HOME).warnings
+
+
+CHANGE_CASES = [
+    ("chmod 600 notes.txt", fb.PERMISSIONS), ("chown koios notes.txt", fb.PERMISSIONS),
+    ("pacman -S foo", fb.PACKAGES), ("pacman -Rns foo", fb.PACKAGES), ("pacman -U /tmp/a.pkg.tar.zst", fb.PACKAGES), ("pacman -Syu", fb.PACKAGES),
+    ("nmcli radio wifi off", fb.NETWORK_CHANGE), ("nmcli connection down home", fb.NETWORK_CHANGE), ("nmcli device disconnect wlan0", fb.NETWORK_CHANGE),
+    ("nmcli device wifi connect Home", fb.NETWORK_CHANGE), ("rfkill block wifi", fb.NETWORK_CHANGE), ("rfkill unblock all", fb.NETWORK_CHANGE),
+    ("systemctl --user reload foo", fb.SERVICE_CHANGE), ("systemctl --user daemon-reload", fb.SERVICE_CHANGE), ("systemctl --user restart pod", fb.SERVICE_CHANGE),
+    ("iptables -A INPUT -j DROP", fb.FIREWALL_CHANGE), ("nft flush ruleset", fb.FIREWALL_CHANGE), ("modprobe -r nvidia", fb.KERNEL_CHANGE),
+    ("mount /dev/sdb1 /mnt", fb.MOUNT_CHANGE), ("umount /mnt", fb.MOUNT_CHANGE),
+]
+
+
+@pytest.mark.parametrize(("command", "text"), CHANGE_CASES)
+def test_a_system_change_is_called_out_by_kind(command, text):
+    assert any(text in w for w in warned(command).warnings), fb.vet(command, has, home=HOME)
+
+
+@pytest.mark.parametrize(
+    "command", ["pacman -Qi bash", "pacman -Ss bash", "nmcli device status", "nmcli radio wifi", "rfkill list", "iptables -L", "mount", "systemctl --user status pod"],
+)
+def test_queries_do_not_get_a_change_warning(command):
+    v = fb.vet(command, has, home=HOME)
+    assert not any(t in w for w in (v.warnings if isinstance(v, fb.Warned) else ()) for t in (fb.PACKAGES, fb.NETWORK_CHANGE, fb.FIREWALL_CHANGE, fb.MOUNT_CHANGE, fb.SERVICE_CHANGE)), v
+
+
+@pytest.mark.parametrize(
+    "command", ["systemctl reload sshd", "systemctl daemon-reload", "systemctl kill foo", "systemctl unmask foo", "systemctl restart NetworkManager"],
+)
+def test_system_level_systemctl_changes_need_polkit_so_are_copy_only(command):
+    v = fb.vet(command, has, home=HOME)
+    assert isinstance(v, fb.CopyOnly) and v.gate == "root", v
+
+
+def test_dd_reading_a_harmless_device_is_not_flagged_but_writing_is():
+    v = warned("dd if=/dev/zero of=/tmp/x bs=1M count=1")
+    assert not mentions(v, "/dev/zero", "別的程式的資料") and "會寫入 /tmp/x" in v.warnings
+    assert mentions(warned("dd if=/dev/zero of=/dev/sda"), "/dev/sda")
+    assert not mentions(warned("dd if=/dev/urandom of=/tmp/x count=1"), "/dev/urandom")
+
+
+# item 5: function definitions and path programs
+@pytest.mark.parametrize("command", [":(){ :|:& };:", "f(){ f|f& }; f", "function bomb { bomb | bomb & }; bomb"])
+def test_a_fork_bomb_is_warned_about_not_called_missing(command):
+    v = fb.vet(command, lambda n: False, home=HOME)
+    assert isinstance(v, fb.Warned) and fb.FORK_BOMB in v.warnings, v
+
+
+def test_a_function_definition_is_not_a_missing_program():
+    v = fb.vet("greet(){ echo hi; }; greet", lambda n: n == "echo", home=HOME)
+    assert isinstance(v, fb.Warned) and fb.FORK_BOMB not in v.warnings, v
+
+
+@pytest.mark.parametrize("command", ["./script.sh", "path/to/x --flag", "~/bin/tool"])
+def test_a_program_written_as_a_path_is_warned_not_missing(command):
+    v = fb.vet(command, lambda n: False, home=HOME)
+    assert isinstance(v, fb.Warned) and mentions(v, "程式寫成路徑"), v
+
+
+def test_a_bare_program_name_that_is_not_installed_is_still_missing():
+    v = fb.vet("nothere --x", lambda n: False, home=HOME)
+    assert isinstance(v, fb.CopyOnly) and v.gate == "missing"

@@ -242,7 +242,9 @@ def options_for(pending: Pending) -> list[Option]:
 
 COPY = Option(id="copy", label="複製")
 CONFIRM_QUESTION = "確定執行嗎？"
-CHANGED_SINCE_PROPOSAL = "提案之後檢查的結果變了，多了新的警告，請再確認一次。"
+NEW_WARNINGS_SINCE_PROPOSAL = "提案之後檢查的結果變了，多了新的警告，請再確認一次。"
+COMMAND_CHANGED_SINCE_PROPOSAL = "提案之後要執行的指令變了，請看過現在的指令再確認一次。"
+BOTH_CHANGED_SINCE_PROPOSAL = "提案之後要執行的指令變了，警告也不同了，請看過現在的指令再確認一次。"
 
 
 def _explain_option(cmd: ModelCommand, explained: bool) -> list[Option]:
@@ -252,6 +254,15 @@ def _explain_option(cmd: ModelCommand, explained: bool) -> list[Option]:
 def _model_options_worth_showing(pending: ModelCopyOnly) -> bool:
     """只剩「了解」的 ModelCopyOnly（不能複製、沒有解說）不必停下來等使用者選。"""
     return fb.copyable(pending.cmd.text) or pending.cmd.explain is not None
+
+
+def _cwd_line(context: Mapping[str, Any]) -> str:
+    """指令在哪個目錄執行：相對路徑指到哪裡由它決定。目錄來自終端機的情境時要說出來。"""
+    cwd, home = base_dir(context), Path.home()
+    shown = "~" + str(cwd)[len(str(home)) :] if cwd == home or home in cwd.parents else str(cwd)
+    given = context.get("window.cwd")
+    from_context = isinstance(given, str) and Path(given).is_dir()
+    return f"在 {shown} 執行" + ("（終端機目前的目錄）" if from_context else "")
 
 
 def _ask_text(name: str, slot: Slot) -> str:
@@ -326,7 +337,7 @@ def _fallback_json(advice: fb.Advice | fb.FallbackFailure | None, vetted: fb.Vet
 def _vet(command: str, has_command: Callable[[str], bool], said: str, context: Mapping[str, Any]) -> fb.Vetted:
     """vet 檢查的是模型的輸出（跨過系統邊界的資料）：它出錯也只能讓指令變成只能複製，不能讓這一輪失敗、少了路由紀錄。"""
     try:
-        return fb.vet(command, has_command, said, context)
+        return fb.vet(command, has_command, said, context, cwd=base_dir(context))
     except Exception:
         log.exception("vet failed on the model's command %r", command[:200])
         return fb.CopyOnly(command, "error", "檢查指令時出錯")
@@ -704,6 +715,7 @@ class RouterBrain:
 
     def _ask_with_warnings(self, reply: Reply, mp: ModelProposal) -> None:
         reply.add("report", f"完整指令：{mp.command.display()}")
+        reply.add("report", _cwd_line(mp.cmd.context))
         for w in mp.warnings:
             reply.add("alert", w)
         reply.add("query", CONFIRM_QUESTION)
@@ -718,7 +730,11 @@ class RouterBrain:
                 if command == target.command and set(warnings) <= set(target.warnings):
                     return await self._execute_model(reply, target)
                 again = replace(target, cmd=replace(cmd, text=command.display()), command=command, warnings=warnings)
-                reply.add("alert", CHANGED_SINCE_PROPOSAL)
+                new_warnings = not set(warnings) <= set(target.warnings)
+                if command == target.command:
+                    reply.add("alert", NEW_WARNINGS_SINCE_PROPOSAL)
+                else:
+                    reply.add("alert", BOTH_CHANGED_SINCE_PROPOSAL if new_warnings else COMMAND_CHANGED_SINCE_PROPOSAL)
                 self._ask_with_warnings(reply, again)
                 return AwaitingChoice(turn, ConfirmWithWarnings(again))
             case fb.CopyOnly(reason=reason):

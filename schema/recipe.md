@@ -798,8 +798,15 @@ daemon 實測（`pod-dev serve`，真的 private_data，2026-10-20；秒數是 q
 現在不加：使用者確認的是模型寫的、畫面上顯示的那一行。
 
 **確定執行時再檢查一次**：提案時的警告看的是當時的檔案系統。選 ▸ 確定執行 時用同一段原文、同一句話與情境再 vet 一次：
-指令相同、警告沒有比使用者看過的多，才執行；多了新的警告（例如輸出檔在這之間出現了）就說「提案之後檢查的結果變了，多了新的警告，請再確認一次。」，
-重新列出完整指令與警告、再問一次；變成跑不起來（例如程式被移除）就照實說，不執行。
+指令相同、警告沒有比使用者看過的多，才執行；否則重新列出完整指令與警告、再問一次，開頭依情形說（不會在沒有新警告時說「多了新的警告」）：
+指令相同但多了警告（例如輸出檔在這之間出現了）→「提案之後檢查的結果變了，多了新的警告，請再確認一次。」；
+指令變了、警告沒有變多 →「提案之後要執行的指令變了，請看過現在的指令再確認一次。」；兩者都有 →「提案之後要執行的指令變了，警告也不同了，……」。
+變成跑不起來（例如程式被移除）就照實說，不執行。
+
+**在哪個目錄執行**：指令在 `base_dir(context)` 執行（終端機情境的 `window.cwd`，沒有就是家目錄）。`vet` 收到這個 `cwd`，相對路徑
+（所有不是選項、不含空白的字，不只是看起來像路徑的）接在它後面再做保護位置、私密、核心檔案、打包家目錄的檢查：
+家目錄裡的 `touch .profile`、`cp x .bashrc`、`mkdir -p .config/autostart`、`echo x >> .bashrc`、`tar -cf /tmp/h.tar .` 都有具體的警告。
+確認畫面在完整指令之後多一行「在 ~ 執行」；目錄來自終端機情境時寫「在 ~/proj 執行（終端機目前的目錄）」（家目錄底下縮成 `~`）。
 
 **警告的種類**（`fallback._warnings`，一個指令列出所有適用的，不是第一個；`sh -c '…'`、`hyprctl dispatch exec …`、含空白的參數裡的指令也一起檢查）：
 
@@ -808,7 +815,14 @@ daemon 實測（`pod-dev serve`，真的 private_data，2026-10-20；秒數是 q
 | 不是 Ready（不在 READ_ONLY 上、相對路徑、/proc 之類） | 這不是 Pod 確認過的唯讀用法，Pod 不確定它會做什麼（可能寫入檔案或改變系統） |
 | shell 語法 | 用到 shell 語法（管線、重新導向、替換、多個指令……），會以 sh -c 照顯示的原文執行；裡面可能藏著別的指令 |
 | 重新導向 | 會寫入 X；`>` 的目標已經存在時另外加「會覆寫已有的檔案 X」 |
-| 破壞性（`DANGEROUS` 等） | rm／dd／shred…「會刪除或覆寫資料」、kill 類「會中斷正在執行的程式」、關機類、`chmod -R`、`find -delete`／`-exec`、git 丟掉修改或歷史（reset --hard、clean、push -f、branch -D、reflog、gc、restore、checkout --、filter-branch）、crontab、`journalctl --vacuum`、btrfs／snapper／cryptsetup、登出整個桌面（hyprctl dispatch exit、loginctl terminate-*）、fork bomb |
+| 刪除整個家目錄或根目錄（rm、shred、unlink、rmdir 的目標是 `~`、`~/`、`$HOME`、`/`、`/*`、`~/*`，或 cwd 是家目錄時的 `.`、`*`） | 刪除的目標是整個家目錄（或根目錄） |
+| 權限（chmod、chown、chgrp） | X 會改變檔案的擁有者或權限 |
+| 套件（pacman -R／-S／-U／-D／-F，非查詢；需要 root，沒有 sudo 會失敗，仍然只是警告） | pacman 會安裝、移除或升級套件（需要 root：沒有 sudo 會失敗） |
+| 網路（nmcli 的 radio／connection／device 等 on、off、up、down、connect、add、delete…；rfkill block／unblock／toggle） | X 會改變網路設定或連線（Wi-Fi、藍牙、網卡、連線） |
+| 服務（systemctl 的 start、stop、restart、reload、daemon-reload、kill、unmask、…；`--user` 也警告） | systemctl 會改變服務或系統的狀態（啟動、停止、重新載入、遮蔽……） |
+| 防火牆、核心模組、掛載（iptables、nft、ufw 非列出；modprobe、rmmod、insmod；mount、umount 有參數時） | X 會改變防火牆規則／會載入或卸載核心模組／會掛載或卸載檔案系統 |
+| dd 的 `of=` | 會寫入 X（讀 `/dev/zero`、`/dev/urandom`、`/dev/random`、`/dev/null` 不算「別的程式的資料」） |
+| 破壞性（`DANGEROUS` 等） | rm／dd／shred…「會刪除或覆寫資料」、kill 類「會中斷正在執行的程式」、關機類、`chmod -R`、`find -delete`／`-exec`、git 丟掉修改或歷史（reset --hard、clean、push -f、branch -D、reflog、gc、restore、checkout --、filter-branch）、crontab、`journalctl --vacuum`、btrfs／snapper／cryptsetup、登出整個桌面（hyprctl dispatch exit、loginctl terminate-*）、fork bomb（`:(){ :|:& };:`，以及任何函式本體在背景以管線呼叫自己的寫法，如 `f(){ f|f& }; f`、`function f { f|f& }`；仍是 Warned，不是 CopyOnly：daemon 跑得起來，依政策由使用者看過警告後決定） |
 | 私密資料（`SENSITIVE`） | 會碰到私密資料（.ssh） |
 | 下載交給直譯器 | 會把網路上下載的內容直接交給直譯器執行 |
 | 程式寫成路徑 | 程式寫成路徑（/usr/bin/bash），執行的可能不是同名的系統程式 |
@@ -823,6 +837,17 @@ daemon 實測（`pod-dev serve`，真的 private_data，2026-10-20；秒數是 q
 | 只出現在情境裡的路徑、網址、IP（路徑正規化後整條比對） | 「X」只出現在剪貼簿、選取或終端機這類情境裡，不是你說的（可能是夾帶進來的指令） |
 | 模型自己填的值（佔位符、句子與情境都沒有的網址／IP、父目錄也不存在的路徑） | 「X」是模型自己填的，你的句子和情境裡都沒有 |
 | 檢查路徑時 OSError | 沒辦法檢查指令裡的路徑（File name too long） |
+
+**CopyOnly 的判斷**（daemon 跑不起來）：
+- root：`sudo`、`doas`、`pkexec`、`run0`、`su`、`paru`、`yay` **出現在程式的位置**（開頭、`; | & ( {` 與反引號、`$(` 之後，包含 env／nice 之類包裝的後面與巢狀的指令）。
+  另外用單字邊界掃原文（`echo \`sudo id\``、`echo "\`sudo id\`"`、`bash -c 'echo \`sudo id\`'`、`echo $(sudo id)`），
+  因為替換的文字不會被切成程式。`pacman -Qi paru`、`which yay`、`journalctl -g 'sudo failed'` 只是參數，不算。
+  系統層級（沒有 `--user`）的 systemctl 狀態變更會跳 polkit 的密碼視窗，也是 root；變更的集合：start、stop、restart、reload、reload-or-restart、
+  try-restart、enable、disable、reenable、mask、unmask、preset、link、edit、set-property、add-wants、add-requires、set-default、daemon-reload、daemon-reexec、kill、
+  isolate、reset-failed、revert、set-environment、unset-environment、import-environment、poweroff、reboot、halt、kexec、suspend、hibernate、hybrid-sleep、switch-root
+- 沒裝：只檢查**裸名字**。`./script.sh`、`path/to/x`、`~/bin/tool` 不查 PATH，只有「程式寫成路徑」的警告；shell 函式（`f(){ …; }`、`function f …`）的名字與 `:`、`eval`、`trap` 等內建指令不算沒裝
+- 含空白的參數裡的指令：只有 `sh -c`、`hyprctl dispatch exec`、會執行參數的程式（`CODE_RUNNERS`、互動式程式）的才決定能不能執行；
+  其他程式（`journalctl -g 'sudo failed'`）的含空白參數只貢獻警告
 
 唯讀的用法（Ready 的形狀）不會寫入，所以不提「自動啟動的位置」：`ls ~/.config` 仍然是 Ready，`ls ~/.ssh` 是 Warned（私密資料）。
 

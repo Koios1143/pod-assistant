@@ -596,6 +596,7 @@ SEPARATORS = frozenset({"|", "||", "&&", ";", "&", "|&", "(", ")", "$", "`"})
 REDIRECTS = frozenset({">", ">>", ">|", "&>", "&>>", ">&"})
 OVERWRITING_REDIRECTS = frozenset({">", ">|", "&>"})
 BUILTINS = frozenset({
+    ":", "eval", "trap", "wait", "type", "ulimit", "umask", "shift", "getopts", "builtin", "jobs", "fg", "bg", "declare", "typeset", "readonly", "let",
     "cd", "export", "for", "while", "until", "if", "then", "do", "done", "fi", "else", "elif", "case", "esac", "in",
     "source", ".", "alias", "unset", "set", "read", "exit", "return", "function", "{", "}", "!", "[[", "]]", "local",
 })
@@ -632,7 +633,12 @@ DANGEROUS = {
     **dict.fromkeys(("kill", "pkill", "killall"), _STOPS),
     **dict.fromkeys(("poweroff", "reboot", "shutdown", "halt"), _POWER),
 }
-SYSTEMCTL_CHANGES = frozenset({"start", "stop", "restart", "enable", "disable", "mask", "poweroff", "reboot", "suspend", "hibernate"})
+SYSTEMCTL_CHANGES = frozenset({
+    "start", "stop", "restart", "reload", "reload-or-restart", "try-restart", "try-reload-or-restart", "condrestart", "enable", "disable",
+    "reenable", "mask", "unmask", "preset", "link", "edit", "set-property", "add-wants", "add-requires", "set-default", "daemon-reload",
+    "daemon-reexec", "kill", "isolate", "reset-failed", "revert", "set-environment", "unset-environment", "import-environment",
+    "poweroff", "reboot", "halt", "kexec", "suspend", "hibernate", "hybrid-sleep", "switch-root",
+})
 SYSTEMCTL_PERSISTS = frozenset({"enable", "link", "set-environment", "edit", "mask", "preset", "add-wants", "add-requires"})
 
 # 警告的文字（§12「警告與確認」）。每一條說出「為什麼要多想一下」，不是「不能做」
@@ -642,6 +648,35 @@ FORK_BOMB = "這是 fork bomb：會不斷複製自己，直到系統當掉"
 PIPE_TO_INTERPRETER = "會把網路上下載的內容直接交給直譯器執行"
 EXTRACT_OVERWRITES = "解開的檔案會覆寫目的地已有的同名檔案（沒有 -k）"
 ARCHIVES_HOME = "會把整個家目錄或設定目錄打包成一個檔案（裡面可能有私密資料）"
+WIPES_HOME = "刪除的目標是整個家目錄（或根目錄）"
+PERMISSIONS = "會改變檔案的擁有者或權限"
+PACKAGES = "會安裝、移除或升級套件（需要 root：沒有 sudo 會失敗）"
+NETWORK_CHANGE = "會改變網路設定或連線（Wi-Fi、藍牙、網卡、連線）"
+SERVICE_CHANGE = "會改變服務或系統的狀態（啟動、停止、重新載入、遮蔽……）"
+FIREWALL_CHANGE = "會改變防火牆規則"
+KERNEL_CHANGE = "會載入或卸載核心模組"
+MOUNT_CHANGE = "會掛載或卸載檔案系統"
+WIPERS = frozenset({"rm", "shred", "unlink", "rmdir"})
+HARMLESS_DEVICES = frozenset({"/dev/null", "/dev/zero", "/dev/urandom", "/dev/random"})
+ROOT_TEXT = re.compile(r"(?:^|[;|&(`{]|\$\()\s*(?:" + "|".join(sorted(ROOT)) + r")\b")
+_FN_NAME = r"[A-Za-z_:][\w:.-]*"
+FUNCTION_DEF = re.compile(rf"(?:^|[;&|({{]\s*)(?:function\s+({_FN_NAME})\s*(?:\(\s*\))?|({_FN_NAME})\s*\(\s*\))\s*\{{([^}}]*)\}}")
+NMCLI_VERBS = frozenset({"on", "off", "up", "down", "connect", "disconnect", "add", "modify", "delete", "edit", "reload", "reapply", "hotspot", "clone", "import", "set"})
+NMCLI_OBJECTS = frozenset({"radio", "r", "connection", "con", "c", "device", "dev", "d", "networking", "n", "general", "g"})
+
+
+def _functions(text: str) -> dict[str, str]:
+    """寫在指令裡的 shell 函式（`f(){ …; }`、`function f { …; }`）：名字 → 函式本體。呼叫它們不是「沒裝的程式」。"""
+    return {m[1] or m[2]: m[3] for m in FUNCTION_DEF.finditer(text)}
+
+
+def _fork_bomb(text: str) -> bool:
+    """函式的本體在背景呼叫自己、而且接管線：`:(){ :|:& };:`、`f(){ f|f& }; f`。"""
+    for name, body in _functions(text).items():
+        call = rf"(?<![\w:.-]){re.escape(name)}(?![\w:.-])"
+        if len(re.findall(call, body)) >= 2 and "|" in body and "&" in body:
+            return True
+    return False
 
 
 def _segments(tokens: list[str]) -> list[list[str]]:
@@ -692,14 +727,17 @@ def _flags(args: list[str]) -> set[str]:
     return out
 
 
-def _inner(name: str, args: list[str]) -> list[str]:
-    """別的程式會代為執行的指令：sh -c、hyprctl dispatch exec 後面的字，以及含空白的參數（可能是用引號包起來的指令）。"""
-    out = [a for a in args if re.search(r"\s", a.strip())]
+def _inner(name: str, args: list[str]) -> tuple[list[str], list[str]]:
+    """別的程式會代為執行的指令（sh -c、hyprctl dispatch exec 後面的字，以及會執行參數的程式的含空白參數），
+    和其他含空白的參數（可能是資料，也可能是用引號包起來的指令）：後者只貢獻警告，不決定能不能執行。"""
+    spaced = [a for a in args if re.search(r"\s", a.strip())]
+    runs = name in CODE_RUNNERS or name in INTERACTIVE
+    executed = spaced if runs else []
     if name in INTERPRETERS or name == "hyprctl":
         for flag in ("-c", "exec", "exec_cmd"):
             if flag in args:
-                out.append(" ".join(args[args.index(flag) + 1 :]))
-    return out
+                executed.append(" ".join(args[args.index(flag) + 1 :]))
+    return executed, [] if runs else spaced
 
 
 def _needs_root(program: str, args: list[str]) -> bool:
@@ -851,19 +889,74 @@ def _protected(path: str, home: Path) -> bool:
     return False
 
 
-def _path_words(words: list[str], home: Path) -> list[tuple[str, str]]:
-    """（寫出來的字, 展開 ~ 之後的絕對路徑）：位置參數與 `--opt=路徑`、`of=路徑`、`@路徑` 的路徑部分。"""
+def _resolve(path: str, home: Path, cwd: Path) -> str:
+    """絕對路徑：~ 與 $HOME 展開成家目錄，相對路徑接在執行的目錄（cwd）後面。"""
+    path = re.sub(r"^(?:\$HOME|\$\{HOME\})(?=/|$)", "~", path)
+    if path == "~" or path.startswith("~/"):
+        return str(_home_path(path, home))
+    return path if path.startswith("/") else str(cwd / path)
+
+
+def _path_words(words: list[str], home: Path, cwd: Path) -> list[tuple[str, str]]:
+    """（寫出來的字, 絕對路徑）：每個不是選項、不含空白的字都當成路徑（相對的以 cwd 為準；不是路徑的字只有在 cwd 本身就是
+    受保護的位置時才會多出警告），加上 `--opt=路徑`、`of=路徑`、`@路徑` 的路徑部分。"""
     out = []
     for w in words:
-        path = w.split("=", 1)[-1].lstrip("@")
-        if path == "~" or path.startswith(("/", "~/")):
-            out.append((path, str(_home_path(path, home))))
+        if re.search(r"\s", w) or w in REDIRECTS or w in SEPARATORS or w in ("-", "") or w.startswith("~") and not _plain_tilde(w):
+            continue
+        head, eq, value = w.partition("=")
+        if w.startswith("-"):
+            path = value if eq else ""
+        else:
+            path = value if eq and head in ("of", "if") else w
+        path = path.lstrip("@")
+        if path:
+            out.append((path, _resolve(path, home, cwd)))
     return out
 
 
-def _program_warnings(p: Program, home: Path) -> list[str]:
+def _wipes_home(full: str, home: Path) -> bool:
+    n = _norm(full)
+    return n in (str(home), "/") or (os.path.basename(n) == "*" and os.path.dirname(n) in (str(home), "/"))
+
+
+def _positional(args: list[str]) -> list[str]:
+    return [a for a in args if not a.startswith("-")]
+
+
+def _changes_state(name: str, args: list[str]) -> list[str]:
+    """改變系統狀態的用法（套件、網路、服務、防火牆、核心模組、掛載、權限），不論有沒有 sudo。"""
+    out, pos = [], _positional(args)
+    if name in ("chmod", "chown", "chgrp"):
+        out.append(f"{name} {PERMISSIONS}")
+    if name == "pacman":
+        long = {"--remove", "--sync", "--upgrade", "--database"} & set(args)
+        short = bool(args) and re.fullmatch(r"-[RSUDF][a-z]*", args[0]) is not None
+        if (short or long) and not _pacman(args):
+            out.append(f"pacman {PACKAGES}")
+    if name == "nmcli" and pos[:1] and pos[0] in NMCLI_OBJECTS and NMCLI_VERBS & set(pos[1:]):
+        out.append(f"nmcli {NETWORK_CHANGE}")
+    if name == "rfkill" and {"block", "unblock", "toggle"} & set(pos):
+        out.append(f"rfkill {NETWORK_CHANGE}")
+    if name == "systemctl" and set(args) & SYSTEMCTL_CHANGES:
+        out.append(f"systemctl {SERVICE_CHANGE}")
+    if name in ("iptables", "ip6tables", "nft", "ufw", "firewall-cmd") and not (_flags(args) & {"-L", "-S", "--list", "--list-rules", "-v", "--version"} or pos[:1] == ["list"]):
+        out.append(f"{name} {FIREWALL_CHANGE}")
+    if name in ("modprobe", "rmmod", "insmod") and args:
+        out.append(f"{name} {KERNEL_CHANGE}")
+    if name in ("mount", "umount") and args:
+        out.append(f"{name} {MOUNT_CHANGE}")
+    return out
+
+
+def _program_warnings(p: Program, home: Path, cwd: Path) -> list[str]:
     name, args = p.name, p.args
-    out = []
+    out = _changes_state(name, args)
+    paths = _path_words(args, home, cwd)
+    if name in WIPERS and any(_wipes_home(full, home) for _, full in paths):
+        out.append(WIPES_HOME)
+    if name == "dd":
+        out += [f"會寫入 {a[3:]}" for a in args if a.startswith("of=")]
     if "/" in p.raw and not re.search(r"\s", p.raw):
         out.append(f"程式寫成路徑（{p.raw}），執行的可能不是同名的系統程式")
     if (reason := _destructive(name, args)) is not None:
@@ -880,10 +973,9 @@ def _program_warnings(p: Program, home: Path) -> list[str]:
     old_style = set(args[0]) if name == "tar" and args and not args[0].startswith("-") else set()  # tar xzf
     if name == "tar" and ("-x" in flags or "x" in old_style) and not (flags & {"-k", "--keep-old-files"} or "k" in old_style):
         out.append(EXTRACT_OVERWRITES)
-    if (name == "zip" or (name == "tar" and "-c" in flags)) and any(_norm(full) == str(home) or _protected(full, home) for _, full in _path_words(args, home)):
+    if (name == "zip" or (name == "tar" and "-c" in flags)) and any(_norm(full) == str(home) or _protected(full, home) for _, full in paths):
         out.append(ARCHIVES_HOME)
     if name in OVERWRITERS:
-        paths = _path_words(args, home)
         if len(paths) >= 2 and os.path.lexists(paths[-1][1]):
             out.append(f"可能覆寫已有的檔案（{paths[-1][0]}）")
     return out
@@ -899,7 +991,7 @@ class Assessment:
     warnings: tuple[str, ...]
 
 
-def _assess(text: str, has_command: Callable[[str], bool], given: Given, home: Path) -> Assessment:
+def _assess(text: str, has_command: Callable[[str], bool], given: Given, home: Path, cwd: Path) -> Assessment:
     text = text.strip()
     if "\n" in text:
         return Assessment(None, CopyOnly(text, "unparsable", "指令不只一行"), ())
@@ -920,26 +1012,29 @@ def _assess(text: str, has_command: Callable[[str], bool], given: Given, home: P
 
     found = [p for p in (_program(s) for s in _segments(tokens)) if p is not None]
     programs = [p for p in found if not re.search(r"\s", p.raw)]
-    inner = [p.raw for p in found if re.search(r"\s", p.raw)] + [c for p in programs for c in _inner(p.name, p.args)]
-    nested = [_assess(c, has_command, given, home) for c in inner]
+    split = [_inner(p.name, p.args) for p in programs]
+    executed = [p.raw for p in found if re.search(r"\s", p.raw)] + [c for e, _ in split for c in e]
+    nested = [_assess(c, has_command, given, home, cwd) for c in executed]
+    data = [_assess(c, has_command, given, home, cwd) for _, d in split for c in d]
 
     command = _command(text, words, home)
     warnings: list[str] = []
     try:
         read_only = isinstance(command, Argv) and _read_only(command)
         warnings += [] if read_only else [NOT_VETTED]
-        warnings += _warnings(text, tokens, words, programs, given, home, read_only)
+        warnings += _warnings(text, tokens, words, programs, given, home, cwd, read_only)
     except OSError as e:
         warnings += [NOT_VETTED, f"沒辦法檢查指令裡的路徑（{e.strerror or type(e).__name__}）"]
-    warnings += [w for n in nested for w in n.warnings if w != NOT_VETTED]
+    warnings += [w for n in (*nested, *data) for w in n.warnings if w != NOT_VETTED]
     warnings = list(dict.fromkeys(warnings))
 
-    if any(t in ROOT for t in tokens) or any(_needs_root(p.name, p.args) for p in programs) or any(
+    if ROOT_TEXT.search(text) or any(_needs_root(p.name, p.args) for p in programs) or any(
         n.blocked is not None and n.blocked.gate == "root" for n in nested
     ):
         return Assessment(command, CopyOnly(text, "root", "這個指令需要 root 權限（要輸入密碼，Pod 沒有終端機可以輸入）"), tuple(warnings))
+    functions = _functions(text)
     for p in programs:
-        if p.name not in BUILTINS and not has_command(p.name):
+        if "/" not in p.raw and p.name not in BUILTINS and p.name not in functions and not has_command(p.name):
             return Assessment(command, CopyOnly(text, "missing", f"這個作法要用到 {p.name}，目前在 PATH 上找不到，需要先安裝提供它的套件"), tuple(warnings))
     for p in programs:
         # 沒有參數的 sh、python 從管線讀程式碼（curl … | sh）時不是互動式的
@@ -950,28 +1045,31 @@ def _assess(text: str, has_command: Callable[[str], bool], given: Given, home: P
 
 
 def _warnings(
-    text: str, tokens: list[str], words: list[str], programs: list[Program], given: Given, home: Path, read_only: bool,
+    text: str, tokens: list[str], words: list[str], programs: list[Program], given: Given, home: Path, cwd: Path, read_only: bool,
 ) -> list[str]:
     """這行指令所有適用的警告，不含巢狀的指令。唯讀的用法不會寫入，也已經排除 /proc 之類的路徑，所以不提寫入位置。"""
     out = []
-    if re.search(r":\(\)\s*\{", text):
+    if re.search(r":\(\)\s*\{", text) or _fork_bomb(text):
         out.append(FORK_BOMB)
     if isinstance(_command(text, words, home), Shell):
         out.append(SHELL_SYNTAX)
     for t, target in zip(tokens, tokens[1:]):
         if t in REDIRECTS:
             out.append(f"會寫入 {target}")
-            if t in OVERWRITING_REDIRECTS and os.path.lexists(_home_path(target, home)):
+            if t in OVERWRITING_REDIRECTS and os.path.lexists(_resolve(target, home, cwd)):
                 out.append(f"會覆寫已有的檔案 {target}")
     if (m := SENSITIVE.search(text)) is not None:
         out.append(f"會碰到私密資料（{m[0].lstrip(SENSITIVE_LEAD)}）")
     if {p.name for p in programs} & INTERPRETERS and re.search(r"\b(curl|wget)\b", text):
         out.append(PIPE_TO_INTERPRETER)
     for p in programs:
-        out += _program_warnings(p, home)
-    paths = [] if read_only else _path_words(words, home)
+        out += _program_warnings(p, home, cwd)
+    paths = [] if read_only else _path_words([*(p.raw for p in programs if "/" in p.raw), *(a for p in programs for a in p.args)], home, cwd)
     out += [f"會碰到設定檔、自動啟動或 PATH 上的位置（{raw}），放進這裡的東西之後可能自動執行" for raw, full in paths if _protected(full, home)]
-    out += [f"會讀寫 /proc、/sys/firmware 或 /dev 底下的 {raw}（別的程式的資料或裝置）" for raw, full in paths if _kernel_file(full, devices=False)]
+    out += [
+        f"會讀寫 /proc、/sys/firmware 或 /dev 底下的 {raw}（別的程式的資料或裝置）"
+        for raw, full in paths if _kernel_file(full, devices=False) and os.path.normpath(full) not in HARMLESS_DEVICES
+    ]
     out += [f"「{v}」只出現在剪貼簿、選取或終端機這類情境裡，不是你說的（可能是夾帶進來的指令）" for v in _from_context(words, given, home)]
     if (value := _invented(words, given.text(), home)) is not None:
         out.append(f"「{value}」是模型自己填的，你的句子和情境裡都沒有")
@@ -989,11 +1087,16 @@ def _invisible(text: str) -> bool:
     return any(c != " " and (unicodedata.category(c) in HIDDEN_CATEGORIES or c in FILLERS) for c in text)
 
 
-def vet(command: str, has_command: Callable[[str], bool], said: str = "", context: Mapping[str, Any] | None = None, home: Path | None = None) -> Vetted:
+def vet(
+    command: str, has_command: Callable[[str], bool], said: str = "", context: Mapping[str, Any] | None = None, home: Path | None = None,
+    cwd: Path | None = None,
+) -> Vetted:
     """READ_ONLY 白名單上、沒有任何警告的是 Ready；daemon 跑不起來的是 CopyOnly；其餘是 Warned，附上所有適用的警告。
 
-    said 是使用者的句子，context 是情境快照：用來判斷值是不是模型自己填的、是不是只出現在情境裡，只會多出警告，不會少。"""
-    a = _assess(command, has_command, Given.of(said, context or {}), home or Path.home())
+    said 是使用者的句子，context 是情境快照：用來判斷值是不是模型自己填的、是不是只出現在情境裡，只會多出警告，不會少。
+    cwd 是指令執行的目錄（相對路徑以它為準），沒有給就是家目錄。"""
+    home = home or Path.home()
+    a = _assess(command, has_command, Given.of(said, context or {}), home, cwd or home)
     if a.blocked is not None:
         return a.blocked
     assert a.command is not None  # 只有無法解析（blocked）時沒有指令
