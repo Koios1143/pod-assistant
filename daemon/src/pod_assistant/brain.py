@@ -401,7 +401,8 @@ class RouterBrain:
         """模型說的話照原樣當段落（已轉台灣用語）；指令依 vet 的結果提案、只顯示，或改成說明。閒聊不加「來自模型」的聲明。"""
         if advice.kind != "chat":
             reply.add("report", FROM_MODEL)
-        reply.segments.extend(advice.say)
+        # 模型常在 say 裡重複指令；指令由下面的提案或警告顯示一次就好
+        reply.segments.extend(s for s in advice.say if advice.command is None or advice.command not in s.text)
         explain = Explain(concept=MODEL_EXPLAIN + advice.explain) if advice.explain else None
         match vetted:
             case fb.Ready(command=cmd):

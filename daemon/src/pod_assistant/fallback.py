@@ -65,7 +65,7 @@ kind 選一種：
   command 寫那一行，直接寫指令本身，不要包在 hyprctl dispatch 裡；say 用一句話說它會做什麼，不要重複指令。
   需要 root 的指令照樣寫 sudo，Pod 只顯示、不執行。指令需要的檔名、網址、主機不知道時，不要用佔位符，改用 answer 問使用者。
   例：「列出 USB 裝置」→ command「lsusb」，say report「列出接上的 USB 裝置。」
-- answer：說明概念或作法（一行指令做不到時）、或說明你做不到的事
+- answer：說明概念或作法（一行指令做不到時）、或說明你做不到的事。要寫 script、設定檔等多行內容時也用 answer，內容放 explain
 - chat：閒聊、問候、情緒。針對這句話，用 Pod 的口吻簡短回應。語氣示範（內容要依句子改變）：
   「晚安」→ report「晚安。Pod 進入待命。」
   「謝謝」→ report「不需要道謝。這是 Pod 的職責。」
@@ -458,6 +458,8 @@ def vet(command: str, has_command: Callable[[str], bool], given: str = "", home:
         return Unparsable(text, str(e))
     if not words:
         return Unparsable(text, "沒有內容")
+    if "\n" in text:
+        return Unparsable(text, "指令不只一行")
     if re.search(r":\(\)\s*\{", text):
         return Manual(text, "這是 fork bomb", root=False)
     found = [p for p in (_program(s) for s in _segments(tokens)) if p is not None]

@@ -89,6 +89,17 @@ async def test_ordinary_command_needs_confirmation_and_is_logged_as_model_fallba
 
 
 @pytest.mark.asyncio
+async def test_model_segment_repeating_the_command_is_dropped(tmp_path):
+    data = propose("ls -la") | {"say": [{"tag": "report", "text": "列出檔案。"}, {"tag": "proposal", "text": "執行 ls -la"}]}
+    h = harness(tmp_path, FakeServer(data))
+    assert texts(say_of(await h.query("這裡有什麼"))) == [FROM_MODEL, "report:列出檔案。", "proposal:執行 ls -la"]
+
+
+def test_multi_line_command_is_not_run():
+    assert fb.vet("cat > x.sh << 'EOF'\necho hi\nEOF", has) == fb.Unparsable("cat > x.sh << 'EOF'\necho hi\nEOF", "指令不只一行")
+
+
+@pytest.mark.asyncio
 async def test_cancel_runs_nothing(tmp_path):
     ex = FakeExecutor()
     h = harness(tmp_path, FakeServer(propose("ls -la")), ex)
