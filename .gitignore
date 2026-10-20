@@ -12,3 +12,6 @@ __pycache__/
 
 # Agent instructions for this machine stay local
 /CLAUDE.md
+
+# pytest cache (pytest also writes a .gitignore inside it)
+.pytest_cache/
