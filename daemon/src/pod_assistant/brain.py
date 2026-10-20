@@ -26,7 +26,7 @@ from . import fallback as fb
 from . import judge as judging
 from .actionlog import ActionRecord, JsonlLog, RoutingRecord, now
 from .actions import DEFAULT_RISK, Gate, display, explain_lines, gate
-from .executor import COLLECT_TIMEOUT, DEFAULT_TIMEOUT, Argv, Command, Executor, ProcessExecutor, Result, Shell
+from .executor import COLLECT_TIMEOUT, DEFAULT_TIMEOUT, OUTPUT_LIMIT, Argv, Command, Executor, ProcessExecutor, Result, Shell
 from .playbook import case_holds, trim
 from .protocol import Choose, Option, Query, Say, Segment, ServerMessage, State
 from .recipe import (
@@ -765,6 +765,8 @@ class RouterBrain:
     def _failure(self, reply: Reply, on_fail: str, result: Result) -> None:
         if result.timed_out:
             reply.add("alert", f"指令執行超過 {DEFAULT_TIMEOUT:g} 秒，已經中止。")
+        elif result.flooded:
+            reply.add("alert", f"指令的輸出超過 {OUTPUT_LIMIT // 2**20} MB，已經中止。")
         elif result.ok:
             reply.add("alert", "指令結束了，但執行後的檢查沒有通過。")
         else:

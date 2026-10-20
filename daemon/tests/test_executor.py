@@ -1,9 +1,10 @@
 import os
 import signal
+import time
 
 import pytest
 
-from pod_assistant.executor import Argv, ProcessExecutor, Shell
+from pod_assistant.executor import TAIL_BYTES, Argv, ProcessExecutor, Shell
 
 pytestmark = pytest.mark.asyncio
 
@@ -42,3 +43,19 @@ async def test_a_child_that_backgrounds_itself_does_not_hold_the_run(tmp_path):
         assert (r.ok, r.stdout, r.stderr, r.timed_out) == (True, "done\n", "note\n", False)
     finally:
         os.kill(int(pidfile.read_text()), signal.SIGTERM)
+
+
+async def test_endless_output_is_stopped_quickly_and_only_its_tail_is_kept(tmp_path):
+    start = time.monotonic()
+    r = await ProcessExecutor().run(Argv(("yes",)), tmp_path, timeout=30)
+    assert r.flooded and not r.ok and not r.timed_out
+    assert time.monotonic() - start < 10
+    assert 0 < len(r.stdout) <= TAIL_BYTES and set(r.stdout) == {"y", "\n"}
+
+
+async def test_long_output_keeps_whole_last_lines(tmp_path):
+    r = await ProcessExecutor().run(Argv(("seq", "1", "200000")), tmp_path)
+    assert r.ok and not r.flooded
+    lines = r.stdout.splitlines()
+    assert lines[-1] == "200000" and len(r.stdout) <= TAIL_BYTES
+    assert [int(n) for n in lines] == list(range(int(lines[0]), 200001))

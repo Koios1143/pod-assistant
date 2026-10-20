@@ -141,3 +141,11 @@ async def test_a_failed_copy_is_reported(tmp_path):
     assert texts(say_of(await h.choose(say.turn, "copy"))) == [
         "alert:複製失敗（exit 1）。", "report:錯誤訊息的最後幾行：\nFailed to connect to a Wayland server",
     ]
+
+
+async def test_a_command_stopped_for_endless_output_is_reported(tmp_path):
+    ex = FakeExecutor(outputs={"df": Result(-9, "y\n" * 10, "", flooded=True)})
+    h = harness(tmp_path, FakeServer(propose("df -h")), ex)
+    say = say_of(await h.query("磁碟空間"))
+    done = say_of(await h.choose(say.turn, "run"))
+    assert texts(done)[0] == "alert:指令的輸出超過 16 MB，已經中止。"
