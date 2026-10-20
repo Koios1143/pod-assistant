@@ -14,7 +14,7 @@ import re
 import shlex
 import time
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Literal, Protocol
 
@@ -334,14 +334,16 @@ class Shape:
     """一個唯讀程式允許的用法。
 
     paths：開頭的位置參數（子命令）→ 後面還能接的位置參數要通過的檢查，None 是不能再接。
-    flags：允許的選項，None 是任何選項都可以（只給沒有寫入選項的程式）。valued：一定要帶值的選項，會吃掉下一個字；
+    flags：允許的選項，不在裡面的一律不行。valued：一定要帶值的選項，會吃掉下一個字；
     帶選擇性值的（journalctl -n）不算，免得把 `-n --vacuum-size=1` 的後者當成值放過。
+    checks：選項 → 它的值要通過的檢查（`--rescan=no`、`-o pid,comm`，不論值是接在後面、`=` 後或下一個字）。
     clusters：`-tl` 是不是 `-t -l`；ip 的 `-br` 是一個選項，不能拆成 `-b`（batch）`-r`。"""
 
     paths: Mapping[tuple[str, ...], Callable[[str], bool] | None]
     flags: frozenset[str] | None = frozenset()
     valued: frozenset[str] = frozenset()
     clusters: bool = True
+    checks: Mapping[str, Callable[[str], bool]] = field(default_factory=dict)
 
     def allows(self, args: Sequence[str]) -> bool:
         positional: list[str] = []
@@ -354,20 +356,24 @@ class Shape:
                 continue
             if self.flags is None:
                 continue
+            found: list[tuple[str, str | None]] = []
             if a.startswith("--") or not self.clusters:
-                name, eq, _ = a.partition("=")
-                found = [(name, not eq)]
+                name, eq, value = a.partition("=")
+                found.append((name, value if eq else None))
             else:
-                found = []
                 for j, c in enumerate(a[1:], start=1):
-                    found.append((f"-{c}", j == len(a) - 1))
                     if f"-{c}" in self.valued:
+                        found.append((f"-{c}", a[j + 1 :] or None))
                         break
-            for flag, value_follows in found:
+                    found.append((f"-{c}", None))
+            for flag, value in found:
                 if flag not in self.flags:
                     return False
-                if flag in self.valued and value_follows and i < len(args) and not args[i].startswith("-"):
+                if flag in self.valued and value is None and i < len(args) and not args[i].startswith("-"):
+                    value = args[i]
                     i += 1
+                if value is not None and not self.checks.get(flag, _anything)(value):
+                    return False
         for path in sorted(self.paths, key=len, reverse=True):
             if tuple(positional[: len(path)]) == path:
                 rest, accept = positional[len(path) :], self.paths[path]
@@ -439,6 +445,8 @@ READ_ONLY: dict[str, Shape | Callable[[Sequence[str]], bool]] = {
         },
         frozenset({"-t", "--terse", "-p", "--pretty", "--active"}) | _NMCLI_VALUED,
         _NMCLI_VALUED,
+        clusters=False,
+        checks={"--rescan": lambda v: v == "no"},
     ),
     # 只有 status／is-*／list-*；--user 與系統層級都可以看（看不需要權限）
     "systemctl": Shape(

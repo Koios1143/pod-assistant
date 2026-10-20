@@ -316,6 +316,8 @@ def test_vet_expands_a_leading_tilde_itself_and_runs_argv(tmp_path):
         ("ip -4 -br -c a", ("ip", "-4", "-br", "-c", "a")),
         ("nmcli device wifi list", ("nmcli", "device", "wifi", "list")),
         ("nmcli -t -f NAME connection show --active", ("nmcli", "-t", "-f", "NAME", "connection", "show", "--active")),
+        ("nmcli device wifi list --rescan no", ("nmcli", "device", "wifi", "list", "--rescan", "no")),
+        ("nmcli device wifi list --rescan=no", ("nmcli", "device", "wifi", "list", "--rescan=no")),
         ("systemctl --user status pod-daemon.service", ("systemctl", "--user", "status", "pod-daemon.service")),
         ("systemctl --failed", ("systemctl", "--failed")),
         ("pacman -Qi ffmpeg", ("pacman", "-Qi", "ffmpeg")),
@@ -338,6 +340,8 @@ def test_vet_allowlisted_read_only_commands_are_ready(command, argv):
     [
         "nmcli connection show --show-secrets home", "nmcli -s connection show home", "nmcli radio wifi off",
         "nmcli connection up home", "nmcli device wifi connect lab",
+        "nmcli device wifi list --rescan yes", "nmcli device wifi list --rescan auto", "nmcli device wifi list --rescan=yes",
+        "nmcli -show-secrets connection show home",
         "hyprctl dispatch exec kitty", "hyprctl keyword monitor ,disable", "hyprctl reload", "hyprctl --batch 'dispatch exit'",
         "pacman -Syu", "pacman -S ffmpeg", "pacman -Sq ffmpeg", "pacman -R ffmpeg", "pacman -U x.pkg.tar.zst", "pacman -Fy", "pacman -Qi --dbpath /tmp x",
         "systemctl --user disable pod-daemon.service", "systemctl --user start pod-daemon.service", "systemctl --user edit pod-daemon",
