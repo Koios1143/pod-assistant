@@ -2,9 +2,9 @@
 
     python3 patch_pod_qml.py Pod.qml pod.glb pod-clips.json
 
-balsam drops a channel whose value never changes within a clip, so that clip would inherit the
-property from whatever clip played before it (working's constant lamp colour, confirm's straight
-elbows). This restores each dropped channel as two inline keyframes. It also binds the lamp's
+balsam drops some channels that never change within a clip (the lamp colour of idle, enter and
+exit), so that clip would inherit the property from whatever clip played before it. This restores
+each dropped channel, read from the glb, as two inline keyframes. It also binds the lamp's
 emission to EyeLightCtl (design.md §4.6) and appends a `clips` table with the loop starts that
 the glb cannot carry.
 """
