@@ -664,23 +664,17 @@ def _switch(*shapes: tuple[str, ...]) -> Callable[[Sequence[str]], Writes | None
 
 
 def _tar(args: Sequence[str]) -> Writes | None:
-    """`tar -x[zjJv]f 封存檔 -C 目錄` 或 `tar -c[zjJv]f 封存檔 來源…`。沒有任何長選項（--to-command、--checkpoint-action=exec、
-    --use-compress-program 都會執行別的程式），沒有 -I、-T、-P。-C 一定要寫：不寫就解到 Pod 的工作目錄，那是情境給的。"""
-    parsed = _options(args, _flag_set("x c z j J v f C"), _flag_set("f C"))
+    """`tar -x[zjJv]f 封存檔 -C 目錄`，只有解開。沒有任何長選項（--to-command、--checkpoint-action=exec、
+    --use-compress-program 都會執行別的程式），沒有 -I、-T、-P。-C 一定要寫：不寫就解到 Pod 的工作目錄，那是情境給的。
+    不收 -c：打包能把整個家目錄、~/.config、瀏覽器設定檔包成一個 0644 的檔案（第三次安全檢視），打包請複製指令自己跑。"""
+    parsed = _options(args, _flag_set("x z j J v f C"), _flag_set("f C"))
     if parsed is None:
         return None
     opts, positional = parsed
-    modes = {f for f, _ in opts} & {"-x", "-c"}
     archives, dirs = _values(opts, "-f"), _values(opts, "-C")
-    if len(modes) != 1 or len(archives) != 1:
+    if "-x" not in {f for f, _ in opts} or len(archives) != 1 or positional or len(dirs) != 1 or not _next_to(dirs[0], archives[0]):
         return None
-    if modes == {"-x"}:
-        if positional or len(dirs) != 1 or not _next_to(dirs[0], archives[0]):
-            return None
-        return Writes(reads=(archives[0],), into=(dirs[0],))
-    if dirs or not positional:
-        return None
-    return Writes(reads=tuple(positional), creates=(archives[0],))
+    return Writes(reads=(archives[0],), into=(dirs[0],))
 
 
 def _unzip(args: Sequence[str]) -> Writes | None:
@@ -693,17 +687,6 @@ def _unzip(args: Sequence[str]) -> Writes | None:
     if len(positional) != 1 or len(dirs) != 1 or not _next_to(dirs[0], positional[0]):
         return None
     return Writes(reads=(positional[0],), into=(dirs[0],))
-
-
-def _zip(args: Sequence[str]) -> Writes | None:
-    """`zip [-r] [-q] 輸出.zip 來源…`。不收 -T／-TT（-TT 是測試時執行的指令）與其他選項；輸出要寫 .zip，zip 才不會自己補副檔名。"""
-    parsed = _options(args, _flag_set("r q"))
-    if parsed is None:
-        return None
-    _, positional = parsed
-    if len(positional) < 2 or not positional[0].endswith(".zip"):
-        return None
-    return Writes(reads=tuple(positional[1:]), creates=(positional[0],))
 
 
 _IMAGE_EXT = (".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".tif", ".tiff", ".avif", ".heic")
@@ -782,11 +765,10 @@ FORCEABLE: dict[str, WriteShape] = {
     # 開關無線電：只改 NetworkManager／rfkill 的狀態，再下一次相反的指令就還原；不碰檔案、不執行別的程式
     "nmcli": WriteShape(_switch(("radio",), ("wifi", "all"), ("on", "off")), "會開關無線網路"),
     "rfkill": WriteShape(_switch(("block", "unblock"), ("wifi", "bluetooth")), "會開關無線電"),
-    # 解壓縮或打包：只寫在封存檔旁邊或新的 .tar；GNU tar 預設拿掉成員名稱開頭的 / 與 ..，不會解到 -C 以外
-    "tar": WriteShape(_tar, "會解開或打包檔案"),
+    # 解壓縮：只寫在封存檔旁邊；GNU tar 預設拿掉成員名稱開頭的 / 與 ..，不會解到 -C 以外。打包（tar -c、zip）不在這裡
+    "tar": WriteShape(_tar, "會解開封存檔"),
     # Info-ZIP unzip 預設拿掉 ../ 與開頭的 /
     "unzip": WriteShape(_unzip, "會解開壓縮檔"),
-    "zip": WriteShape(_zip, "會建立壓縮檔"),
     # 轉檔：讀一個檔、寫一個新檔，輸入要真的是點陣圖／影音檔
     "magick": WriteShape(_magick, "會寫出轉好的圖片", _raster),
     "ffmpeg": WriteShape(_ffmpeg, "會寫出轉好的影音檔", _media),

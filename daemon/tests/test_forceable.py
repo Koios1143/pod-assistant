@@ -79,17 +79,30 @@ def media(tmp_path):
     return tmp_path
 
 
+# third review: archiving packs secrets into a 0644 file (zip follows symlinks), so tar -c and zip left FORCEABLE
+REVIEW_ARCHIVE_SECRETS = [
+    "tar -cf /tmp/h.tar /home/koios", "tar -cf /tmp/h2.tar ~", "zip -r /tmp/h.zip ~/.config", "tar -cf /tmp/m.tar ~/.mozilla",
+    "tar -cf /tmp/l.tar ~/.local/share", "zip /tmp/b.zip ~/.bash_history",
+    "tar -czvf /home/koios/Downloads/notes-backup.tar.gz /home/koios/Downloads/notes",
+    "zip -r /home/koios/Downloads/notes-backup.zip /home/koios/Downloads/notes",
+]
+
+
+@pytest.mark.parametrize("command", REVIEW_ARCHIVE_SECRETS)
+def test_archiving_can_never_be_forced_even_when_the_user_says_every_path(command):
+    v = fb.vet(command, has, said=f"幫我處理 {command}", home=HOME)
+    assert not isinstance(v, fb.Ready | fb.Forceable), (command, v)
+
+
 @pytest.mark.parametrize(
     ("command", "effect"),
     [
         ("nmcli radio wifi off", "會開關無線網路"),
         ("nmcli radio all on", "會開關無線網路"),
         ("rfkill unblock bluetooth", "會開關無線電"),
-        ("tar -xzf /home/koios/Downloads/a.tar.gz -C /home/koios/Downloads", "會解開或打包檔案"),
-        ("tar -czvf /home/koios/Downloads/notes-backup.tar.gz /home/koios/Downloads/notes", "會解開或打包檔案"),
+        ("tar -xzf /home/koios/Downloads/a.tar.gz -C /home/koios/Downloads", "會解開封存檔"),
         ("unzip /home/koios/Downloads/a.zip -d /home/koios/Downloads/a", "會解開壓縮檔"),
         ("unzip -q -n /home/koios/Downloads/a.zip -d /home/koios/Downloads", "會解開壓縮檔"),
-        ("zip -r /home/koios/Downloads/notes-backup.zip /home/koios/Downloads/notes", "會建立壓縮檔"),
         ("mkdir -p /home/koios/tmp/x", "會建立資料夾"),
     ],
 )
