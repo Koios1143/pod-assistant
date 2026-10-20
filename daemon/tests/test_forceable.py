@@ -450,3 +450,19 @@ def test_a_real_two_frame_gif_makes_magick_overwrite_a_sibling_so_vet_refuses_it
     assert isinstance(v, fb.Shown) and "多張" in v.reason, v
     subprocess.run(["magick", str(work / "in.gif"), str(work / "in-b2.png")], check=True)
     assert victim.read_bytes() != b"precious", "premise: magick really does write and overwrite in-b2-N.png"
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "magick {m}/a.png {m}/sub/../b.jpg", "magick {m}/sub/../a.png {m}/b.jpg", "mkdir {m}/lnk/../x",
+        "tar -xf {m}/a.tar -C {m}/lnk/..", "unzip {m}/lnk/../a.zip -d {m}",
+    ],
+)
+def test_a_dotdot_component_in_a_raw_path_is_refused_even_when_it_normalizes_to_a_said_path(media, command):
+    """The kernel resolves symlinks before `..`: `/w/lnk/../a.jpg` is not `/w/a.jpg` when lnk is a link."""
+    (media / "sub").mkdir()
+    command = command.format(m=media)
+    said = f"處理 {command} {media}/a.png {media}/b.jpg {media}/x {media}/a.tar {media}/a.zip {media}"
+    v = fb.vet(command, has, said=said, home=HOME)
+    assert isinstance(v, fb.Shown) and ".." in v.reason, v

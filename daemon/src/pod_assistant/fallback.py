@@ -923,6 +923,8 @@ def _force_refusal(shape: WriteShape, writes: Writes, given: Given, home: Path) 
     for p in (*writes.reads, *writes.creates, *writes.into):
         if not p.startswith("/"):
             return f"路徑要寫成絕對路徑（{p}）"
+        if ".." in p.split("/"):
+            return f"路徑裡不能有 ..（{p}）：核心先解開符號連結再處理 ..，實際寫到哪裡和看起來的不一樣"
         if p not in writes.beside and _norm(p) not in said:
             return f"{p} 不是你在句子裡說的路徑（剪貼簿、選取、終端機裡的不算）"
     for p in (*writes.creates, *writes.into):
