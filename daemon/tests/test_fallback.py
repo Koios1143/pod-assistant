@@ -311,6 +311,9 @@ def test_vet_expands_a_leading_tilde_itself_and_runs_argv(tmp_path):
     [
         ("ip addr show", ("ip", "addr", "show")),
         ("ip -br a", ("ip", "-br", "a")),
+        ("ip -4 addr show", ("ip", "-4", "addr", "show")),
+        ("ip -6 route", ("ip", "-6", "route")),
+        ("ip -4 -br -c a", ("ip", "-4", "-br", "-c", "a")),
         ("nmcli device wifi list", ("nmcli", "device", "wifi", "list")),
         ("nmcli -t -f NAME connection show --active", ("nmcli", "-t", "-f", "NAME", "connection", "show", "--active")),
         ("systemctl --user status pod-daemon.service", ("systemctl", "--user", "status", "pod-daemon.service")),

@@ -349,7 +349,7 @@ class Shape:
         while i < len(args):
             a = args[i]
             i += 1
-            if not a.startswith("-") or a == "-" or re.fullmatch(r"-\d+", a):
+            if not a.startswith("-") or a == "-" or (re.fullmatch(r"-\d+", a) and a not in (self.flags or ())):
                 positional.append(a)
                 continue
             if self.flags is None:
