@@ -22,7 +22,8 @@ Scope {
 
     // The UI state machine (design.md §4.7).
     //   active   the dialog box is shown and has the keyboard
-    //   docked   the Pod waits in the top-right corner; box hidden, conversation kept, keyboard released
+    //   docked   the Pod waits in a corner (bottom-right by default); box hidden, conversation kept,
+    //            keyboard released
     //   leaving  Esc: the exit clip is playing, then hidden
     //   hidden   nothing on screen; the daemon has dropped the conversation
     property string mode: "hidden"
@@ -36,6 +37,7 @@ Scope {
         const next = transitions[event][mode];
         if (next === undefined) return;
         const prev = mode;
+        drag("cancel");
         mode = next;
         switch (next) {
         case "active":
@@ -90,7 +92,7 @@ Scope {
         focusTimer.restart();
     }
 
-    // 0 at the rest spot above the box, 1 in the corner.
+    // 0 at the active spot, 1 at the docked spot.
     property real flight: 0
     NumberAnimation { id: fly; target: root; property: "flight"; duration: 650; easing.type: Easing.InOutCubic }
 
@@ -163,6 +165,42 @@ Scope {
         onUpChanged: root.setPodState(up ? "idle" : "alert")
     }
 
+    // Dragging the Pod's body, in either mode, moves that mode's spot (PodSpots).
+    //   idle --press--> pressed --move past dragThreshold--> dragging
+    //   pressed --release--> idle: a click (docked: resume)
+    //   dragging --release / cancel--> idle: the spot stays where it was dropped and is saved
+    // A mode change cancels the gesture. No drag starts mid-flight.
+    readonly property real dragThreshold: 6
+    property var grab: null  // null (idle) | { phase: "pressed" | "dragging", press: point, start: point }
+    function drag(event, p) {
+        const phase = grab ? grab.phase : "idle";
+        switch (event + ":" + phase) {
+        case "press:idle":
+            if ((mode === "active" || mode === "docked") && !fly.running)
+                grab = { phase: "pressed", press: p, start: spots[mode] };
+            break;
+        case "move:pressed":
+            if (Math.hypot(p.x - grab.press.x, p.y - grab.press.y) < dragThreshold) break;
+            grab = Object.assign({}, grab, { phase: "dragging" });
+            // fall through
+        case "move:dragging":
+            spots.move(mode, Qt.point(grab.start.x + p.x - grab.press.x, grab.start.y + p.y - grab.press.y));
+            break;
+        case "release:pressed":
+            grab = null;
+            if (mode === "docked") send("summon");
+            break;
+        case "release:dragging":
+        case "cancel:dragging":
+            grab = null;
+            spots.save();
+            break;
+        case "cancel:pressed":
+            grab = null;
+            break;
+        }
+    }
+
     IpcHandler {
         target: "pod"
         function summon(): void { root.send("summon"); }
@@ -171,6 +209,16 @@ Scope {
         function uiState(): string { return root.mode; }
         // Dev only: show an animation state until the daemon sends the next one.
         function debugState(state: string): void { root.setPodState(state); }
+        // Dev only: put a mode's spot (body centre, window px) through the same clamp and save as a drag.
+        function debugMove(mode: string, x: real, y: real): void {
+            if (mode !== "active" && mode !== "docked") return;
+            spots.move(mode, Qt.point(x, y));
+            spots.save();
+        }
+        function resetPositions(): void { spots.reset(); }
+        function spotsJson(): string {
+            return JSON.stringify({ active: spots.active, docked: spots.docked, custom: spots.custom, file: Quickshell.statePath("spots.json") });
+        }
     }
 
     // The window stays mapped while hidden (transparent, no input, no keyboard focus).
@@ -186,11 +234,13 @@ Scope {
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.keyboardFocus: root.mode === "active" ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
         WlrLayershell.namespace: "pod-assistant"
-        // Docked, only the Pod takes input, so the rest of the screen works normally.
-        mask: Region { item: root.mode === "active" ? outside : root.mode === "docked" ? podHit : nothing }
+        // Docked, only the Pod takes input, so the rest of the screen works normally. While the Pod is
+        // held, the whole window does, so a fast drag never slips off the body.
+        mask: Region { item: root.mode === "active" || root.grab ? outside : root.mode === "docked" ? podHit : nothing }
 
-        // Below the bars' reserved strip (nierbar), so the docked Pod does not sit on them.
-        readonly property int topInset: Hyprland.monitorFor(screen)?.lastIpcObject?.reserved?.[1] ?? 0
+        // Above a bottom reserved strip (a bottom bar), so the docked Pod does not sit on it.
+        // Hyprland's reserved is [left, top, right, bottom].
+        readonly property int bottomInset: Hyprland.monitorFor(screen)?.lastIpcObject?.reserved?.[3] ?? 0
 
         Item { id: nothing; width: 0; height: 0 }
 
@@ -198,11 +248,10 @@ Scope {
             id: outside
             anchors.fill: parent
             acceptedButtons: Qt.AllButtons
-            cursorShape: root.mode === "docked" ? Qt.PointingHandCursor : Qt.ArrowCursor
             onPressed: mouse => {
-                if (root.mode === "docked") { root.send("summon"); return; }
-                const inside = item => item.visible && item.contains(mapToItem(item, mouse.x, mouse.y));
-                if (inside(box) || inside(podHit)) { mouse.accepted = false; return; }
+                // A second click on the docked Pod lands here while it flies away; it must not dock again.
+                if (root.mode !== "active" || fly.running) return;
+                if (box.visible && box.contains(mapToItem(box, mouse.x, mouse.y))) { mouse.accepted = false; return; }
                 root.send("dock");
             }
         }
@@ -248,23 +297,30 @@ Scope {
             }
         }
 
-        // The Pod lives outside the stage so it can fly between the rest spot (left, above the box)
-        // and the corner, shrinking to dockScale on the way. The view is larger than the Pod itself;
-        // podHit is the Pod's body (bodyW × bodyH around the view's centre, idle sway included), scaled.
+        // Defaults: active at the left of the box, just above it; docked in the bottom-right corner.
+        PodSpots {
+            id: spots
+            area: Qt.size(win.width, win.height)
+            body: Qt.size(pod.bodyW, pod.bodyH)
+            dockScale: pod.dockScale
+            activeDefault: Qt.point(stage.x + pod.width / 2, stage.y + stage.height - box.height - pod.height / 2)
+            dockedDefault: Qt.point(win.width - margin - pod.bodyW * pod.dockScale / 2,
+                                    win.height - win.bottomInset - margin - pod.bodyH * pod.dockScale / 2)
+            readonly property real margin: 16
+        }
+
+        // The Pod lives outside the stage so it can fly between its active and docked spots, shrinking
+        // to dockScale on the way. The view is larger than the Pod itself; podHit is the Pod's body
+        // (bodyW × bodyH around the view's centre, idle sway included), scaled.
         PodView {
             id: pod
             readonly property real dockScale: 0.6
-            readonly property real margin: 16
             readonly property real bodyW: 170
             readonly property real bodyH: 210
-            readonly property point rest: Qt.point(stage.x, stage.y + stage.height - box.height - height)
-            readonly property point corner: Qt.point(
-                win.width - margin - bodyW * dockScale / 2 - width / 2,
-                win.topInset + margin + bodyH * dockScale / 2 - height / 2)
             visible: root.mode !== "hidden"
             width: 300; height: 260
-            x: rest.x + (corner.x - rest.x) * root.flight
-            y: rest.y + (corner.y - rest.y) * root.flight
+            x: spots.active.x + (spots.docked.x - spots.active.x) * root.flight - width / 2
+            y: spots.active.y + (spots.docked.y - spots.active.y) * root.flight - height / 2
             scale: 1 - (1 - dockScale) * root.flight
             podState: root.animState
             onGone: root.send("gone")
@@ -274,6 +330,20 @@ Scope {
             width: pod.bodyW * pod.scale; height: pod.bodyH * pod.scale
             x: pod.x + (pod.width - width) / 2
             y: pod.y + (pod.height - height) / 2
+
+            MouseArea {
+                anchors.fill: parent
+                acceptedButtons: Qt.LeftButton
+                cursorShape: root.grab?.phase === "dragging" ? Qt.ClosedHandCursor
+                           : root.mode === "docked" ? Qt.PointingHandCursor : Qt.OpenHandCursor
+                function at(mouse) { return mapToItem(null, mouse.x, mouse.y) }
+                onPressed: mouse => root.drag("press", at(mouse))
+                onPositionChanged: mouse => root.drag("move", at(mouse))
+                onReleased: mouse => root.drag("release", at(mouse))
+                onCanceled: root.drag("cancel")
+                // Double-click in active mode puts both spots back. (Docked, the first click already resumes.)
+                onDoubleClicked: if (root.mode === "active" && !fly.running) spots.reset()
+            }
         }
     }
 }
