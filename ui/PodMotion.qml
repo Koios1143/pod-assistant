@@ -1,8 +1,8 @@
 pragma Singleton
 import QtQuick
 
-// One motion table shared by the 3D and 2D Pod views. Whole-body transforms only,
-// since the glb has no animation. Angles in degrees, lengths in view units (0..1 of view height).
+// Procedural whole-body motion for the 2D placeholder (the 3D Pod plays Blender clips instead).
+// Angles in degrees, lengths in view units (0..1 of view height).
 QtObject {
     readonly property var table: ({
         idle:     { bobAmp: 0.03, bobHz: 0.35, tilt: 4,  swayYaw: 12, spinDps: 0,   shake: 0 },

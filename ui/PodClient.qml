@@ -9,7 +9,8 @@ Item {
 
     property bool up: false
     property bool want: true
-    readonly property string path: Quickshell.env("XDG_RUNTIME_DIR") + "/pod/daemon.sock"
+    // POD_SOCKET points a test instance at another daemon (e.g. pod-dev serve --fake --socket …).
+    readonly property string path: Quickshell.env("POD_SOCKET") || Quickshell.env("XDG_RUNTIME_DIR") + "/pod/daemon.sock"
 
     signal say(string turn, var segments, var options)
     signal podState(string pod)

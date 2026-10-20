@@ -20,6 +20,17 @@ Scope {
     property int shown: 0
     property int optionIndex: 0
     property bool summoned: false
+    property bool leaving: false            // dismissed, the Pod still playing its exit
+
+    // The daemon sends `idle` right after a turn's last `say`, which would cut a report or alert clip
+    // short before the line is even typed. The Pod keeps its clip until the user has read the turn.
+    readonly property bool reading: phase === "typing" || phase === "wait" || phase === "options"
+    property string animState: "idle"
+    onReadingChanged: if (!reading) animState = podState
+    function setPodState(pod) {
+        podState = pod;
+        if (pod !== "idle" || !reading) animState = pod;
+    }
 
     readonly property var current: segments[segIndex]
     readonly property var tagNames: ({ report: "報告", proposal: "提案", alert: "警告", query: "詢問" })
@@ -35,13 +46,17 @@ Scope {
         const name = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
         const match = Quickshell.screens.find(s => s.name === name);
         if (match) win.screen = match;
+        if (!summoned) pod.enter();
         summoned = true;
+        leaving = false;
         startInput();
     }
     function dismiss() {
         if (!summoned) return;
         client.dismiss();
         summoned = false;
+        leaving = true;
+        pod.leave();
     }
 
     function startInput() {
@@ -74,7 +89,9 @@ Scope {
         else startInput();
     }
     function choose() {
-        client.choose(turn, options[optionIndex].id);
+        const id = options[optionIndex].id;
+        if (id === "run") pod.confirm();
+        client.choose(turn, id);
         options = []; phase = "busy";
     }
     function submit(text) {
@@ -102,15 +119,17 @@ Scope {
     PodClient {
         id: client
         onSay: (t, segs, opts) => root.onSay(t, segs, opts)
-        onPodState: pod => root.podState = pod
+        onPodState: pod => root.setPodState(pod)
         onDaemonError: msg => root.onSay(root.turn, [{ tag: "alert", text: msg }], [])
-        onUpChanged: if (!up) root.podState = "alert"; else root.podState = "idle"
+        onUpChanged: root.setPodState(up ? "idle" : "alert")
     }
 
     IpcHandler {
         target: "pod"
         function summon(): void { root.summon(); }
         function dismiss(): void { root.dismiss(); }
+        // Dev only: show an animation state until the daemon sends the next one.
+        function debugState(state: string): void { root.setPodState(state); }
     }
 
     // The window stays mapped while dismissed (transparent, no input, no keyboard focus).
@@ -131,7 +150,7 @@ Scope {
 
         Item {
             id: stage
-            visible: root.summoned
+            visible: root.summoned || root.leaving
             width: Math.min(1100, parent.width - 80); height: parent.height - 40
             anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 40 }
             focus: true
@@ -151,13 +170,16 @@ Scope {
             }
 
             PodView {
+                id: pod
                 anchors { left: parent.left; bottom: box.top }
                 width: 300; height: 260
-                podState: root.podState
+                podState: root.animState
+                onGone: root.leaving = false
             }
 
             DialogBox {
                 id: box
+                visible: root.summoned
                 anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
                 height: Math.max(180, contentHeight)
                 inputMode: root.phase === "input" && root.statusLine === ""

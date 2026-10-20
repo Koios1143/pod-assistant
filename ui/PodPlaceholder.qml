@@ -1,9 +1,15 @@
 import QtQuick
 
-// 2D stand-in for PodModel3D. Same `podState` input, same motion table.
+// 2D stand-in for PodModel3D: the same interface, procedural motion from PodMotion instead of clips.
 Item {
     id: root
     property string podState: "idle"
+    signal gone()
+
+    function enter() {}
+    function leave() { Qt.callLater(root.gone) }
+    function confirm() {}
+
     readonly property var m: PodMotion.of(podState)
 
     property real phase: 0
