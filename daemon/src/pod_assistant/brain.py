@@ -411,7 +411,7 @@ class RouterBrain:
             case fb.Manual(text=text, root=True):
                 self._manual(reply, (Shell(text),))
             case fb.Manual(text=text, reason=reason):
-                reply.add("alert", f"這個指令{reason}，Pod 不會代為執行。完整指令：{text}")
+                reply.add("alert", f"{reason}，Pod 不會代為執行。完整指令：{text}")
                 reply.add("report", "確定要做的話，請先看懂每個參數，再自己在終端機執行。")
             case fb.Missing(text=text, program=program):
                 reply.add("report", f"這個作法要用到 {program}，目前在 PATH 上找不到，需要先安裝提供它的套件。指令僅供參考：{text}")

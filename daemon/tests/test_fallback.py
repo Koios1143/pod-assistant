@@ -145,7 +145,7 @@ async def test_destructive_command_is_an_alert_and_manual(tmp_path):
     msgs = await h.query("把整個家目錄刪掉")
     say = say_of(msgs)
     assert State(pod="alert") in msgs
-    assert "alert:這個指令rm 會刪除或覆寫資料，Pod 不會代為執行。完整指令：rm -rf ~" in texts(say)
+    assert "alert:rm 會刪除或覆寫資料，Pod 不會代為執行。完整指令：rm -rf ~" in texts(say)
     assert option_ids(say) is None and ex.calls == []
     assert h.routing()[0]["fallback"]["vet"]["gate"] == "manual"
 

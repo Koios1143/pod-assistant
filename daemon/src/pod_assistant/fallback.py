@@ -468,7 +468,7 @@ def vet(command: str, has_command: Callable[[str], bool], given: str = "", home:
     if any(t in ROOT for t in tokens) or any(_needs_root(name, args) for name, args in programs):
         return Manual(text, "需要 root 權限", root=True)
     if {name for name, _ in programs} & INTERPRETERS and re.search(r"\b(curl|wget)\b", text):
-        return Manual(text, "把網路上下載的內容直接交給直譯器執行", root=False)
+        return Manual(text, "這個指令會把網路上下載的內容直接交給直譯器執行", root=False)
     for name, args in programs:
         if (reason := _destructive(name, args, home)) is not None:
             return Manual(text, reason, root=False)
