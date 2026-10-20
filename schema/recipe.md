@@ -651,7 +651,12 @@ user 訊息是句子、情境（同判斷，§3 的來源名稱，每個值截 2
      `~` 只能是開頭的 `~` 或 `~/`，由 Pod 自己展開成家目錄（提案顯示的就是展開後的路徑）
   2. 程式名稱在 `fallback.READ_ONLY` 裡，而且用法符合它的 `Shape`：允許的子命令、允許的選項（不在表裡的選項一律不行）、
      子命令後面能不能再接參數。包裝程式（env、nice、timeout、xargs、nohup…）都不在表裡
-  3. 整行沒有碰到私密資料：`~/.ssh`、`~/.gnupg`、`~/.password-store`、`~/.local/share/keyrings`、`.env`、`.netrc`、
+  3. 路徑只收絕對路徑（或 `~/`）：`ls`、`du`、`df`、`lsblk` 的位置參數一定要是絕對路徑，任何參數（含選項的值）不能是 `.`、`..`、`./…`、`../…`
+     （指令在不可信的情境目錄裡執行）；解開 `..` 與符號連結後，不能在 `/proc`、`/sys/firmware`、`/dev` 底下
+     （`/proc/<pid>/environ` 是別的行程的環境變數；`/dev/stdin`、`/dev/fd/N` 會跟著目前的檔案描述符走）。
+     只有 `lsblk` 與 `df` 可以收 `/dev/nvme0n1` 這種裝置檔：它們只印中繼資料，不讀內容，而「看這顆碟」是最常見的問法。
+     沒有參數的 `ls`、`du` 看的是執行時的目錄，仍然是 Ready：只會列出名稱與大小，不會印出檔案內容
+  4. 整行沒有碰到私密資料：`~/.ssh`、`~/.gnupg`、`~/.password-store`、`~/.local/share/keyrings`、`.env`、`.netrc`、
      `credential`／`token`／`secret`、`id_ed25519` 之類、`/etc/shadow`、`/etc/sudoers`；白名單上的程式也要過這一關
 
   白名單（第一輪，每一項都是查狀態；寫入的用法不在 Shape 裡）：
@@ -688,13 +693,13 @@ user 訊息是句子、情境（同判斷，§3 的來源名稱，每個值截 2
   |---|---|---|
   | Unparsable | 不只一行、含控制字元（NUL、C0／C1，含 tab）、shlex 解析失敗、空的 | 警告，顯示指令 |
   | Manual（root） | 任何地方出現 sudo／doas／pkexec／su／run0，paru／yay，系統層級的 `systemctl start/stop/…` | 同 recipe 的 sudo：警告並顯示完整指令，請使用者自己執行 |
-  | Manual（私密資料） | 上面第 3 點 | 警告「指令會碰到私密資料（.ssh）」並顯示完整指令 |
+  | Manual（私密資料） | 上面第 4 點 | 警告「指令會碰到私密資料（.ssh）」並顯示完整指令 |
   | Manual（破壞性） | rm、dd、mkfs、shred、wipefs、fdisk 類、truncate、kill 類、關機類；`chmod/chown -R`；`find -delete`／`-exec`；`git reset --hard`／`clean`／`push -f`；`crontab`（不是 `-l`）；`mv … /dev/null`；`curl|wget` 交給直譯器；fork bomb；`sh -c '…'`、`hyprctl dispatch exec …`、含空白的參數裡面的指令 | 警告（說出理由）並顯示完整指令 |
   | Missing | 某一段的程式不在 PATH | 說明要用到哪個程式、目前沒有，指令僅供參考 |
   | Invented | 佔位符，或句子與情境裡沒有的網址、IP、父目錄也不存在的路徑 | 說明是模型自己填的值 |
   | Interactive | htop、vim、less、watch、ssh、沒有參數的 top／bluetoothctl／python… | 說明要在終端機裡開 |
-  | Shown | 其餘不在白名單的：`會寫入 X`（重新導向）、`用到 shell 語法`、`X 不在 Pod 會代為執行的唯讀指令清單上`、`這種 X 的用法不在唯讀清單上`、`沒辦法檢查指令裡的路徑`（檔名太長之類的 OSError） | 「這個指令 Pod 不會代為執行（理由），可以自己複製到終端機確認後再跑。指令：…」 |
-  | Ready | 上面三點都符合 | 提案「執行 <指令>」＋ ▸ 執行 ▸ 解說 ▸ 取消，**一律要使用者選「執行」**；以 argv 執行，不經 `sh -c` |
+  | Shown | 其餘不在白名單的：`會寫入 X`（重新導向）、`用到 shell 語法`、`X 不在 Pod 會代為執行的唯讀指令清單上`、`這種 X 的用法不在唯讀清單上`、`指令的路徑是相對路徑，或在 /proc、/sys/firmware、/dev 底下`、`沒辦法檢查指令裡的路徑`（檔名太長之類的 OSError） | 「這個指令 Pod 不會代為執行（理由），可以自己複製到終端機確認後再跑。指令：…」 |
+  | Ready | 上面四點都符合 | 提案「執行 <指令>」＋ ▸ 執行 ▸ 解說 ▸ 取消，**一律要使用者選「執行」**；以 argv 執行，不經 `sh -c` |
 
   句子與情境（含剪貼簿、選取）只用來判斷值是不是模型自己填的（Invented），**不會讓指令變成 Ready**：
   能不能執行只看白名單。`vet` 不會丟例外：檢查路徑的 OSError 變成 Shown；brain 呼叫 vet 的地方也包起來，

@@ -10,6 +10,7 @@
 import asyncio
 import json
 import logging
+import os
 import re
 import shlex
 import time
@@ -337,6 +338,8 @@ class Shape:
     flags：允許的選項，不在裡面的一律不行。valued：一定要帶值的選項，會吃掉下一個字；
     帶選擇性值的（journalctl -n）不算，免得把 `-n --vacuum-size=1` 的後者當成值放過。
     checks：選項 → 它的值要通過的檢查（`--rescan=no`、`-o pid,comm`，不論值是接在後面、`=` 後或下一個字）。
+    files：位置參數是檔案或目錄，只收絕對路徑（指令在不可信的情境目錄裡執行，相對路徑指到哪裡由那個目錄決定）。
+    devices：位置參數可以是 /dev 底下的裝置檔（lsblk、df 只印中繼資料，不讀內容）。
     clusters：`-tl` 是不是 `-t -l`；ip 的 `-br` 是一個選項，不能拆成 `-b`（batch）`-r`。"""
 
     paths: Mapping[tuple[str, ...], Callable[[str], bool] | None]
@@ -344,6 +347,8 @@ class Shape:
     valued: frozenset[str] = frozenset()
     clusters: bool = True
     checks: Mapping[str, Callable[[str], bool]] = field(default_factory=dict)
+    files: bool = False
+    devices: bool = False
 
     def allows(self, args: Sequence[str]) -> bool:
         positional: list[str] = []
@@ -375,6 +380,8 @@ class Shape:
         for path in sorted(self.paths, key=len, reverse=True):
             if tuple(positional[: len(path)]) == path:
                 rest, accept = positional[len(path) :], self.paths[path]
+                if self.files and not all(w.startswith("/") for w in rest):
+                    return False
                 return not rest or (accept is not None and all(map(accept, rest)))
         return False
 
@@ -430,18 +437,23 @@ READ_ONLY: dict[str, Shape | Callable[[Sequence[str]], bool]] = {
         _flag_set("h H T a i l k m x t", "--human-readable --si --print-type --all --inodes --local --total --output --exclude-type --type"),
         _flag_set("x t", "--output --exclude-type --type"),
         checks={"-x": _fullmatch(r"\w+"), "-t": _fullmatch(r"\w+"), "--exclude-type": _fullmatch(r"\w+"), "--type": _fullmatch(r"\w+"), "--output": _fullmatch(r"[a-z_]+(?:,[a-z_]+)*")},
+        files=True,
+        devices=True,
     ),
     "du": Shape(
         {(): _anything},
         _flag_set("h s a c x d k m", "--max-depth --apparent-size --summarize --human-readable --all --total --one-file-system --si"),
         _flag_set("d", "--max-depth"),
         checks={"-d": _fullmatch(r"\d+"), "--max-depth": _fullmatch(r"\d+")},
+        files=True,
     ),
     "lsblk": Shape(
         {(): _anything},
         _flag_set("a b d f l m n o p r t J", "--all --bytes --nodeps --fs --list --perms --noheadings --output --paths --raw --tree --json"),
         _flag_set("o", "--output"),
         checks={"-o": _COLUMNS, "--output": _COLUMNS},
+        files=True,
+        devices=True,
     ),
     "uname": Shape({(): None}, _flag_set("a s n r v m p i o", "--all --kernel-name --nodename --kernel-release --kernel-version --machine --processor --hardware-platform --operating-system")),
     "uptime": Shape({(): None}, _flag_set("p s", "--pretty --since")),
@@ -450,6 +462,7 @@ READ_ONLY: dict[str, Shape | Callable[[Sequence[str]], bool]] = {
     "ls": Shape(
         {(): _anything},
         _flag_set("a A l h d t r S F 1 i s n L g G o p k X U v c u", "--all --almost-all --human-readable --directory --reverse --classify --group-directories-first --color --dereference --size --inode"),
+        files=True,
     ),
     # 只收 -e／-A、-o、-p 與 --sort，欄位限於不含命令列與環境變數的幾個；沒有 BSD 寫法（ps aux、ps e）、-f、args、cmd、environ
     "ps": Shape(
@@ -702,6 +715,26 @@ def _plain_tilde(word: str) -> bool:
     return "~" not in word[1:] and (not word.startswith("~") or word == "~" or word.startswith("~/"))
 
 
+KERNEL_TREES = ("/proc", "/sys/firmware")
+FD_ALIASES = ("/dev/fd", "/dev/stdin", "/dev/stdout", "/dev/stderr")
+
+
+def _reaches_kernel_files(args: Sequence[str], devices: bool) -> bool:
+    """指令的任何參數（含選項的值）是不是相對路徑，或在 /proc、/sys/firmware、/dev 底下（解開 .. 與符號連結之後；/dev/stdin 之類會跟著目前的檔案描述符走，所以名字本身也擋）。
+    /proc/<pid>/environ 與 /dev/stdin 這類路徑讓白名單上的程式讀到別的行程的資料。"""
+    trees = KERNEL_TREES if devices else (*KERNEL_TREES, "/dev")
+    for arg in args:
+        for word in (arg, arg.partition("=")[2]):
+            if word in (".", "..") or word.startswith(("./", "../")):
+                return True
+            if word.startswith("/"):
+                real = os.path.realpath(word)
+                literal = os.path.normpath(word)
+                if any(real == t or real.startswith(t + "/") for t in trees) or any(literal == a or literal.startswith(a + "/") for a in FD_ALIASES):
+                    return True
+    return False
+
+
 def _allowed(text: str, tokens: list[str], words: list[str], home: Path) -> Ready | Shown:
     """白名單：單純的 argv（沒有任何 shell 語法，只展開開頭的 ~/），程式在 READ_ONLY 裡，而且用法符合它的 Shape。"""
     for t, target in zip(tokens, tokens[1:]):
@@ -715,6 +748,8 @@ def _allowed(text: str, tokens: list[str], words: list[str], home: Path) -> Read
         return Shown(text, f"{name} 不在 Pod 會代為執行的唯讀指令清單上")
     if not (check.allows(args) if isinstance(check, Shape) else check(args)):
         return Shown(text, f"這種 {name} 的用法不在唯讀清單上")
+    if _reaches_kernel_files(args, devices=isinstance(check, Shape) and check.devices):
+        return Shown(text, "指令的路徑是相對路徑，或在 /proc、/sys/firmware、/dev 底下")
     return Ready(Argv((name, *args)))
 
 
