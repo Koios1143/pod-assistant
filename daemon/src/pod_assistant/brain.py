@@ -139,12 +139,14 @@ class ModelProposal:
 @dataclass(frozen=True)
 class ModelForceable:
     """vet 判 Forceable：FORCEABLE 白名單上的寫入用法。沒有 ▸ 執行，只有 ▸ 強制執行…，要再確認一次（ForceConfirm）。
-    creates：會新建的檔案，執行失敗時刪掉。"""
+    creates：會新建的檔案，執行失敗時刪掉。
+    source：模型寫的指令原文。確認時用它、句子與情境再 vet 一次，提案後路徑變了就不執行。"""
 
     cmd: ModelCommand
     argv: Argv
     explained: bool = False
     creates: tuple[str, ...] = ()
+    source: str = ""
 
 
 @dataclass(frozen=True)
@@ -251,6 +253,7 @@ def options_for(pending: Pending) -> list[Option]:
 
 
 COPY = Option(id="copy", label="複製")
+CHANGED_SINCE_PROPOSAL = "目的地或輸出檔在提案後有變動，為了安全不執行。請重新提出要求。"
 FORCE_QUESTION = "這個指令不在唯讀清單，可能會寫入或改變系統。確定要執行嗎？"
 
 
@@ -499,7 +502,7 @@ class RouterBrain:
                 return AwaitingChoice(turn, ModelProposal(cmd, argv))
             case fb.Forceable(reason=reason, command=argv, creates=creates):
                 reply.add("report", f"這個指令 Pod 不會直接執行（{reason}）；可以複製，或選「強制執行…」再確認一次。指令：{argv.display()}")
-                return AwaitingChoice(turn, ModelForceable(cmd, argv, creates=creates))
+                return AwaitingChoice(turn, ModelForceable(cmd, argv, creates=creates, source=advice.command or ""))
             case fb.Manual(text=text, root=True):
                 self._manual(reply, (Shell(text),))
             case fb.Manual(text=text, reason=reason):
@@ -590,6 +593,9 @@ class RouterBrain:
                     reply.add("report", "已取消。")
                     return Idle()
                 if option == "confirm":
+                    if not self._unchanged_since_proposal(target):
+                        reply.add("alert", CHANGED_SINCE_PROPOSAL)
+                        return Idle()
                     return await self._execute_model(reply, target.cmd, target.argv, forced=True, creates=target.creates)
                 return None
             case AnswerNote(explain=explain):
@@ -724,6 +730,13 @@ class RouterBrain:
                 reply.add("alert", FORCE_QUESTION)
                 return AwaitingChoice(turn, ForceConfirm(mp))
         return None
+
+    def _unchanged_since_proposal(self, target: ModelForceable) -> bool:
+        """提案時的檢查看的是當時的檔案系統（輸出檔還不存在、目的地沒有符號連結）；確認時用同一句話、同一份情境再檢查一次，
+        還是 Forceable 而且 argv、creates 一模一樣才執行。"""
+        cmd = target.cmd
+        v = _vet(target.source, self.executor.has_command, cmd.query, cmd.context)
+        return isinstance(v, fb.Forceable) and v.command == target.argv and v.creates == target.creates
 
     async def _copy(self, reply: Reply, text: str) -> None:
         """wl-copy 以 argv 收到指令原文，不經 shell；`--` 之後的字不會被當成選項。"""

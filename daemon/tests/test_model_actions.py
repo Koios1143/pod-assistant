@@ -182,3 +182,31 @@ async def test_a_command_stopped_for_endless_output_is_reported(tmp_path):
     done = say_of(await h.choose(say.turn, "run"))
     assert texts(done)[0] == "alert:指令的輸出超過 16 MB，已經中止。"
 
+
+
+CHANGED = "alert:目的地或輸出檔在提案後有變動，為了安全不執行。請重新提出要求。"
+
+
+async def test_an_output_created_between_the_proposal_and_the_confirmation_is_not_overwritten(tmp_path):
+    (tmp_path / "a.png").write_bytes(PNG)
+    ex = FakeExecutor()
+    h = harness(tmp_path, FakeServer(propose(f"magick {tmp_path}/a.png {tmp_path}/a.jpg")), ex)
+    say = say_of(await h.query(f"把 {tmp_path}/a.png 轉成 jpg"))
+    await h.choose(say.turn, "force")
+    (tmp_path / "a.jpg").write_bytes(b"precious")
+    done = say_of(await h.choose(say.turn, "confirm"))
+    assert ex.calls == [] and h.actions() == []
+    assert CHANGED in texts(done)
+    assert (tmp_path / "a.jpg").read_bytes() == b"precious"
+
+
+async def test_a_symlink_planted_in_the_destination_between_the_proposal_and_the_confirmation_stops_the_run(tmp_path):
+    (tmp_path / "d").mkdir()
+    ex = FakeExecutor()
+    h = harness(tmp_path, FakeServer(propose(f"tar -xf {tmp_path}/d/a.tar -C {tmp_path}/d")), ex)
+    say = say_of(await h.query(f"解壓縮 {tmp_path}/d/a.tar"))
+    await h.choose(say.turn, "force")
+    (tmp_path / "d" / "lnk").symlink_to(tmp_path / "elsewhere")
+    done = say_of(await h.choose(say.turn, "confirm"))
+    assert ex.calls == [] and h.actions() == []
+    assert CHANGED in texts(done)
