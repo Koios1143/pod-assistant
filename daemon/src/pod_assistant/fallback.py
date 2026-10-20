@@ -845,7 +845,7 @@ def _writable(path: str, home: Path) -> bool:
     return True
 
 
-PATH_WORD = re.compile(r"(?<![\w./~-])(?:~|/)[^\s\"'`，。、！？；：「」『』（）()]*")
+PATH_WORD = re.compile(r"(?<![A-Za-z0-9_./~-])(?:~|/)[^\s\"'`，。、！？；：「」『』（）()]*")
 
 
 def _said_paths(said: str, home: Path) -> frozenset[str]:

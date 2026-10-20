@@ -335,6 +335,7 @@ def test_every_path_must_be_said_in_the_sentence(command, said, context):
         ("tar -xzf {h}/Downloads/a.tar.gz -C {h}/Downloads/a", "解壓縮 ~/Downloads/./a.tar.gz。"),
         ("unzip {h}/Downloads/a.zip -d {h}/Downloads/a", "解壓縮 {h}/Downloads/a.zip"),
         ("mkdir {h}/Downloads/new", "建 ~/Downloads/x/../new"),
+        ("unzip {h}/Downloads/a.zip -d {h}/Downloads/a", "把~/Downloads/a.zip 解開"),
     ],
 )
 def test_the_same_path_in_another_spelling_counts_as_said(home, command, said):
