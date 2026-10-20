@@ -251,21 +251,36 @@ QML 把 `eyeLight_material.emissiveFactor` 綁到同一個節點。
 
 | 狀態 | Pod | 對話框 | 這次的對話 | 鍵盤 |
 |---|---|---|---|---|
-| active | 對話框左上方的原位 | 顯示 | 保留 | Pod 獨占（Exclusive） |
-| docked（待命） | 螢幕右上角、bar 的下方，縮成 0.6 倍 | 收起 | **全部保留** | 釋放 |
+| active | 預設在對話框左上方（可拖曳） | 顯示 | 保留 | Pod 獨占（Exclusive） |
+| docked（待命） | 預設在螢幕右下角（可拖曳），縮成 0.6 倍 | 收起 | **全部保留** | 釋放 |
 | hidden | 不在畫面上 | 收起 | **清掉** | 釋放 |
 
 轉換（`ui/shell.qml` 的 `transitions` 表，一個狀態機；`leaving` 是 Esc 後 exit 動畫還在播的過渡狀態）：
 
 - active → docked：點對話框與 Pod 以外的地方（取代原本的「點外面就退場」），或 IPC `dock`
-- docked → active：Super + /（IPC `summon`），或點右上角的 Pod。畫面回到離開時的樣子：目前的段落、選項、輸入列裡打到一半的字；
+- docked → active：Super + /（IPC `summon`），或點待命中的 Pod（按下、沒移動就放開）。畫面回到離開時的樣子：目前的段落、選項、輸入列裡打到一半的字；
   daemon 本來就保留任務狀態，UI 也沒有清掉任何東西
 - hidden → active：`summon` 從頭開始（enter 動畫、輸入列），跟以前一樣
 - active／docked → leaving → hidden：Esc 或 IPC `dismiss`（待命時也可以）：在原地播 exit，送 `dismiss` 給 daemon，清掉這次的對話
 - 待命時只有 Pod 那一塊接收滑鼠（`mask` 只包 Pod 的身體），螢幕其他地方照常使用
-- 原位與右上角之間是 650 ms 的飛行（InOutCubic，同時縮放），Pod 照常播目前狀態的動畫；對話框淡出 150 ms。
+- active 與 docked 兩個位置之間是 650 ms 的飛行（InOutCubic，同時縮放），Pod 照常播目前狀態的動畫；對話框淡出 150 ms。
   沒有另外做「飛走」的 Blender 片段：飛行本身就看得出來，exit／enter 片段是離開畫面用的，不適合
-- 右上角的位置避開 bar：用 Hyprland 回報的 reserved 區（nierbar 佔上方 52 px），Pod 停在它下方 16 px
+- 待命的預設位置從右上角改到**右下角**（2026-10-20，使用者要求）：很多 app 的重要按鈕在右上角。
+  用 Hyprland 回報的 reserved 區的下緣（`reserved[3]`，下方有 bar 時）避開，Pod 的身體離邊緣 16 px
+- **拖曳**（2026-10-20）：active 與 docked 都可以按住 Pod 的身體拖到別的地方，放開就停在那裡。
+  - 按下後移動不到 6 px 就放開算「點一下」（待命時＝叫回來；active 時什麼都不做），超過就是拖曳，放開時不會叫回來
+  - 兩種狀態各有一個位置，都是螢幕上的絕對座標（Pod 身體的中心）；對話框不動。拖 active 的 Pod 改的是 active 的位置，
+    拖待命的 Pod 改的是下次待命的位置；兩者之間的飛行就在這兩個位置之間
+  - 位置一律夾在螢幕內（身體的框，待命時乘上 0.6）；換螢幕或解析度時讀取時重新夾
+  - 狀態機：`shell.qml` 的 `drag()`，`idle → pressed → dragging`，放開或取消回 `idle`；`mode` 一變就取消，
+    飛行中不開始拖曳。按住期間 `mask` 擴成整個視窗，拖太快滑出 Pod 也不會掉
+  - 保存：`ui/PodSpots.qml` 寫到 Quickshell 的 state 目錄（`Quickshell.statePath("spots.json")`，
+    `~/.local/state/quickshell/by-shell/<shell id>/`），重開 UI 後還在。只存拖過的位置，沒拖過的跟著預設走
+    （例如 active 的預設會跟著對話框的高度）。`PersistentProperties` 只撐過 reload、撐不過重開，所以沒用它
+  - 回到預設：在 active 時**雙擊 Pod**，兩個位置都回到預設。待命時第一下就叫回來了，雙擊沒辦法只重設待命位置
+    （要分辨單擊與雙擊就得讓叫回來慢 ~250 ms，不划算）。開發用：`ipc call pod resetPositions`、
+    `debugMove <active|docked> <x> <y>`（和拖曳走同一個夾住與保存的路徑）、`spotsJson`
+  - 拖曳時沒有另外的反應動畫，Pod 照常播目前的動畫
 - 待命時收到 `say`（例如別的 client 送的 query，或之後的主動提醒）：不自動打開。Pod 播 `report`／`alert` 動畫，
   而且和 active 時一樣，使用者讀完之前不退回 `idle`；段落先不打字，叫回來時才開始打
 - 協定不用改：待命不送任何訊息
