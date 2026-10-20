@@ -132,6 +132,17 @@ Scope {
         function debugState(state: string): void { root.setPodState(state); }
     }
 
+    // Armed a moment after summon: started in the same frame, while the window's input region is
+    // still empty, Hyprland clears the grab at once and Pod would dismiss itself.
+    property bool grabArmed: false
+    onSummonedChanged: if (summoned) grabTimer.restart(); else { grabTimer.stop(); grabArmed = false }
+    Timer { id: grabTimer; interval: 150; onTriggered: root.grabArmed = root.summoned }
+    HyprlandFocusGrab {
+        windows: [win]
+        active: root.grabArmed
+        onCleared: if (root.grabArmed) root.dismiss()
+    }
+
     // The window stays mapped while dismissed (transparent, no input, no keyboard focus).
     // Hiding it would recreate the QQuickWindow on the next summon, and QtQuick3D's View3D
     // segfaults when it is moved to a new window (QQuick3DSceneManager::setWindow).
@@ -144,7 +155,12 @@ Scope {
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.keyboardFocus: root.summoned ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
         WlrLayershell.namespace: "pod-assistant"
-        mask: Region { item: root.summoned ? stage : nothing }
+        // Only the dialog box and the Pod take input; a click anywhere else reaches the window
+        // underneath and clears the focus grab below, which dismisses Pod.
+        mask: Region {
+            item: root.summoned ? box : nothing
+            Region { item: root.summoned ? pod : nothing }
+        }
 
         Item { id: nothing; width: 0; height: 0 }
 

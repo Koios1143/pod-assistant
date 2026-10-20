@@ -20,6 +20,15 @@ Item {
     signal escaped()
 
     function focusInput() { input.forceActiveFocus() }
+
+    // Daemon text is untrusted, so it is escaped before the one piece of markup goes in:
+    // the command of a 「執行 …」 proposal is set in the mono face.
+    // RichText collapses whitespace like HTML, so line breaks become <br>.
+    function esc(s) { return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\n/g, "<br>") }
+    function styled(s) {
+        const m = s.match(/^(執行 )([\s\S]*)$/);
+        return m ? esc(m[1]) + '<font face="' + Theme.mono + '">' + esc(m[2]) + "</font>" : esc(s)
+    }
     function clearInput() { input.text = "" }
 
     Rectangle {
@@ -42,10 +51,11 @@ Item {
             visible: !root.inputMode
             width: parent.width
             wrapMode: Text.Wrap
-            textFormat: Text.PlainText
+            textFormat: Text.RichText
             font.family: Theme.face; font.pixelSize: 20; lineHeight: 1.3
             color: Theme.ink
-            text: root.statusLine !== "" ? root.statusLine : (root.busy ? "…" : root.prefix + "：" + root.shownText)
+            text: root.statusLine !== "" ? root.esc(root.statusLine)
+                : (root.busy ? "…" : root.esc(root.prefix + "：") + root.styled(root.shownText))
         }
 
         Column {

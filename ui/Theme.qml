@@ -1,11 +1,12 @@
 pragma Singleton
 import QtQuick
 
-// Palette and face copied from ~/.config/quickshell/nier-launcher (dark NieR).
+// Palette from ~/.config/quickshell/nier-launcher (dark NieR); faces and box colour chosen by the user (2026-10-20).
 QtObject {
-    readonly property string face: "FOT-Rodin Pro"
-    readonly property color bg: "#1a1813"
-    readonly property color bg2: "#131210"
+    readonly property string face: "IBM Plex Sans TC"
+    readonly property string mono: "IBM Plex Mono"
+    readonly property color bg: "#171817"
+    readonly property color bg2: "#171817"
     readonly property color sel: "#2d2920"
     readonly property color ink: "#d7d0c4"
     readonly property color selInk: "#ece6da"
