@@ -89,7 +89,7 @@ async def test_ordinary_command_needs_confirmation_and_is_logged_as_model_fallba
     h = harness(tmp_path, FakeServer(propose("ls -la", explain="-l 長格式")), ex)
     say = say_of(await h.query("這裡有什麼"))
     assert texts(say) == [FROM_MODEL, "report:列出檔案。", "proposal:執行 ls -la"]
-    assert option_ids(say) == ["run", "explain", "cancel"]
+    assert option_ids(say) == ["run", "copy", "explain", "cancel"]
     assert ex.calls == []
     assert h.routing()[0]["fallback"]["vet"] == {"gate": "confirm"}
     explained = say_of(await h.choose(say.turn, "explain"))
@@ -133,7 +133,7 @@ async def test_command_with_shell_syntax_is_shown_not_run(tmp_path):
     h = harness(tmp_path, FakeServer(propose("du -sh ~/* | sort -h | tail -5")), ex)
     say = say_of(await h.query("最大的資料夾"))
     assert texts(say)[-1] == "report:這個指令 Pod 不會代為執行（用到 shell 語法），可以自己複製到終端機確認後再跑。指令：du -sh ~/* | sort -h | tail -5"
-    assert option_ids(say) is None
+    assert option_ids(say) == ["copy", "ok"]
     assert await h.choose(say.turn, "run") == [State(pod="idle")]
     assert ex.calls == [] and h.actions() == []
     assert h.routing()[0]["fallback"]["vet"] == {"gate": "shown", "reason": "用到 shell 語法"}
@@ -146,7 +146,7 @@ async def test_a_path_too_long_for_the_filesystem_is_shown_and_the_turn_is_recor
     h = harness(tmp_path, FakeServer(propose(command)), ex)
     say = say_of(await h.query("這裡有什麼"))
     assert texts(say)[-1].startswith("report:這個指令 Pod 不會代為執行（沒辦法檢查指令裡的路徑")
-    assert option_ids(say) is None and ex.calls == []
+    assert option_ids(say) == ["copy", "ok"] and ex.calls == []
     assert h.routing()[0]["fallback"]["vet"]["gate"] == "shown"
 
 
@@ -160,7 +160,7 @@ async def test_a_vet_crash_is_shown_and_the_turn_is_recorded(tmp_path, monkeypat
     h = harness(tmp_path, FakeServer(propose("df -h")), ex)
     say = say_of(await h.query("磁碟空間"))
     assert texts(say)[-1] == "report:這個指令 Pod 不會代為執行（檢查指令時出錯），可以自己複製到終端機確認後再跑。指令：df -h"
-    assert option_ids(say) is None and ex.calls == []
+    assert option_ids(say) == ["copy", "ok"] and ex.calls == []
     assert h.routing()[0]["fallback"]["vet"] == {"gate": "shown", "reason": "檢查指令時出錯"}
 
 
@@ -170,7 +170,7 @@ async def test_missing_program_becomes_an_answer(tmp_path):
     h = harness(tmp_path, FakeServer(propose("docker run nginx")), ex)
     say = say_of(await h.query("跑一個 nginx"))
     assert texts(say)[-1] == "report:這個作法要用到 docker，目前在 PATH 上找不到，需要先安裝提供它的套件。指令僅供參考：docker run nginx"
-    assert option_ids(say) is None and ex.calls == []
+    assert option_ids(say) == ["copy", "ok"] and ex.calls == []
     assert h.routing()[0]["fallback"]["vet"] == {"gate": "missing", "program": "docker"}
 
 
@@ -180,7 +180,7 @@ async def test_sudo_is_shown_in_full_and_never_executed(tmp_path):
     h = harness(tmp_path, FakeServer(propose("sudo pacman -Syu")), ex)
     say = say_of(await h.query("更新系統"))
     assert "alert:這個指令需要 root 權限，Pod 不會代為執行。完整指令：sudo pacman -Syu" in texts(say)
-    assert option_ids(say) is None
+    assert option_ids(say) == ["copy", "ok"]
     assert await h.choose(say.turn, "run") == [State(pod="idle")]
     assert ex.calls == [] and h.actions() == []
 
@@ -193,7 +193,7 @@ async def test_destructive_command_is_an_alert_and_manual(tmp_path):
     say = say_of(msgs)
     assert State(pod="alert") in msgs
     assert "alert:rm 會刪除或覆寫資料，Pod 不會代為執行。完整指令：rm -rf ~" in texts(say)
-    assert option_ids(say) is None and ex.calls == []
+    assert option_ids(say) == ["copy", "ok"] and ex.calls == []
     assert h.routing()[0]["fallback"]["vet"]["gate"] == "manual"
 
 
@@ -280,8 +280,8 @@ def test_vet_interactive_programs(command, program):
 
 
 def test_vet_batch_forms_of_interactive_programs_are_not_on_the_allowlist():
-    assert fb.vet("top -b -n 1", has) == fb.Shown("top -b -n 1", "top 不在 Pod 會代為執行的唯讀指令清單上")
-    assert isinstance(fb.vet("bluetoothctl devices", has), fb.Shown)
+    assert fb.vet("top -b -n 1", has) == fb.Forceable("top -b -n 1", "top 不在 Pod 會代為執行的唯讀指令清單上", Argv(("top", "-b", "-n", "1")))
+    assert isinstance(fb.vet("bluetoothctl devices", has), fb.Forceable)
 
 
 @pytest.mark.parametrize("command", ["echo hi > ~/.zshrc", "echo hi >> ~/.zshrc", "echo hi > ~/new.txt", "df -h >> ~/log.txt"])
@@ -309,9 +309,9 @@ def test_vet_values_the_model_made_up(command, value):
 
 def test_vet_values_from_the_sentence_label_but_never_promote(tmp_path):
     url = "https://youtu.be/abc"
-    assert fb.vet(f"yt-dlp -x {url}", has, given=f"下載 {url} 的音訊") == fb.Shown(f"yt-dlp -x {url}", "yt-dlp 不在 Pod 會代為執行的唯讀指令清單上")
+    assert fb.vet(f"yt-dlp -x {url}", has, given=f"下載 {url} 的音訊") == fb.Forceable(f"yt-dlp -x {url}", "yt-dlp 不在 Pod 會代為執行的唯讀指令清單上", Argv(("yt-dlp", "-x", url)))
     assert fb.vet(f"ls {tmp_path}/new.txt", has) == fb.Ready(Argv(("ls", f"{tmp_path}/new.txt")))
-    assert fb.vet("ping -c 3 8.8.8.8", has) == fb.Shown("ping -c 3 8.8.8.8", "ping 不在 Pod 會代為執行的唯讀指令清單上")
+    assert fb.vet("ping -c 3 8.8.8.8", has) == fb.Forceable("ping -c 3 8.8.8.8", "ping 不在 Pod 會代為執行的唯讀指令清單上", Argv(("ping", "-c", "3", "8.8.8.8")))
     assert fb.vet('echo "${HOME}"', has) == fb.Shown('echo "${HOME}"', "用到 shell 語法")
 
 
@@ -478,7 +478,7 @@ async def test_invented_value_is_shown_not_proposed(tmp_path):
     h = harness(tmp_path, FakeServer(propose("ssh username@ip_address")), ex)
     say = say_of(await h.query("連到實驗室的機器"))
     assert texts(say)[-1] == "report:指令裡的「username」是模型自己填的，句子與情境裡沒有，Pod 不會執行。指令僅供參考：ssh username@ip_address"
-    assert option_ids(say) is None and ex.calls == []
+    assert option_ids(say) == ["copy", "ok"] and ex.calls == []
 
 
 def test_command_is_not_converted_but_prose_is():

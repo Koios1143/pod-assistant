@@ -113,18 +113,51 @@ class AnswerNote:
 
 
 @dataclass(frozen=True)
-class ModelProposal:
-    """NoMatch 時本地模型提的指令，已經通過 fallback.vet（白名單上的唯讀用法，argv、不經 shell）。
-    沒有 recipe，所以不走 Proposal（slot、after、playbook 都沒有）。"""
+class ModelCommand:
+    """NoMatch 時本地模型提的一行指令。沒有 recipe，所以不走 Proposal（slot、after、playbook 都沒有）。
+    text 是顯示給使用者的原文，▸ 複製 放進剪貼簿的就是它。"""
 
     query: str
     context: Mapping[str, Any]
-    command: Argv
+    text: str
     explain: Explain | None = None
+
+
+@dataclass(frozen=True)
+class ModelProposal:
+    """vet 判 Ready：白名單上的唯讀用法，▸ 執行 以 argv 執行、不經 shell。text 是 argv 的顯示（~/ 已展開）。"""
+
+    cmd: ModelCommand
+    argv: Argv
     explained: bool = False
 
 
-Pending = Proposal | ClarifyChoice | AnswerNote | ModelProposal
+@dataclass(frozen=True)
+class ModelForceable:
+    """vet 判 Forceable：不在白名單上的單純 argv。沒有 ▸ 執行，只有 ▸ 強制執行…，要再確認一次（ForceConfirm）。"""
+
+    cmd: ModelCommand
+    argv: Argv
+    explained: bool = False
+
+
+@dataclass(frozen=True)
+class ModelShown:
+    """其餘的 vet 結果（root、破壞性、私密資料、模型自己填的值、shell 語法……）：永遠不執行，只能複製、看解說。"""
+
+    cmd: ModelCommand
+    explained: bool = False
+
+
+@dataclass(frozen=True)
+class ForceConfirm:
+    """選了 ▸ 強制執行… 之後的第二次確認：顯示完整的 argv，▸ 確定執行 才執行。"""
+
+    target: ModelForceable
+
+
+ModelPending = ModelProposal | ModelForceable | ModelShown
+Pending = Proposal | ClarifyChoice | AnswerNote | ModelPending | ForceConfirm
 
 
 @dataclass(frozen=True)
@@ -192,13 +225,35 @@ def options_for(pending: Pending) -> list[Option]:
         case ClarifyChoice(candidates=cands):
             labels = clarify_labels([r.title for r in cands])
             return [Option(id=f"c{i}", label=label) for i, label in enumerate(labels)] + [Option(id="none", label="都不是")]
-        case Proposal(explain=explain, explained=explained) | ModelProposal(explain=explain, explained=explained):
+        case Proposal(explain=explain, explained=explained):
             opts = [Option(id="run", label="執行")]
             if explain is not None and not explained:
                 opts.append(Option(id="explain", label="解說"))
             return opts + [Option(id="cancel", label="取消")]
         case AnswerNote():
             return [Option(id="explain", label="解說"), Option(id="ok", label="了解")]
+        case ModelProposal(cmd=cmd, explained=explained):
+            return [Option(id="run", label="執行"), COPY, *_explain_option(cmd, explained), Option(id="cancel", label="取消")]
+        case ModelForceable(cmd=cmd, explained=explained):
+            return [COPY, Option(id="force", label="強制執行…"), *_explain_option(cmd, explained), Option(id="ok", label="了解")]
+        case ModelShown(cmd=cmd, explained=explained):
+            copy = [COPY] if fb.copyable(cmd.text) else []
+            return [*copy, *_explain_option(cmd, explained), Option(id="ok", label="了解")]
+        case ForceConfirm():
+            return [Option(id="confirm", label="確定執行"), Option(id="cancel", label="取消")]
+
+
+COPY = Option(id="copy", label="複製")
+FORCE_QUESTION = "這個指令不在唯讀清單，可能會寫入或改變系統。確定要執行嗎？"
+
+
+def _explain_option(cmd: ModelCommand, explained: bool) -> list[Option]:
+    return [Option(id="explain", label="解說")] if cmd.explain is not None and not explained else []
+
+
+def _model_options_worth_showing(pending: ModelShown) -> bool:
+    """只剩「了解」的 ModelShown（不能複製、沒有解說）不必停下來等使用者選。"""
+    return fb.copyable(pending.cmd.text) or pending.cmd.explain is not None
 
 
 def _ask_text(name: str, slot: Slot) -> str:
@@ -424,10 +479,16 @@ class RouterBrain:
         # 模型常在 say 裡重複指令；指令由下面的提案或警告顯示一次就好
         reply.segments.extend(s for s in advice.say if advice.command is None or advice.command not in s.text)
         explain = Explain(concept=MODEL_EXPLAIN + advice.explain) if advice.explain else None
+        if vetted is None:
+            return AwaitingChoice(turn, AnswerNote(explain)) if explain else Idle()
+        cmd = ModelCommand(q.text, q.context or {}, vetted.text if not isinstance(vetted, fb.Ready) else vetted.command.display(), explain)
         match vetted:
-            case fb.Ready(command=cmd):
-                reply.add("proposal", f"執行 {cmd.display()}")
-                return AwaitingChoice(turn, ModelProposal(q.text, q.context or {}, cmd, explain))
+            case fb.Ready(command=argv):
+                reply.add("proposal", f"執行 {argv.display()}")
+                return AwaitingChoice(turn, ModelProposal(cmd, argv))
+            case fb.Forceable(text=text, reason=reason, command=argv):
+                reply.add("report", f"這個指令 Pod 不會直接執行（{reason}）；可以複製，或選「強制執行…」再確認一次。指令：{text}")
+                return AwaitingChoice(turn, ModelForceable(cmd, argv))
             case fb.Manual(text=text, root=True):
                 self._manual(reply, (Shell(text),))
             case fb.Manual(text=text, reason=reason):
@@ -443,9 +504,8 @@ class RouterBrain:
                 reply.add("alert", f"模型給的指令無法解析（{reason}），Pod 不會執行：{text}")
             case fb.Shown(text=text, reason=reason):
                 reply.add("report", f"這個指令 Pod 不會代為執行（{reason}），可以自己複製到終端機確認後再跑。指令：{text}")
-            case None:
-                pass
-        return AwaitingChoice(turn, AnswerNote(explain)) if explain else Idle()
+        shown = ModelShown(cmd)
+        return AwaitingChoice(turn, shown) if _model_options_worth_showing(shown) else Idle()
 
     async def _handle(
         self, turn: str, reply: Reply, recipe: RecipeBase, q: Query, seed: Values | None = None, judged: Values | None = None,
@@ -505,17 +565,14 @@ class RouterBrain:
                 if option == "run":
                     return await self._execute(turn, reply, p)
                 return None
-            case ModelProposal() as mp:
+            case ModelProposal() | ModelForceable() | ModelShown() as mp:
+                return await self._choose_model(turn, reply, mp, option)
+            case ForceConfirm(target=target):
                 if option == "cancel":
                     reply.add("report", "已取消。")
                     return Idle()
-                if option == "explain":
-                    for line in explain_lines(mp.explain, (mp.command,), include_concept=True):
-                        reply.add("report", line)
-                    reply.add("proposal", "是否執行？")
-                    return AwaitingChoice(turn, replace(mp, explained=True))
-                if option == "run":
-                    return await self._execute_model(reply, mp)
+                if option == "confirm":
+                    return await self._execute_model(reply, target.cmd, target.argv, forced=True)
                 return None
             case AnswerNote(explain=explain):
                 if option == "explain":
@@ -612,19 +669,62 @@ class RouterBrain:
 
     def _log_action(
         self, recipe_id: str, trust: str, query: str, cmd: Command, cwd: Path, result: Result, level: RiskLevel, undo: list[str] | None,
+        forced: bool = False,
     ) -> None:
         self.log.append(
             ActionRecord(
                 ts=ActionRecord.now(), recipe=recipe_id, trust=trust, query=query,
-                argv=cmd.argv(), cwd=str(cwd), exit=result.exit, risk=level, undo=undo,
+                argv=cmd.argv(), cwd=str(cwd), exit=result.exit, risk=level, undo=undo, forced=forced,
             )
         )
 
-    async def _execute_model(self, reply: Reply, mp: ModelProposal) -> TaskState:
-        """vet 只放行白名單上的唯讀用法，所以 risk 記 read；trust 記 draft。"""
-        cwd = base_dir(mp.context)
-        result = await self._run(mp.command, cwd, DEFAULT_TIMEOUT)
-        self._log_action(MODEL_RECIPE_ID, "draft", mp.query, mp.command, cwd, result, "read", None)
+    async def _choose_model(self, turn: str, reply: Reply, mp: ModelPending, option: str) -> TaskState | None:
+        """每個狀態只接受 options_for 列出的選項；其餘（過期或偽造的 choose）回 None，什麼都不做。"""
+        if option not in {o.id for o in options_for(mp)}:
+            return None
+        match option:
+            case "cancel" | "ok":
+                if option == "cancel":
+                    reply.add("report", "已取消。")
+                return Idle()
+            case "copy":
+                await self._copy(reply, mp.cmd.text)
+                return Idle()
+            case "explain":
+                full = mp.argv if isinstance(mp, (ModelProposal, ModelForceable)) else Shell(mp.cmd.text)
+                for line in explain_lines(mp.cmd.explain, (full,), include_concept=True):
+                    reply.add("report", line)
+                if isinstance(mp, ModelProposal):
+                    reply.add("proposal", "是否執行？")
+                return AwaitingChoice(turn, replace(mp, explained=True))
+            case "run":
+                assert isinstance(mp, ModelProposal)
+                return await self._execute_model(reply, mp.cmd, mp.argv, forced=False)
+            case "force":
+                assert isinstance(mp, ModelForceable)
+                reply.add("report", f"完整指令：{mp.argv.display()}")
+                reply.add("alert", FORCE_QUESTION)
+                return AwaitingChoice(turn, ForceConfirm(mp))
+        return None
+
+    async def _copy(self, reply: Reply, text: str) -> None:
+        """wl-copy 以 argv 收到指令原文，不經 shell；`--` 之後的字不會被當成選項。"""
+        if not self.executor.has_command("wl-copy"):
+            reply.add("report", "找不到 wl-copy（wl-clipboard 套件），沒辦法複製。")
+            return
+        result = await self._run(Argv(("wl-copy", "--", text)), Path.home(), COLLECT_TIMEOUT)
+        if result.ok:
+            reply.add("report", "已複製指令。")
+        else:
+            reply.add("alert", f"複製失敗（exit {result.exit}）。")
+            if result.stderr.strip():
+                reply.add("report", "錯誤訊息的最後幾行：\n" + _tail(result.stderr, EVIDENCE_LINES))
+
+    async def _execute_model(self, reply: Reply, cmd: ModelCommand, argv: Argv, forced: bool) -> TaskState:
+        """白名單上的唯讀用法記 risk read；強制執行的不知道會做什麼，記 write 與 forced。trust 一律 draft。"""
+        cwd = base_dir(cmd.context)
+        result = await self._run(argv, cwd, DEFAULT_TIMEOUT)
+        self._log_action(MODEL_RECIPE_ID, "draft", cmd.query, argv, cwd, result, "write" if forced else "read", None, forced=forced)
         if not result.ok:
             self._failure(reply, "say", result)
             return Idle()

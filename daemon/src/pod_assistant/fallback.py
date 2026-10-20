@@ -336,14 +336,24 @@ class Unparsable:
 
 
 @dataclass(frozen=True)
+class Forceable:
+    """不在白名單上、但是單純的 argv，程式與每個參數都看得到：使用者選「強制執行…」再確認一次才執行（§12）。
+    command 是要執行的 argv（開頭的 ~/ 已展開），確認時顯示的就是它。"""
+
+    text: str
+    reason: str
+    command: Argv
+
+
+@dataclass(frozen=True)
 class Shown:
-    """不在白名單上的其餘指令：只顯示，reason 是簡短的理由。"""
+    """不在白名單上、也不能強制執行：用到 shell 語法、重新導向，或是會執行另一段程式碼的程式（直譯器、xargs……）。"""
 
     text: str
     reason: str
 
 
-Vetted = Ready | Manual | Missing | Interactive | Invented | Unparsable | Shown
+Vetted = Ready | Forceable | Manual | Missing | Interactive | Invented | Unparsable | Shown
 
 
 def _anything(_: str) -> bool:
@@ -584,6 +594,8 @@ INTERACTIVE = frozenset({
 })
 INTERACTIVE_WITHOUT_ARGS = frozenset({"top", "bluetoothctl", "python", "python3", "node", "sh", "bash", "zsh", "fish"})
 INTERPRETERS = frozenset({"sh", "bash", "zsh", "fish", "dash", "python", "python3", "perl", "ruby", "node"})
+# 參數本身是另一段程式碼（或程式碼檔）的程式：指令看起來無害，實際做什麼要讀那段程式碼才知道，所以不能強制執行
+CODE_RUNNERS = INTERPRETERS | WRAPPERS | frozenset({"awk", "gawk", "mawk", "sed", "lua", "php", "eval"})
 SENSITIVE = re.compile(
     r"\.ssh\b|\.gnupg|\.password-store|\.local/share/keyrings|\.netrc|\.pgpass|\.aws/|\.kube/config|\.docker/config"
     r"|/etc/(?:g?shadow|sudoers)|(?:^|[\s/=@'\"])\.env\b|credential|token|secret|id_(?:rsa|dsa|ecdsa|ed25519)",
@@ -755,22 +767,30 @@ def _reaches_kernel_files(args: Sequence[str], devices: bool) -> bool:
     return False
 
 
-def _allowed(text: str, tokens: list[str], words: list[str], home: Path) -> Ready | Shown:
-    """白名單：單純的 argv（沒有任何 shell 語法，只展開開頭的 ~/），程式在 READ_ONLY 裡，而且用法符合它的 Shape。"""
+def _allowed(text: str, tokens: list[str], words: list[str], home: Path) -> Ready | Forceable | Shown:
+    """白名單：單純的 argv（沒有任何 shell 語法，只展開開頭的 ~/），程式在 READ_ONLY 裡，而且用法符合它的 Shape。
+    單純的 argv 但不在白名單上的是 Forceable，除非程式會執行另一段程式碼（CODE_RUNNERS）或參數在 /proc、/sys/firmware、/dev 底下。"""
     for t, target in zip(tokens, tokens[1:]):
         if t in REDIRECTS:
             return Shown(text, f"會寫入 {target}")
     if SHELL_CHARS.search(text) or re.match(r"\w+=", words[0]) or not all(map(_plain_tilde, words)):
         return Shown(text, "用到 shell 語法")
     name, args = words[0], [str(_home_path(w, home)) if w.startswith("~") else w for w in words[1:]]
+    if name in CODE_RUNNERS or name in BUILTINS:
+        return Shown(text, f"{name} 會執行另一段程式碼")
+    argv = Argv((name, *args))
     check = READ_ONLY.get(name)
     if check is None:
-        return Shown(text, f"{name} 不在 Pod 會代為執行的唯讀指令清單上")
-    if not (check.allows(args) if isinstance(check, Shape) else check(args)):
-        return Shown(text, f"這種 {name} 的用法不在唯讀清單上")
-    if _reaches_kernel_files(args, devices=isinstance(check, Shape) and check.devices):
-        return Shown(text, "指令的路徑是相對路徑，或在 /proc、/sys/firmware、/dev 底下")
-    return Ready(Argv((name, *args)))
+        reason = f"{name} 不在 Pod 會代為執行的唯讀指令清單上"
+    elif not (check.allows(args) if isinstance(check, Shape) else check(args)):
+        reason = f"這種 {name} 的用法不在唯讀清單上"
+    elif _reaches_kernel_files(args, devices=isinstance(check, Shape) and check.devices):
+        reason = "指令的路徑是相對路徑，或在 /proc、/sys/firmware、/dev 底下"
+    else:
+        return Ready(argv)
+    if _reaches_kernel_files([a for a in args if a.startswith("/") or "=/" in a], devices=False):
+        return Shown(text, "指令的路徑在 /proc、/sys/firmware、/dev 底下")
+    return Forceable(text, reason, argv)
 
 
 def vet(command: str, has_command: Callable[[str], bool], given: str = "", home: Path = Path.home()) -> Vetted:
@@ -799,10 +819,21 @@ def vet(command: str, has_command: Callable[[str], bool], given: str = "", home:
     return _allowed(text, tokens, words, home)
 
 
+COPY_UNSAFE = re.compile(r"[\x00-\x09\x0b-\x1f\x7f-\x9f]")
+
+
+def copyable(text: str) -> bool:
+    """可以放進剪貼簿的指令：換行以外沒有控制字元。終端機的 bracketed paste 讓貼上的換行不會直接執行，
+    但 ESC 之類的控制字元可以提前結束 bracketed paste，讓後面的字被當成按鍵執行。"""
+    return COPY_UNSAFE.search(text) is None
+
+
 def vetted_json(v: Vetted) -> dict[str, Any]:
     match v:
         case Ready():
             return {"gate": "confirm"}
+        case Forceable(reason=reason):
+            return {"gate": "forceable", "reason": reason}
         case Manual(reason=reason, root=root):
             return {"gate": "manual", "root": root, "reason": reason}
         case Missing(program=program):

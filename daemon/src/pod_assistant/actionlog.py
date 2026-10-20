@@ -30,6 +30,7 @@ class ActionRecord:
     exit: int
     risk: RiskLevel
     undo: list[str] | None
+    forced: bool = False  # 不在白名單上的模型指令，使用者選了「強制執行…」並再確認一次（§12）
 
     @staticmethod
     def now() -> str:
