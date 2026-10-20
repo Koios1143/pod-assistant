@@ -127,7 +127,7 @@ lint 也只能擋格式錯誤，擋不了語意錯誤。playbook 改成**一條�
 **現在**（`daemon/src/pod_assistant/fallback.py`，細節與量測見 `schema/recipe.md` §12「NoMatch → fallback」）：
 router 判 NoMatch（階段一，或模型判斷 none）時，不再只說「沒有 recipe」，改由 4B Instruct 一次回答，輸出約束成 JSON：
 
-- `chat`：閒聊，Pod 的口吻（「今天好累」→「報告：已確認使用者疲憊狀態。」），不加聲明
+- `chat`：閒聊，Pod 的口吻（「今天好累」→「報告：已確認使用者疲憊狀態。」），不加聲明；模型看得到這次叫出 Pod 以來的對話，閒聊接得下去（§4.7）
 - `answer`：說明作法或是什麼；先說一句「報告：沒有現成的 recipe，以下是本地模型的回答，未經確認。」，細節放「▸ 解說」，標明是模型寫的
 - `propose`：一行 shell 指令。模型的輸出是不可信的輸入，指令要先通過檢查（`vet`）才會變成提案，而且**一律要按「執行」**；
   只有**白名單**上的唯讀用法（`ip addr show`、`nmcli device wifi list`、`systemctl --user status …`、`pacman -Qi …`、`hyprctl monitors -j`…）
@@ -206,7 +206,7 @@ CLAUDE.md 的「先寫得囉嗦沒關係」指的是**語癖**（報告／提案
 | report | 4.4 s | 0.4 s 後 | `state: report` | 左手往前指、往外攤開，右手呼應；有預備、回彈、關節錯開 | 奶油色 |
 | alert | 2.7 s | 0.67 s 後 | `state: alert` | 嚇一跳：彈起後縮、手臂彈開，之後收成戒備姿勢 | 橘紅 |
 | enter | 1.5 s | 否 | UI 事件：summon | 從斜上方（Pod 的右側）飛入、回穩 | 漸亮 |
-| exit | 1.2 s | 否 | UI 事件：Esc 退場 | 下沉蓄力後往原方向飛走 | 漸暗 |
+| exit | 1.2 s | 否 | UI 事件：Esc 退場（§4.7） | 下沉蓄力後往原方向飛走 | 漸暗 |
 | confirm | 0.8 s | 否 | UI 事件：在「執行」按 Enter | 點頭 | 閃亮黃白 |
 
 enter／exit／confirm 不是 daemon 的 `state`，是 UI 自己的事件，協定不用改。
@@ -244,6 +244,57 @@ QML 把 `eyeLight_material.emissiveFactor` 綁到同一個節點。
   UI 在使用者讀完這一輪之前（打字、等 Enter、選項）不套用 `idle`。
 - 開發用：`POD_SOCKET` 讓測試實例連到別的 daemon（`pod-dev serve --fake --socket …`）；
   `qs -p ui ipc call pod debugState <state>` 直接切動畫狀態，daemon 下一則 `state` 會蓋過。
+
+## 4.7 待命模式與這次的對話（2026-10-20）
+
+### UI 的三種狀態
+
+| 狀態 | Pod | 對話框 | 這次的對話 | 鍵盤 |
+|---|---|---|---|---|
+| active | 對話框左上方的原位 | 顯示 | 保留 | Pod 獨占（Exclusive） |
+| docked（待命） | 螢幕右上角、bar 的下方，縮成 0.6 倍 | 收起 | **全部保留** | 釋放 |
+| hidden | 不在畫面上 | 收起 | **清掉** | 釋放 |
+
+轉換（`ui/shell.qml` 的 `transitions` 表，一個狀態機；`leaving` 是 Esc 後 exit 動畫還在播的過渡狀態）：
+
+- active → docked：點對話框與 Pod 以外的地方（取代原本的「點外面就退場」），或 IPC `dock`
+- docked → active：Super + /（IPC `summon`），或點右上角的 Pod。畫面回到離開時的樣子：目前的段落、選項、輸入列裡打到一半的字；
+  daemon 本來就保留任務狀態，UI 也沒有清掉任何東西
+- hidden → active：`summon` 從頭開始（enter 動畫、輸入列），跟以前一樣
+- active／docked → leaving → hidden：Esc 或 IPC `dismiss`（待命時也可以）：在原地播 exit，送 `dismiss` 給 daemon，清掉這次的對話
+- 待命時只有 Pod 那一塊接收滑鼠（`mask` 只包 Pod 的身體），螢幕其他地方照常使用
+- 原位與右上角之間是 650 ms 的飛行（InOutCubic，同時縮放），Pod 照常播目前狀態的動畫；對話框淡出 150 ms。
+  沒有另外做「飛走」的 Blender 片段：飛行本身就看得出來，exit／enter 片段是離開畫面用的，不適合
+- 右上角的位置避開 bar：用 Hyprland 回報的 reserved 區（nierbar 佔上方 52 px），Pod 停在它下方 16 px
+- 待命時收到 `say`（例如別的 client 送的 query，或之後的主動提醒）：不自動打開。Pod 播 `report`／`alert` 動畫，
+  而且和 active 時一樣，使用者讀完之前不退回 `idle`；段落先不打字，叫回來時才開始打
+- 協定不用改：待命不送任何訊息
+
+### 這次的對話（daemon）
+
+`daemon/src/pod_assistant/conversation.py`：每一輪記下使用者的句子、Pod 回的段落、這一輪是什麼（recipe 的 kind、clarify、
+沒有 recipe、fallback 的 chat／answer／propose）；選了選項之後的回覆併進同一輪。**只存在 daemon 的記憶體**，
+`dismiss`（Esc）清掉，daemon 重啟也就沒了，從不寫進磁碟（`routing.jsonl` 跟以前一樣只記每一句本身）。
+
+- 用途：NoMatch 的 fallback 模型拿到它當聊天紀錄（system → 先前的對話 → 這一句），閒聊才接得下去：
+  「Hi」→「你好。Pod 待命中。今天要處理什麼？」，接著「最近有點累」→「已記錄：使用者近期疲勞。是睡眠不足，還是工作量太多？」。
+  Pod 的回答以 fallback 的 JSON 格式放進紀錄，小模型看著自己的格式比較不會亂
+- 閒聊可以稍長（一到三段），可以反問一句接話；問事情、做事的回答照 §4.5 精簡。使用者只回「嗯」「好」時一段收尾，不再反問
+- 閒聊之後的短句（「哈哈」「還好」「謝謝」）常勉強對上幾份 recipe（階段一 Clarify）。上一輪是閒聊、這句又是 Clarify 時，
+  不交給判斷，直接當成閒聊的延續交給 fallback（不附參考）；`routing.jsonl` 的 outcome 記 `follows_chat`。
+  階段一 Direct 照常執行；NoMatch 本來就交給 fallback。評估資料的句子沒有前文，所以 `eval route --judge` 的代價不變（18）
+- 判斷（judge）不看對話：它只從候選裡選一個
+
+### context 預算
+
+- `qwen3-4b-instruct` 改成 `--parallel 4 --ctx-size 32768`：每個 slot 8192 token（原本 16 × 2048 放不下聊天紀錄）。
+  KV cache 一樣是 q8_0、`--cache-ram 0`。代價是 `pod-dev enrich` 同時只送 4 個請求（`enrich.DEFAULT_WORKERS`），
+  依 2026-10-19 的量測約每分鐘 50 份（16 個 slot 時 115–127 份）；長時間的 enrich 可以暫時改回 16
+- 預算 = slot 的 context（`ModelSpec.context`）− 回答上限（`max_tokens` 600）− system prompt − 這一句（含情境、參考）− 256 的餘裕，
+  剩下的給先前的對話；放不下時從最舊的整輪丟掉，不把一輪切一半
+- token 用估的、寧可高估：非 ASCII 字元一個算一個 token，ASCII 每 3 個字元算一個。和 Qwen3 的 tokenizer 比：
+  system prompt 實際 948、估 1192；中文句子實際 12、估 18。所以 instruct 大約有 5900 個「估計 token」（實際約 4000）可以放對話，
+  一般閒聊幾十輪都放得下
 
 ## 5. 情境感知
 

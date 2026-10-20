@@ -805,7 +805,8 @@ LLM 不只在使用者發問時才出現；匯入和更新 recipe 時也會用�
   「文件」仍會變成「檔案」，意思是說明文件時就不對（試跑 992 份裡約 12 份）
 - 冪等、可續跑：每份完成就原子寫入（暫存檔＋rename），重跑時雜湊相同的跳過；改一份 recipe 只重做那一份（實測）。
   沒插電（Mains 電源 online ≠ 1）拒絕執行，除非 `--force`。選項：`--source`、`--ids`、`--ids-from`、`--limit`、`--dry-run`、`--workers`、`--url`
-- 模型服務：`--parallel 16`、每個 slot 2048 token、q8_0 KV cache、`--cache-ram 0`。
+- 模型服務：`--parallel 16`、每個 slot 2048 token、q8_0 KV cache、`--cache-ram 0`（試跑時的設定；2026-10-20 起改成 `--parallel 4`、每個 slot 8192，
+  給 fallback 的聊天紀錄用，enrich 預設也改送 4 個，見 design.md §4.7；長時間的 enrich 可以暫時改回 16）。
   llama-server 預設的 8 GiB 主記憶體 prompt cache 在試跑時長到 7.7 GB RSS，機器開始 swap、生成掉到 1 token/s，最後被 OOM killer 停掉；關掉後 RSS 穩定在約 1 GB
 
 ### 試跑（2026-10-20）
