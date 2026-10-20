@@ -24,7 +24,7 @@ from .recipe import RecipeBase
 
 DEFAULT_URL = "http://127.0.0.1:8080/v1"
 DEFAULT_MODEL = "qwen3-4b-instruct"
-DEFAULT_WORKERS = 16  # = --parallel of the model in config/llama-swap.yaml
+DEFAULT_WORKERS = 4  # = --parallel of the model in config/llama-swap.yaml
 MAX_TOKENS = 512
 TEMPERATURE = 0.3
 EXAMPLES = (5, 8)
