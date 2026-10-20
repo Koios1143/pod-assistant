@@ -132,45 +132,33 @@ Scope {
         function debugState(state: string): void { root.setPodState(state); }
     }
 
-    // Click-outside dismiss: while Pod is up, a transparent full-screen backdrop sits one layer
-    // below it (Top, under the Pod's Overlay) and any click on it dismisses Pod. The Pod window's
-    // input region is only the box and the Pod, so clicks elsewhere fall through to the backdrop.
-    // (A HyprlandFocusGrab on the layer surface never reported the outside click.)
-    PanelWindow {
-        visible: root.summoned
-        screen: win.screen
-        color: "transparent"
-        anchors { top: true; bottom: true; left: true; right: true }
-        exclusionMode: ExclusionMode.Ignore
-        WlrLayershell.layer: WlrLayer.Top
-        WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
-        WlrLayershell.namespace: "pod-assistant-backdrop"
-        MouseArea {
-            anchors.fill: parent
-            acceptedButtons: Qt.AllButtons
-            onPressed: root.dismiss()
-        }
-    }
-
     // The window stays mapped while dismissed (transparent, no input, no keyboard focus).
     // Hiding it would recreate the QQuickWindow on the next summon, and QtQuick3D's View3D
     // segfaults when it is moved to a new window (QQuick3DSceneManager::setWindow).
     PanelWindow {
         id: win
         color: "transparent"
-        anchors { bottom: true; left: true; right: true }
-        implicitHeight: 640
-        exclusiveZone: 0
+        // Full screen, so a click anywhere outside the box and the Pod reaches this window and
+        // dismisses Pod (a separate backdrop layer or a HyprlandFocusGrab never saw those clicks).
+        anchors { top: true; bottom: true; left: true; right: true }
+        exclusionMode: ExclusionMode.Ignore
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.keyboardFocus: root.summoned ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
         WlrLayershell.namespace: "pod-assistant"
-        // Only the dialog box and the Pod take input; a click anywhere else reaches the backdrop.
-        mask: Region {
-            item: root.summoned ? box : nothing
-            Region { item: root.summoned ? pod : nothing }
-        }
+        mask: Region { item: root.summoned ? outside : nothing }
 
         Item { id: nothing; width: 0; height: 0 }
+
+        MouseArea {
+            id: outside
+            anchors.fill: parent
+            acceptedButtons: Qt.AllButtons
+            onPressed: mouse => {
+                const inside = item => item.visible && item.contains(mapToItem(item, mouse.x, mouse.y));
+                if (inside(box) || inside(pod)) { mouse.accepted = false; return; }
+                root.dismiss();
+            }
+        }
 
         Item {
             id: stage
