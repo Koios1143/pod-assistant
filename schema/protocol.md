@@ -18,7 +18,7 @@ pod-daemon 是 server；Quickshell UI、`pod` CLI 都是 client。
 | `query` | `text`、選填 `context` | 使用者輸入一句話。`context` 是 `pod-summon` 拍下的情境快照，key 是 `schema/recipe.md` §3 的情境來源名稱 |
 | `choose` | `turn`、`option` | 使用者在選項中選了 `option`（選項的 `id`） |
 | `ack` | `turn`、`index` | 使用者按 Enter 讀完了第 `index` 段（從 0 起算）；代表「已理解」，教學統計用 |
-| `dismiss` | 無 | Esc，Pod 退場。daemon 清掉等待中的選項或 slot 詢問；UI 下次叫出來一律回到輸入列 |
+| `dismiss` | 無 | Esc，Pod 退場。daemon 清掉等待中的選項或 slot 詢問，也清掉這次的對話（design.md §4.7，只存在記憶體）；UI 下次叫出來一律回到輸入列 |
 
 ## Daemon → client
 
@@ -44,6 +44,8 @@ pod-daemon 是 server；Quickshell UI、`pod` CLI 都是 client。
   daemon 依任務狀態把整句當成 slot 的值
 - `choose` 的 `turn` 不是目前等待選擇的 turn（過期或不認得的選項）時，daemon 只回 `state: idle`
 - 大腦內部出錯時，daemon 送 `error` 與 `state: idle`
+- UI 的待命模式（Pod 縮到右上角、對話框收起）不送任何訊息：daemon 照常保留任務狀態與對話，叫回來時接著用。
+  待命時收到的 `say` 由 UI 留到叫回來才顯示
 
 ## 範例
 
