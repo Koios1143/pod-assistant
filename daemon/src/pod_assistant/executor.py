@@ -77,8 +77,9 @@ class _Tail:
 
     def text(self) -> str:
         data = bytes(self.data)
-        if self.total > len(data):  # 開頭被截掉：丟掉不完整的第一行
-            data = data.partition(b"\n")[2]
+        if self.total > len(data):  # 開頭被截掉：丟掉不完整的第一行；整段只有一行時改成丟掉被切斷的 UTF-8 字元
+            head, newline, rest = data.partition(b"\n")
+            data = rest if newline else head.lstrip(bytes(range(0x80, 0xC0)))
         return data.decode("utf-8", errors="replace")
 
 

@@ -4,7 +4,7 @@ import time
 
 import pytest
 
-from pod_assistant.executor import TAIL_BYTES, Argv, ProcessExecutor, Shell
+from pod_assistant.executor import TAIL_BYTES, Argv, ProcessExecutor, Shell, _Tail
 
 pytestmark = pytest.mark.asyncio
 
@@ -59,3 +59,16 @@ async def test_long_output_keeps_whole_last_lines(tmp_path):
     lines = r.stdout.splitlines()
     assert lines[-1] == "200000" and len(r.stdout) <= TAIL_BYTES
     assert [int(n) for n in lines] == list(range(int(lines[0]), 200001))
+
+
+async def test_a_single_line_longer_than_the_tail_keeps_its_last_bytes_on_a_character_boundary():
+    tail = _Tail()
+    tail.add("檔".encode() * (TAIL_BYTES // 3 + 10) + b"END")
+    text = tail.text()
+    assert text.endswith("檔檔END") and "\ufffd" not in text and len(text.encode()) <= TAIL_BYTES
+
+
+async def test_a_cut_first_line_is_still_dropped_when_there_is_a_newline():
+    tail = _Tail()
+    tail.add(b"x" * TAIL_BYTES + b"\nlast line")
+    assert tail.text() == "last line"
