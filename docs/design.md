@@ -213,7 +213,7 @@ QML 把 `eyeLight_material.emissiveFactor` 綁到同一個節點。
   `BlendAnimationNode`，`weight` 在 200 ms 內 0→1（InOutQuad），舊動畫在混合期間繼續播。
   這是 keyframe 層的混合（位置線性、四元數 nlerp），不用自己算每個屬性。enter 不混合（從畫面外開始）。
   注意：`TimelineAnimationNode` 沒設 `animation` 就不產生任何值，所以掛一個不執行的 `TimelineAnimation`。
-  連續快速切換時，新的混合從上一段的目標動畫開始，不是從混合到一半的姿勢（少量跳動，實測看不出來）。
+  連續快速切換時，新的混合從上一段的目標動畫開始，不是從混合到一半的姿勢（可能有少量跳動，還沒專門測）。
 - 程序化浮動（`PodMotion.qml`）只留給 2D 佔位圖；`POD_FORCE_2D=1` 或缺 QtQuick3D／QtQuick.Timeline 時退回 2D。
 - 相機：1 單位（機身高）畫成 173 px，Pod 停在原本的位置（對話框左上方）。`View3D` 比 Pod 的框大很多（1000×760，
   置中在 Pod 上），飛入飛出才看得到。enter／exit 的飛行（1.6～1.8 單位）結束時還在畫面內，所以 Pod 依離靜止位置的距離
