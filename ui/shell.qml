@@ -127,7 +127,7 @@ Scope {
     }
     function choose() {
         const id = options[optionIndex].id;
-        if (id === "run") pod.confirm();
+        if (id === "run" || id === "confirm") pod.confirm();
         client.choose(turn, id);
         options = []; phase = "busy";
     }
