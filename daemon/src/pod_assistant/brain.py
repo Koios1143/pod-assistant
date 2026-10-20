@@ -50,7 +50,9 @@ from .recipe import (
 )
 from .recipe import Say as RecipeSay
 from .router import Clarify, Decision, Direct, NoMatch, Ranked, Recall, Thresholds, decide, rrf
-from .slots import Filled, Invalid, Need, Unfillable, Values, accept, apply_defaults, as_path, base_dir, complete, parse_value, prefill, user_words
+from .slots import (
+    Filled, Invalid, Need, Unfillable, Values, accept, apply_defaults, as_path, base_dir, complete, could_be_answer, parse_value, prefill, user_words,
+)
 from .template import Scope, Unbound, render_argv, render_regex, render_text
 
 Send = Callable[[ServerMessage], Awaitable[None]]
@@ -60,6 +62,7 @@ FROM_MODEL = "沒有現成的 recipe，以下是本地模型的回答，未經�
 MODEL_EXPLAIN = "（以下由本地模型撰寫，未經確認）"
 MODEL_RECIPE_ID = "model-fallback"
 CANCEL_WORDS = {"取消", "算了", "不用了", "cancel"}
+SLOT_ESCAPE = "這句不像是剛才那個問題的回答，先放下那個問題，當成新的要求處理。"
 MODEL_KINDS: dict[fb.Kind, conv.Kind] = {"chat": "chat", "answer": "model-answer", "propose": "model-propose"}
 log = logging.getLogger("pod.brain")
 EVIDENCE_LINES = 5
@@ -372,10 +375,14 @@ class RouterBrain:
         turn = f"t{self._turns}"
         await send(State(pod="thinking"))
         reply = Reply()
-        if isinstance(self.state, AwaitingSlot):
-            kind: conv.Kind = self.state.task.recipe.kind
-            nxt = await self._fill(turn, reply, self.state, q.text)
+        st = self.state
+        if isinstance(st, AwaitingSlot) and self._answers(st, q.text):
+            kind: conv.Kind = st.task.recipe.kind
+            nxt = await self._fill(turn, reply, st, q.text)
         else:
+            if isinstance(st, AwaitingSlot):
+                reply.add("report", SLOT_ESCAPE)
+                self.state = Idle()
             nxt, kind = await self._route(turn, reply, q)
         self.conversation = self.conversation.add(q.text, reply.segments, kind)
         await self._finish(turn, reply, nxt)
@@ -527,6 +534,13 @@ class RouterBrain:
         if recipe.explain and recipe.explain.concept:
             reply.add("report", recipe.explain.concept.strip())
         return await self._drive(turn, reply, task, PlaybookCursor())
+
+    def _answers(self, st: AwaitingSlot, text: str) -> bool:
+        """有效的值、取消，或可能是打錯的值都算回答；明顯不是的（問路徑卻收到一句沒有路徑的話）就放下這個問題。"""
+        slot = st.task.recipe.slots[st.slot]
+        if text.strip().lower() in CANCEL_WORDS or not isinstance(parse_value(slot, text, base_dir(st.task.context)), Invalid):
+            return True
+        return could_be_answer(slot, text)
 
     async def _fill(self, turn: str, reply: Reply, st: AwaitingSlot, text: str) -> TaskState:
         if text.strip().lower() in CANCEL_WORDS:

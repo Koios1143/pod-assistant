@@ -339,6 +339,22 @@ async def test_bad_slot_reply_is_reported_and_asked_again(tmp_path, svg):
     assert option_ids(say_of(await h.query(str(svg)))) == ["run", "explain", "cancel"]
 
 
+async def test_a_reply_that_is_clearly_not_a_path_drops_the_question_and_is_routed(tmp_path, svg):
+    h = Harness(tmp_path, FakeExecutor(), DIRECT)
+    await h.query("轉檔")
+    say = say_of(await h.query("截圖"))
+    assert texts(say)[:2] == ["report:這句不像是剛才那個問題的回答，先放下那個問題，當成新的要求處理。", "report:截圖要按 Print。"]
+    assert option_ids(say_of(await h.query(str(svg)))) != ["run", "explain", "cancel"]
+
+
+@pytest.mark.parametrize("reply", ["logo.svgg", "~/work/logo", "./logo"])
+async def test_a_mistyped_path_is_asked_again(tmp_path, svg, reply):
+    h = Harness(tmp_path, FakeExecutor(), DIRECT)
+    await h.query("轉檔")
+    again = say_of(await h.query(reply))
+    assert texts(again)[0].startswith("alert:") and texts(again)[-1] == "query:要轉哪個 SVG 檔？"
+
+
 async def test_slots_come_from_the_sentence_and_the_terminal_cwd(tmp_path, svg):
     h = Harness(tmp_path, FakeExecutor(), DIRECT)
     say = say_of(await h.query("轉檔 'logo file.svg' 給我 512 寬", context={"window.cwd": str(svg.parent)}))
