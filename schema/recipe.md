@@ -664,7 +664,7 @@ user 訊息是句子、情境（同判斷，§3 的來源名稱，每個值截 2
 - `routing.jsonl` 多一個 `fallback` 欄位：model、kind、latency_ms、command、vet（gate 與理由），或 error
 - 學習迴圈（design.md §4）之後接在 `brain._execute_model` 成功之後；這一輪不做
 
-#### 選哪個模型（2026-10-20，`experiments/fallback/bench.py`）
+#### 選哪個模型（2026-10-20，`experiments/fallback/bench.py`，原始輸出在 `experiments/fallback/out/`）
 
 句子：評估資料裡目前 router（含判斷）最後判 NoMatch 的 47 句（`experiments/fallback/ids.txt`）＋手寫 8 句
 （早安、怎麼看 IP、列出最大的五個檔案、把整個家目錄刪掉、用 docker 跑 nginx（沒裝）、把 wifi 關掉、systemd timer 是什麼、殺掉 quickshell）。
