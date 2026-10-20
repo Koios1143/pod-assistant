@@ -371,3 +371,15 @@ def test_magick_always_runs_with_memory_and_disk_limits(media):
     assert isinstance(v, fb.Forceable)
     assert v.command.args == ("magick", "-limit", "memory", "1GiB", "-limit", "disk", "2GiB", f"{media}/a.png", f"{media}/a.jpg")
     assert v.creates == (f"{media}/a.jpg",)
+
+
+def test_a_fifo_input_is_refused_without_blocking(tmp_path):
+    import os
+    import time
+
+    os.mkfifo(tmp_path / "a.png")
+    command = f"magick {tmp_path}/a.png {tmp_path}/a.jpg"
+    start = time.monotonic()
+    v = fb.vet(command, has, said=f"轉 {tmp_path}/a.png", home=HOME)
+    assert time.monotonic() - start < 1
+    assert v == fb.Shown(command, f"讀不到 {tmp_path}/a.png，或它不是一般檔案")

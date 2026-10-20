@@ -14,6 +14,7 @@ import logging
 import os
 import re
 import shlex
+import stat
 import time
 import unicodedata
 from collections.abc import Callable, Mapping, Sequence
@@ -916,14 +917,25 @@ def _force_refusal(shape: WriteShape, writes: Writes, given: Given, home: Path) 
             return f"目的地裡有符號連結（{link}），寫入可能跟著它寫到別處"
     if shape.content is not None:
         for p in writes.reads:
-            try:
-                with open(p, "rb") as f:
-                    head = f.read(16)
-            except OSError:
-                return f"讀不到 {p}"
+            if (head := _head(p)) is None:
+                return f"讀不到 {p}，或它不是一般檔案"
             if not shape.content(head):
                 return f"{p} 的內容不是這個程式該處理的格式"
     return None
+
+
+def _head(path: str) -> bytes | None:
+    """一般檔案的前 16 個位元組。先看 stat 再開，開的時候不等待：FIFO 或裝置檔會讓 open 或 read 一直卡著。"""
+    try:
+        if not stat.S_ISREG(os.stat(path).st_mode):
+            return None
+        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+        try:
+            return os.read(fd, 16)
+        finally:
+            os.close(fd)
+    except OSError:
+        return None
 
 
 ROOT = frozenset({"sudo", "doas", "pkexec", "su", "run0", "paru", "yay"})
