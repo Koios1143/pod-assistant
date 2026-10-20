@@ -6,3 +6,6 @@ __pycache__/
 
 # Rebuilt in seconds by tools/blender/build_pod.py; the glb and clip list are what the UI uses
 /assets/pod/pod.blend
+
+# Too large for the repo; the single clips in demo/ are what README.md shows
+/demo/all.gif
