@@ -197,10 +197,31 @@ glTF 的 `scale` = 顏色 (r, g, b)，`translation.x` = 發光強度（已乘上
 Blender 裡用 driver 接到 `EyeLight` 材質預覽；`.blend` 用 Standard 色彩轉換，因為 AgX 會把亮的發光沖成白色。
 QML 把 `eyeLight_material.emissiveFactor` 綁到同一個節點。
 
-**UI 端還沒接**：現在的 `RuntimeLoader` 沒有播放動畫的 API。要改用 `balsam assets/pod/pod.glb`
-產生的 QML 元件：每段是一個 `Timeline`（`objectName` = 動畫名稱），一次只能啟用一個。
-狀態之間的切換是硬切，需要在 QML 端做短暫的混合；整台的程序化浮動（`PodMotion.qml`）在 3D 版要拿掉，
-否則會和動畫裡的浮動疊加。enter／exit 的飛行距離（目前約 1.6～1.8 個機身高）要配合 UI 的相機再調。
+**UI 端（2026-10-20 接上）**：
+
+- `tools/ui/gen_pod_qml.sh` 用 balsam（`--manualAnimations`）把 `assets/pod/pod.glb` 轉成 `ui/pod3d/`
+  （`Pod.qml`、meshes、二進位 keyframe，約 5.2 MB，進 repo；Quickshell 直接載入，不再需要 assimp）。
+  每段動畫是一個 `Timeline`（`objectName` = 動畫名稱，frame 單位是毫秒）。glb 改了就重跑，輸出是固定的。
+  生成後再補三件事（`tools/ui/patch_pod_qml.py`）：
+  balsam 會丟掉部分「整段不變」的 channel（idle、enter、exit 的燈色），播到那段時會沿用前一段留下的值，
+  所以從 glb 讀出常數值補回成 inline keyframe；`EyeLight` 的 `emissiveFactor` 綁到
+  `EyeLightCtl.scale × position.x`；附上 `clips` 表（長度、`loopStartMs`，來自 `pod-clips.json`）。
+- `ui/PodClipPlayer.qml` 是唯一的狀態機：daemon 的 `state` 選循環動畫（開頭播一次，之後在
+  [loopStart, 結尾] 循環）；enter（叫出）、exit（Esc，播完才隱藏舞台）、confirm（在「執行」按 Enter）是單次事件，
+  播完回到目前 `state` 的動畫，exit 則停在最後一格。單次事件播放中收到的 `state` 等它播完才切換。
+- 混合：用 Qt 6.11 的 `QtQuick.Timeline.BlendTrees`，兩個 `TimelineAnimationNode`（舊、新）接一個
+  `BlendAnimationNode`，`weight` 在 200 ms 內 0→1（InOutQuad），舊動畫在混合期間繼續播。
+  這是 keyframe 層的混合（位置線性、四元數 nlerp），不用自己算每個屬性。enter 不混合（從畫面外開始）。
+  注意：`TimelineAnimationNode` 沒設 `animation` 就不產生任何值，所以掛一個不執行的 `TimelineAnimation`。
+  連續快速切換時，新的混合從上一段的目標動畫開始，不是從混合到一半的姿勢（少量跳動，實測看不出來）。
+- 程序化浮動（`PodMotion.qml`）只留給 2D 佔位圖；`POD_FORCE_2D=1` 或缺 QtQuick3D／QtQuick.Timeline 時退回 2D。
+- 相機：1 單位（機身高）畫成 173 px，Pod 停在原本的位置（對話框左上方）。`View3D` 比 Pod 的框大很多（1000×760，
+  置中在 Pod 上），飛入飛出才看得到。enter／exit 的飛行（1.6～1.8 單位）結束時還在畫面內，所以 Pod 依離靜止位置的距離
+  淡出：1.0 單位開始、1.8 單位全透明。比較過 0.6→1.6、1.0→1.8、1.3→2.0 三組，選中間；使用者可以再挑。
+- daemon 在一輪最後一則 `say` 後立刻送 `state: idle`，report／alert 動畫會在字還沒打完前就被切掉。
+  UI 在使用者讀完這一輪之前（打字、等 Enter、選項）不套用 `idle`。
+- 開發用：`POD_SOCKET` 讓測試實例連到別的 daemon（`pod-dev serve --fake --socket …`）；
+  `qs -p ui ipc call pod debugState <state>` 直接切動畫狀態，daemon 下一則 `state` 會蓋過。
 
 ## 5. 情境感知
 
