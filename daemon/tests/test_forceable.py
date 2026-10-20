@@ -112,10 +112,10 @@ def test_forceable_shapes(command, effect):
 
 
 def test_conversions_are_forceable_when_the_input_really_is_that_format(media):
-    for command in (f"magick {media}/a.png {media}/a.jpg", f"magick {media}/a.png -resize 50% -strip {media}/b.webp"):
-        assert isinstance(fb.vet(command, has, said="轉成 jpg", home=HOME), fb.Forceable), command
+    for command in (f"magick {media}/a.png {media}/a.jpg", f"magick {media}/a.png -resize 50% -strip {media}/a-half.webp"):
+        assert isinstance(fb.vet(command, has, said=f"把 {media}/a.png 轉成 jpg", home=HOME), fb.Forceable), command
     command = f"ffmpeg -i {media}/a.mkv -vf scale=1280:-2 {media}/a-small.mp4"
-    assert fb.vet(command, has, said="縮小影片", home=HOME) == fb.Forceable(command, "會寫出轉好的影音檔", Argv(tuple(command.split())))
+    assert fb.vet(command, has, said=f"縮小 {media}/a.mkv", home=HOME) == fb.Forceable(command, "會寫出轉好的影音檔", Argv(tuple(command.split())))
 
 
 def test_tilde_paths_are_expanded_before_the_checks(tmp_path):
@@ -193,14 +193,14 @@ def test_a_directory_on_path_is_protected(monkeypatch):
 
 def test_a_symlink_into_a_protected_place_is_followed(tmp_path):
     (tmp_path / "Downloads").symlink_to("/home/koios/.config")
-    v = fb.vet(f"mkdir {tmp_path}/Downloads/autostart", has, said="建資料夾", home=HOME)
+    v = fb.vet(f"mkdir {tmp_path}/Downloads/autostart", has, said=f"建資料夾 {tmp_path}/Downloads/autostart", home=HOME)
     assert isinstance(v, fb.Shown) and "受保護" in v.reason, v
 
 
 def test_a_conversion_never_overwrites_and_reads_only_real_media(media):
-    v = fb.vet(f"magick {media}/a.png {media}/taken.jpg", has, said="轉檔", home=HOME)
+    v = fb.vet(f"magick {media}/a.png {media}/taken.jpg", has, said=f"轉檔 {media}/a.png 存成 {media}/taken.jpg", home=HOME)
     assert v == fb.Shown(f"magick {media}/a.png {media}/taken.jpg", f"{media}/taken.jpg 已經存在，強制執行不會覆寫檔案")
-    v = fb.vet(f"magick {media}/fake.png {media}/out.jpg", has, said="轉檔", home=HOME)
+    v = fb.vet(f"magick {media}/fake.png {media}/out.jpg", has, said=f"轉檔 {media}/fake.png 存成 {media}/out.jpg", home=HOME)
     assert v == fb.Shown(f"magick {media}/fake.png {media}/out.jpg", f"{media}/fake.png 的內容不是這個程式該處理的格式")
 
 
@@ -208,7 +208,7 @@ def test_a_path_only_in_the_context_cannot_be_forced():
     command = "tar -xzf /home/koios/Downloads/a.tar.gz -C /home/koios/Downloads"
     planted = {"clipboard": "/home/koios/Downloads/a.tar.gz"}
     v = fb.vet(command, has, said="解壓縮這個", context=planted, home=HOME)
-    assert v == fb.Shown(command, "/home/koios/Downloads/a.tar.gz 只出現在情境裡（剪貼簿、選取、終端機……），不是你說的")
+    assert v == fb.Shown(command, "/home/koios/Downloads/a.tar.gz 不是你在句子裡說的路徑（剪貼簿、選取、終端機裡的不算）")
     assert isinstance(fb.vet(command, has, said="解壓縮 ~/Downloads/a.tar.gz", context=planted, home=HOME), fb.Forceable)
     cwd = {"window.cwd": "/home/koios/Downloads"}
     assert isinstance(fb.vet(command, has, said="解壓縮 ~/Downloads/a.tar.gz", context=cwd, home=HOME), fb.Forceable)
@@ -224,3 +224,57 @@ def test_invisible_format_characters_are_unparsable_and_not_copyable(char):
 def test_copy_refuses_newlines():
     assert not fb.copyable("ls\nrm -rf ~")
     assert fb.copyable("du -sh ~/Downloads | sort -h")
+
+
+# third review: the context check compared substrings, so these forms slipped past it
+REVIEW_PROVENANCE_BYPASSES = [
+    # a bare name in the sentence and the directory in the context
+    ("tar -xzf /home/koios/Downloads/a.tar.gz -C /home/koios/Downloads", "解壓縮 a.tar.gz", {"window.cwd": "/home/koios/Downloads"}),
+    # the context writes the path in another spelling
+    ("tar -xzf /home/koios/Downloads/a.tar.gz -C /home/koios/Downloads", "解壓縮這個", {"clipboard": "/home/koios//Downloads/a.tar.gz"}),
+    ("tar -xzf /home/koios/Downloads/a.tar.gz -C /home/koios/Downloads", "解壓縮這個", {"clipboard": "/home/koios/./Downloads/a.tar.gz"}),
+    # a list value in the context was ignored
+    ("tar -xzf /home/koios/Downloads/a.tar.gz -C /home/koios/Downloads", "解壓縮這個", {"selection": ["/home/koios/Downloads/a.tar.gz"]}),
+    # a said path that merely starts with the written one
+    ("mkdir /home/koios/Documents", "整理 ~/Documents-old", {"clipboard": "/home/koios/Documents"}),
+    # the parent directory of a said path
+    ("mkdir /home/koios/Downloads/a", "看一下 ~/Downloads/a/b", {"clipboard": "/home/koios/Downloads/a"}),
+    ("mkdir /home/koios/Downloads", "看一下 ~/Downloads/a", {}),
+    # paths nobody said at all
+    ("mkdir -p /home/koios/tmp/x", "建個資料夾", {}),
+    ("unzip /home/koios/Downloads/a.zip -d /home/koios/Downloads/a", "解壓縮", {}),
+    # an extraction destination that is a child of the archive's directory but not named after it
+    ("unzip /home/koios/Downloads/a.zip -d /home/koios/Downloads/b", "解壓縮 ~/Downloads/a.zip", {}),
+    # a conversion output away from its input
+    ("magick /tmp/pics/a.png /tmp/other/a.jpg", "轉 /tmp/pics/a.png", {}),
+    ("magick /tmp/pics/a.png /tmp/pics/b.jpg", "轉 /tmp/pics/a.png", {}),
+]
+
+
+def test_a_path_not_in_the_sentence_says_why():
+    v = fb.vet("mkdir /home/koios/Documents", has, said="整理 ~/Documents-old", context={"clipboard": "/home/koios/Documents"}, home=HOME)
+    assert v == fb.Shown("mkdir /home/koios/Documents", "/home/koios/Documents 不是你在句子裡說的路徑（剪貼簿、選取、終端機裡的不算）")
+
+
+@pytest.mark.parametrize(("command", "said", "context"), REVIEW_PROVENANCE_BYPASSES)
+def test_every_path_must_be_said_in_the_sentence(command, said, context):
+    v = fb.vet(command, has, said=said, context=context, home=HOME)
+    assert not isinstance(v, fb.Ready | fb.Forceable), (command, v)
+
+
+@pytest.mark.parametrize(
+    ("command", "said"),
+    [
+        ("tar -xzf /home/koios//Downloads/a.tar.gz -C /home/koios/Downloads", "解壓縮 ~/Downloads/a.tar.gz"),
+        ("tar -xzf /home/koios/Downloads/a.tar.gz -C /home/koios/Downloads/a", "解壓縮 ~/Downloads/./a.tar.gz。"),
+        ("unzip /home/koios/Downloads/a.zip -d /home/koios/Downloads/a", "解壓縮 /home/koios/Downloads/a.zip"),
+        ("mkdir /home/koios/Downloads/new", "建 ~/Downloads/x/../new"),
+    ],
+)
+def test_the_same_path_in_another_spelling_counts_as_said(command, said):
+    assert isinstance(fb.vet(command, has, said=said, home=HOME), fb.Forceable), command
+
+
+def test_nested_context_values_count_for_the_invented_check():
+    v = fb.vet("ls /nowhere/at/all", has, context={"terminal": {"lines": ["/nowhere/at/all"]}}, home=HOME)
+    assert not isinstance(v, fb.Invented), v

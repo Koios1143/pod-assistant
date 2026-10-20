@@ -585,11 +585,13 @@ READ_ONLY: dict[str, Shape | Callable[[Sequence[str]], bool]] = {
 @dataclass(frozen=True)
 class Writes:
     """一個可以強制執行的用法會碰到的路徑。reads：讀的檔案；creates：新建的檔案（不能已經存在，強制執行不覆寫）；
-    into：會寫進去的目錄（mkdir 建的、tar -C、unzip -d），底下的檔名由封存檔決定。"""
+    into：會寫進去的目錄（mkdir 建的、tar -C、unzip -d），底下的檔名由封存檔決定。
+    beside：creates、into 裡跟著讀的檔案走的路徑（封存檔所在的目錄、轉檔輸出在輸入旁邊且檔名以輸入的主檔名開頭），使用者不必另外說出來。"""
 
     reads: tuple[str, ...] = ()
     creates: tuple[str, ...] = ()
     into: tuple[str, ...] = ()
+    beside: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -649,11 +651,25 @@ def _values(opts: list[tuple[str, str]], *names: str) -> list[str]:
     return [v for f, v in opts if f in names]
 
 
+def _norm(path: str) -> str:
+    """比對用的絕對路徑：連續的 / 併成一個（normpath 會留下開頭的 //），再解開 . 與 ..。"""
+    return os.path.normpath(re.sub("/+", "/", path))
+
+
+ARCHIVE_EXT = (".tar.gz", ".tar.bz2", ".tar.xz", ".tar.zst", ".tgz", ".tbz2", ".txz", ".tar", ".zip")
+
+
 def _next_to(directory: str, archive: str) -> bool:
-    """解壓縮只能解在封存檔所在的目錄，或那個目錄底下的一個子目錄：目的地跟著使用者指的檔案走，不是模型選的別處。"""
-    parent = os.path.dirname(os.path.normpath(archive))
-    d = os.path.normpath(directory)
-    return d == parent or os.path.dirname(d) == parent
+    """解壓縮只能解在封存檔所在的目錄，或那個目錄底下以封存檔命名的子目錄（a.tar.gz → a）：目的地跟著使用者說的檔案走，不是模型選的別處。"""
+    parent, name = os.path.split(_norm(archive))
+    stems = [name[: -len(ext)] for ext in ARCHIVE_EXT if name.lower().endswith(ext) and len(name) > len(ext)]
+    return _norm(directory) in {parent, *(os.path.join(parent, stem) for stem in stems[:1])}
+
+
+def _converted(output: str, source: str) -> bool:
+    """轉檔的輸出在輸入旁邊、檔名以輸入的主檔名開頭（a.png → a.jpg、a-small.webp）。"""
+    out, src = _norm(output), _norm(source)
+    return os.path.dirname(out) == os.path.dirname(src) and os.path.basename(out).startswith(Path(src).stem)
 
 
 def _switch(*shapes: tuple[str, ...]) -> Callable[[Sequence[str]], Writes | None]:
@@ -674,7 +690,7 @@ def _tar(args: Sequence[str]) -> Writes | None:
     archives, dirs = _values(opts, "-f"), _values(opts, "-C")
     if "-x" not in {f for f, _ in opts} or len(archives) != 1 or positional or len(dirs) != 1 or not _next_to(dirs[0], archives[0]):
         return None
-    return Writes(reads=(archives[0],), into=(dirs[0],))
+    return Writes(reads=(archives[0],), into=(dirs[0],), beside=(dirs[0],))
 
 
 def _unzip(args: Sequence[str]) -> Writes | None:
@@ -686,7 +702,7 @@ def _unzip(args: Sequence[str]) -> Writes | None:
     dirs = _values(opts, "-d")
     if len(positional) != 1 or len(dirs) != 1 or not _next_to(dirs[0], positional[0]):
         return None
-    return Writes(reads=(positional[0],), into=(dirs[0],))
+    return Writes(reads=(positional[0],), into=(dirs[0],), beside=(dirs[0],))
 
 
 _IMAGE_EXT = (".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".tif", ".tiff", ".avif", ".heic")
@@ -710,7 +726,7 @@ def _magick(args: Sequence[str]) -> Writes | None:
     _, positional = parsed
     if len(positional) != 2 or not all(p.lower().endswith(_IMAGE_EXT) for p in positional):
         return None
-    return Writes(reads=(positional[0],), creates=(positional[1],))
+    return Writes(reads=(positional[0],), creates=(positional[1],), beside=tuple(p for p in positional[1:] if _converted(p, positional[0])))
 
 
 _MEDIA_EXT = (".mp4", ".mkv", ".webm", ".mov", ".mp3", ".m4a", ".ogg", ".opus", ".flac", ".wav", ".gif")
@@ -735,7 +751,7 @@ def _ffmpeg(args: Sequence[str]) -> Writes | None:
     inputs = _values(opts, "-i")
     if len(inputs) != 1 or len(positional) != 1 or not positional[0].lower().endswith(_MEDIA_EXT):
         return None
-    return Writes(reads=(inputs[0],), creates=(positional[0],))
+    return Writes(reads=(inputs[0],), creates=(positional[0],), beside=tuple(p for p in positional if _converted(p, inputs[0])))
 
 
 def _mkdir(args: Sequence[str]) -> Writes | None:
@@ -797,45 +813,48 @@ def _writable(path: str, home: Path) -> bool:
     return True
 
 
-PATH_WORD = re.compile(r"(?:~|/)[^\s\"'`，。、！？；：「」『』（）()]*")
+PATH_WORD = re.compile(r"(?<![\w./~-])(?:~|/)[^\s\"'`，。、！？；：「」『』（）()]*")
 
 
-def _tilde(path: str, home: Path) -> str:
-    return "~" + path[len(str(home)) :] if _under(path, str(home)) else path
+def _said_paths(said: str, home: Path) -> frozenset[str]:
+    """使用者的句子裡寫出來的絕對路徑（開頭的 ~ 展開），正規化之後整條比對，不比子字串。"""
+    words = (w.rstrip(".,;:!?") for w in PATH_WORD.findall(said))
+    return frozenset(_norm(str(_home_path(w, home))) for w in words if w == "~" or w.startswith(("/", "~/")))
+
+
+def _strings(value: Any) -> list[str]:
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, Mapping):
+        return [s for v in value.values() for s in _strings(v)]
+    if isinstance(value, (list, tuple)):
+        return [s for v in value for s in _strings(v)]
+    return []
 
 
 @dataclass(frozen=True)
 class Given:
-    """使用者的句子與情境（剪貼簿、選取、終端機輸出、cwd……）的字串值，分開放：情境可能是攻擊者寫的字。"""
+    """使用者的句子與情境（剪貼簿、選取、終端機輸出、cwd……，巢狀的值也攤開）的字串，分開放：情境可能是攻擊者寫的字。"""
 
     said: str = ""
     context: tuple[str, ...] = ()
 
     @classmethod
     def of(cls, said: str, context: Mapping[str, Any]) -> "Given":
-        return cls(said, tuple(v for v in context.values() if isinstance(v, str)))
+        return cls(said, tuple(_strings(context)))
 
     def text(self) -> str:
         return " ".join([self.said, *self.context])
 
-    def only_in_context(self, path: str, home: Path) -> bool:
-        """路徑出現在情境裡、但不是句子說的（句子提到的路徑與它所在的目錄都算說過）。"""
-        forms = {path, _tilde(path, home)}
-        if not any(f in c for f in forms for c in self.context):
-            return False
-        said = {os.path.normpath(str(_home_path(w, home))) for w in PATH_WORD.findall(self.said)}
-        said |= {os.path.dirname(p) for p in said}
-        return path not in said and not any(f in self.said for f in forms)
-
 
 def _force_refusal(shape: WriteShape, writes: Writes, given: Given, home: Path) -> str | None:
     """符合 FORCEABLE 用法的指令，還有哪個路徑讓它不能強制執行。"""
-    paths = (*writes.reads, *writes.creates, *writes.into)
-    for p in paths:
+    said = _said_paths(given.said, home)
+    for p in (*writes.reads, *writes.creates, *writes.into):
         if not p.startswith("/"):
             return f"路徑要寫成絕對路徑（{p}）"
-        if given.only_in_context(os.path.normpath(p), home):
-            return f"{p} 只出現在情境裡（剪貼簿、選取、終端機……），不是你說的"
+        if p not in writes.beside and _norm(p) not in said:
+            return f"{p} 不是你在句子裡說的路徑（剪貼簿、選取、終端機裡的不算）"
     for p in (*writes.creates, *writes.into):
         if not _writable(p, home):
             return f"會寫到受保護的位置（{p}）"
