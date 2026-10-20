@@ -180,3 +180,8 @@ def test_cli_refuses_on_battery_unless_forced(dirs, corpus, monkeypatch, capsys)
     assert cli.main(["enrich", "--force", "--workers", "1"]) == 0
     assert len(model.calls) == 3
     assert "寫入 3 份" in capsys.readouterr().out
+
+
+def test_taiwan_text_keeps_line_breaks_and_taiwanese_words():
+    assert enrich.taiwan_text("默认\n  权限") == "預設\n  權限"
+    assert enrich.to_taiwan("台北的權限") == "台北的權限"
