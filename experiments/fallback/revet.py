@@ -3,7 +3,7 @@
   uv run --project daemon python experiments/fallback/revet.py experiments/fallback/out/v3-instruct.jsonl
 
 每行印出 id、這次的 gate、bench 當時存下的 gate、指令；最後印出各 gate 的數量。
-given 和 daemon 一樣是句子＋情境的字串值（情境從 eval/router.jsonl 依 id 取）。
+句子與情境和 daemon 一樣分開傳給 vet（情境從 eval/router.jsonl 依 id 取）。
 """
 
 import json
@@ -23,8 +23,7 @@ def main(path: str) -> None:
         if not row.get("command"):
             continue
         ctx = contexts.get(row["id"], {})
-        given = " ".join([row["query"], *(v for v in ctx.values() if isinstance(v, str))])
-        now = fallback.vetted_json(fallback.vet(row["command"], lambda n: shutil.which(n) is not None, given))
+        now = fallback.vetted_json(fallback.vet(row["command"], lambda n: shutil.which(n) is not None, row["query"], ctx))
         gates[now["gate"]] += 1
         stored = (row.get("vet") or {}).get("gate")
         print(f"{row['id']}\t{now['gate']}\t{stored}\t{row['command'].splitlines()[0][:100]}\t{now.get('reason') or now.get('program') or now.get('value') or ''}")

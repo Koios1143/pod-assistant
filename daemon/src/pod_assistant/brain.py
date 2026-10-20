@@ -243,7 +243,8 @@ def options_for(pending: Pending) -> list[Option]:
             copy = [COPY] if fb.copyable(cmd.text) else []
             return [*copy, *_explain_option(cmd, explained), Option(id="ok", label="了解")]
         case ForceConfirm():
-            return [Option(id="confirm", label="確定執行"), Option(id="cancel", label="取消")]
+            # 取消在前：UI 每次都停在第一個選項，多按一下 Enter 只會取消
+            return [Option(id="cancel", label="取消"), Option(id="confirm", label="確定執行")]
 
 
 COPY = Option(id="copy", label="複製")
@@ -328,10 +329,10 @@ def _fallback_json(advice: fb.Advice | fb.FallbackFailure | None, vetted: fb.Vet
             }
 
 
-def _vet(command: str, has_command: Callable[[str], bool], given: str) -> fb.Vetted:
+def _vet(command: str, has_command: Callable[[str], bool], said: str, context: Mapping[str, Any]) -> fb.Vetted:
     """vet 檢查的是模型的輸出（跨過系統邊界的資料）：它出錯也只能讓指令變成只顯示，不能讓這一輪失敗、少了路由紀錄。"""
     try:
-        return fb.vet(command, has_command, given)
+        return fb.vet(command, has_command, said, context)
     except Exception:
         log.exception("vet failed on the model's command %r", command[:200])
         return fb.Shown(command, "檢查指令時出錯")
@@ -438,7 +439,7 @@ class RouterBrain:
             refs = [] if chatting else [self.recipes[i] for i, _ in rrf([fts, sem or []], self.th.rrf_k)[:3]]
             advice = await self.fallback.ask(q.text, ctx, refs, self.conversation.turns)
             if isinstance(advice, fb.Advice) and advice.command is not None:
-                vetted = _vet(advice.command, self.executor.has_command, " ".join([q.text, *(v for v in ctx.values() if isinstance(v, str))]))
+                vetted = _vet(advice.command, self.executor.has_command, q.text, ctx)
         self._record_routing(q, fts, sem, stage1, verdict, dropped, final, _fallback_json(advice, vetted), chatting)
         match final:
             case Direct(recipe_id=rid):

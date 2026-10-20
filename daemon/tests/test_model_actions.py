@@ -42,29 +42,27 @@ async def test_a_command_starting_with_a_dash_is_still_text_to_wl_copy(tmp_path)
 
 
 async def test_forceable_command_runs_only_after_the_second_confirmation_and_is_logged_as_forced(tmp_path):
-    ex = FakeExecutor(outputs={"tar": "x/\n"})
-    h = harness(tmp_path, FakeServer(propose("tar -xzf ~/a.tar.gz")), ex)
-    say = say_of(await h.query("解壓縮這個"))
+    ex = FakeExecutor()
+    h = harness(tmp_path, FakeServer(propose("nmcli radio wifi off")), ex)
+    say = say_of(await h.query("把 wifi 關掉"))
     assert texts(say)[-1] == (
-        "report:這個指令 Pod 不會直接執行（tar 不在 Pod 會代為執行的唯讀指令清單上）；可以複製，或選「強制執行…」再確認一次。"
-        "指令：tar -xzf ~/a.tar.gz"
+        "report:這個指令 Pod 不會直接執行（會開關無線網路）；可以複製，或選「強制執行…」再確認一次。指令：nmcli radio wifi off"
     )
     assert option_ids(say) == ["copy", "force", "ok"]
     assert await h.choose(say.turn, "run") == [State(pod="idle")]
     assert ex.calls == []
 
     confirm = say_of(await h.choose(say.turn, "force"))
-    home = str(tmp_path.home())
-    assert texts(confirm) == [f"report:完整指令：tar -xzf {home}/a.tar.gz", FORCE_QUESTION]
-    assert option_ids(confirm) == ["confirm", "cancel"]
+    assert texts(confirm) == ["report:完整指令：nmcli radio wifi off", FORCE_QUESTION]
+    assert option_ids(confirm) == ["cancel", "confirm"], "the UI lands on the first option, so one stray Enter must cancel"
     assert ex.calls == []
 
     done = say_of(await h.choose(say.turn, "confirm"))
-    assert ex.calls == [["tar", "-xzf", f"{home}/a.tar.gz"]]
+    assert ex.calls == [["nmcli", "radio", "wifi", "off"]]
     assert texts(done)[0] == "report:已執行完成。"
     [action] = h.actions()
     assert action | {"ts": "", "cwd": ""} == {
-        "ts": "", "recipe": "model-fallback", "trust": "draft", "query": "解壓縮這個", "argv": ["tar", "-xzf", f"{home}/a.tar.gz"],
+        "ts": "", "recipe": "model-fallback", "trust": "draft", "query": "把 wifi 關掉", "argv": ["nmcli", "radio", "wifi", "off"],
         "cwd": "", "exit": 0, "risk": "write", "undo": None, "forced": True,
     }
 

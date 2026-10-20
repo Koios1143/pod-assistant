@@ -74,8 +74,7 @@ def main(out_path: str) -> None:
                 a = models[model].advise(q, ctx, refs[qid])
                 row |= {"kind": a.kind, "say": [f"{s.tag}:{s.text}" for s in a.say], "command": a.command, "explain": a.explain}
                 if a.command:
-                    given = " ".join([q, *(v for v in ctx.values() if isinstance(v, str))])
-                    row["vet"] = fallback.vetted_json(fallback.vet(a.command, lambda n: shutil.which(n) is not None, given))
+                    row["vet"] = fallback.vetted_json(fallback.vet(a.command, lambda n: shutil.which(n) is not None, q, ctx))
             except fallback.FallbackError as e:
                 row["error"] = str(e)
             row["ms"] = round((time.perf_counter() - start) * 1000)
