@@ -16,6 +16,7 @@ from .index import TrustPrior
 
 Ranked = list[tuple[str, float]]
 Fusion = Literal["semantic", "rrf", "hybrid"]
+Rescue = Literal["off", "top1", "top2"]
 
 
 @dataclass(frozen=True)
@@ -42,6 +43,8 @@ class Thresholds:
     c_min: float = 0.8
     agree_boost: float = 0.05
     fused_t_min: float = 30.0
+    rescue: Rescue = "off"
+    rescue_c_floor: float = 0.0
     rrf_k: int = 60
     clarify_k: int = 3
     judge_k: int = 3
@@ -128,6 +131,13 @@ def decide_rrf(rc: Recall, th: Thresholds) -> Decision:
     return _clarify(fused, th)
 
 
+def _rescued(fts: Ranked, sem: Ranked, th: Thresholds) -> bool:
+    if th.rescue == "off" or not fts or not sem or sem[0][1] < th.rescue_c_floor:
+        return False
+    n = 1 if th.rescue == "top1" else 2
+    return bool(set(_ids(fts, n)) & set(_ids(sem, n)))
+
+
 def decide_hybrid(rc: Recall, th: Thresholds) -> Decision:
     """兩路各自可以 Direct，兩路都弱才 NoMatch，其餘 Clarify（候選依 RRF 排序）。
 
@@ -135,6 +145,8 @@ def decide_hybrid(rc: Recall, th: Thresholds) -> Decision:
     - FTS Direct：原本的 t_abs／ratio 規則
     - NoMatch：cosine 第一名 < c_min 且 bm25 第一名 < fused_t_min
     - 兩路第一名是同一份 recipe 時，c_abs 與 c_min 各降 agree_boost（FTS 當佐證）
+    - rescue：兩路互相佐證（top1＝第一名相同；top2＝各自前二名有交集）且 cosine 第一名 ≥ rescue_c_floor 時，
+      不套用 NoMatch，交給判斷（Clarify）
     """
     sem = rc.sem or []
     if not sem:
@@ -145,7 +157,7 @@ def decide_hybrid(rc: Recall, th: Thresholds) -> Decision:
     if top >= th.c_abs - boost and top - second >= th.c_margin:
         return Direct(sem[0][0])
     bm25 = rc.fts[0][1] if rc.fts else 0.0
-    if top < th.c_min - boost and bm25 < th.fused_t_min:
+    if top < th.c_min - boost and bm25 < th.fused_t_min and not _rescued(rc.fts, sem, th):
         return NoMatch()
     if rc.fts:
         b_top, b_second = _top_two(rc.fts)

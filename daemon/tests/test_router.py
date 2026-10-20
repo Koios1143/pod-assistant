@@ -60,3 +60,26 @@ def test_rrf_needs_both_legs_on_the_same_top_and_rejects_only_when_both_are_weak
     assert decide(Recall([("b", 25)], [("a", 0.75)]), th) == Clarify(("a", "b"))
     assert decide(Recall([("b", 25)], [("a", 0.3)]), th) == Clarify(("a", "b"))
     assert decide(Recall([("b", 10)], [("a", 0.3)]), th) == NoMatch()
+
+
+def test_hybrid_rescue_sends_mutually_confirmed_weak_hits_to_the_judge_instead_of_no_match():
+    weak_agree = Recall([("a", 10), ("y", 5)], [("a", 0.40), ("b", 0.30)])
+    top2_only = Recall([("x", 10), ("a", 9)], [("a", 0.40), ("y", 0.30)])
+    no_overlap = Recall([("x", 10)], [("a", 0.40)])
+    base = replace(TH, fusion="hybrid")
+    assert [decide(r, base) for r in (weak_agree, top2_only, no_overlap)] == [NoMatch()] * 3
+
+    top1 = replace(base, rescue="top1")
+    assert decide(weak_agree, top1) == Clarify(("a", "b", "y"))
+    assert decide(top2_only, top1) == NoMatch()
+
+    top2 = replace(base, rescue="top2")
+    assert decide(weak_agree, top2) == Clarify(("a", "b", "y"))
+    assert decide(top2_only, top2) == Clarify(("a", "x", "y"))
+    assert decide(no_overlap, top2) == NoMatch()
+
+
+def test_hybrid_rescue_floor_keeps_very_low_cosine_as_no_match():
+    th = replace(TH, fusion="hybrid", rescue="top1", rescue_c_floor=0.45)
+    assert decide(Recall([("a", 10)], [("a", 0.40)]), th) == NoMatch()
+    assert decide(Recall([("a", 10)], [("a", 0.46)]), th) == Clarify(("a",))

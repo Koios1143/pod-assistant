@@ -159,6 +159,7 @@ IMPORTED_PRIOR = (1.0, 0.9, 0.8, 0.7, 0.6, 0.5)
 COS = tuple(round(0.50 + 0.025 * i, 3) for i in range(19))  # 0.50 … 0.95
 MARGIN = (0.0, 0.01, 0.02, 0.03, 0.04, 0.05, 0.07, 0.1, 0.15)
 BOOST = (0.0, 0.025, 0.05, 0.075, 0.1)
+RESCUE_FLOOR = (0.0, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8)
 FUSED_T_MIN = (18.0, 22.0, 25.0, 30.0, 35.0, 40.0)
 
 
@@ -191,9 +192,10 @@ def _candidates(mode: Mode, base: Thresholds) -> list[Thresholds]:
                 if m <= a
             ]
         case "hybrid":
+            floors = RESCUE_FLOOR if base.rescue != "off" else (0.0,)
             return [
-                replace(base, c_abs=a, c_margin=g, c_min=m, agree_boost=b, fused_t_min=t)
-                for a, g, m, b, t in itertools.product(COS, MARGIN, COS, BOOST, FUSED_T_MIN)
+                replace(base, c_abs=a, c_margin=g, c_min=m, agree_boost=b, fused_t_min=t, rescue_c_floor=f)
+                for a, g, m, b, t, f in itertools.product(COS, MARGIN, COS, BOOST, FUSED_T_MIN, floors)
                 if m <= a
             ]
 
@@ -219,6 +221,10 @@ def grid(
     return sorted(points, key=GridPoint.key)
 
 
+def _rescue(th: Thresholds) -> str:
+    return "" if th.rescue == "off" else f" rescue={th.rescue}≥{th.rescue_c_floor:g}"
+
+
 def _th(th: Thresholds, mode: Mode = "fts") -> str:
     match mode:
         case "fts":
@@ -230,7 +236,7 @@ def _th(th: Thresholds, mode: Mode = "fts") -> str:
         case "hybrid":
             return (
                 f"C_abs={th.c_abs:g} margin={th.c_margin:g} C_min={th.c_min:g} boost={th.agree_boost:g} "
-                f"T_min={th.fused_t_min:g}（FTS Direct 用 T_abs={th.t_abs:g} R={th.ratio:g}）"
+                f"T_min={th.fused_t_min:g}{_rescue(th)}（FTS Direct 用 T_abs={th.t_abs:g} R={th.ratio:g}）"
             )
 
 
