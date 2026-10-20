@@ -70,7 +70,7 @@ class ProcessExecutor:
                 stderr=asyncio.subprocess.PIPE,
                 start_new_session=True,
             )
-        except (FileNotFoundError, PermissionError, NotADirectoryError) as exc:
+        except (FileNotFoundError, PermissionError, NotADirectoryError, ValueError) as exc:
             return Result(127, "", str(exc))
         try:
             out, err = await asyncio.wait_for(proc.communicate(), timeout)

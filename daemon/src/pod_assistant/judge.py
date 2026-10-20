@@ -135,7 +135,7 @@ def _candidate_block(n: int, r: RecipeBase) -> str:
     return "\n".join(lines)
 
 
-def _context_lines(context: Mapping[str, Any]) -> list[str]:
+def context_lines(context: Mapping[str, Any]) -> list[str]:
     out = []
     for key in CONTEXT_KEYS:
         value = context.get(key)
@@ -147,7 +147,7 @@ def _context_lines(context: Mapping[str, Any]) -> list[str]:
 
 def messages(query: str, context: Mapping[str, Any], candidates: Sequence[RecipeBase]) -> list[dict[str, str]]:
     parts = [f"使用者的句子：「{query}」"]
-    ctx = _context_lines(context)
+    ctx = context_lines(context)
     if ctx:
         parts.append("情境：\n" + "\n".join(ctx))
     parts.append("候選：\n\n" + "\n\n".join(_candidate_block(i, r) for i, r in enumerate(candidates, start=1)))

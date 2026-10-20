@@ -93,7 +93,8 @@ LLM 不是被省掉，而是被移到便宜的位置：
 | 建置（init/update） | 4B Instruct 補 examples / keywords / 中文說明 | 背景、有變動才跑 |
 | 召回 | 無（embedding ＋ 關鍵字） | 每次 |
 | 判斷＋抽參數 | 4B Instruct，JSON schema 約束解碼 | 規則沒把握的請求（Clarify；2026-10-19 的評估資料 60 句中 1 句） |
-| 無 recipe 符合 / 解讀 log | 4B Thinking | 少數 |
+| 無 recipe 符合（fallback：閒聊、說明、提一行指令） | 4B Instruct，JSON schema 約束（2026-10-20 實作） | NoMatch 的句子（評估資料 60 句中 47 句） |
+| 解讀 log、帶工具的 agent 模式 | 4B Thinking（預定） | 少數 |
 | 地堡 | 遠端（optional） | 極少數 |
 
 ### 升級訊號（不靠模型自評信心）
@@ -121,6 +122,27 @@ lint 也只能擋格式錯誤，擋不了語意錯誤。playbook 改成**一條�
 
 模型每次只做一件小事；同一個問題第二次發生就不需要 LLM。全新的 playbook 由使用者手寫，或交給地堡起草。
 
+### NoMatch fallback：現在做什麼、之後做什麼（2026-10-20）
+
+**現在**（`daemon/src/pod_assistant/fallback.py`，細節與量測見 `schema/recipe.md` §12「NoMatch → fallback」）：
+router 判 NoMatch（階段一，或模型判斷 none）時，不再只說「沒有 recipe」，改由 4B Instruct 一次回答，輸出約束成 JSON：
+
+- `chat`：閒聊，Pod 的口吻（「今天好累」→「報告：已確認使用者疲憊狀態。」），不加聲明
+- `answer`：說明作法或是什麼；先說一句「報告：沒有現成的 recipe，以下是本地模型的回答，未經確認。」，細節放「▸ 解說」，標明是模型寫的
+- `propose`：一行 shell 指令。模型的輸出是不可信的輸入，指令要先通過檢查（`vet`）才會變成提案，而且**一律要按「執行」**；
+  只有**白名單**上的唯讀用法（`ip addr show`、`nmcli device wifi list`、`systemctl --user status …`、`pacman -Qi …`、`hyprctl monitors -j`…）
+  能執行，以 argv 執行、不經 shell，也不能碰到私密資料（`~/.ssh`、`.env`…）。其餘一律只顯示完整指令與理由（需要 root、
+  會刪除資料、程式沒裝、模型自己填的值、用到 shell 語法、不在清單上）。黑名單量過補不完（`schema/recipe.md` §12「為什麼是白名單」）。
+  執行的指令記進 `actions.jsonl`，recipe 記 `model-fallback`、trust 記 `draft`
+
+**沒有工具、沒有多步驟**：模型看不到這台電腦的狀態，只能提「查詢用的指令」，看結果的是使用者。
+模型沒回應（llama-swap 沒開、逾時、輸出不合格）時照舊說沒有 recipe，並說明本地模型目前沒有回應。
+
+**之後**（工具模式）：模型可以自己呼叫唯讀的工具（查已裝套件、`hyprctl -j`、讀 log）、看結果再決定下一步，
+改用 Thinking 或換更大的模型；寫入一樣要使用者確認。成功執行後接學習迴圈（上一節），
+接點在 `brain.py` 的 `_execute_model` 成功之後。Thinking 目前不適合放在這個位置：同一組句子中位數 42 秒、
+15% 的句子想到 4096 token 還沒有答案（`schema/recipe.md` §12）。
+
 ### 假想案例
 - **查事實**「我的顯卡是什麼」→ 查 facts → 套模板回答
 - **要我做**（反白 `logo.svg`）「把這個轉成 png」→ 召回 svg-to-png → slot 從 selection 填好 →
@@ -130,7 +152,7 @@ lint 也只能擋格式錯誤，擋不了語意錯誤。playbook 改成**一條�
 - **診斷**「連不上實驗室 WiFi」→ playbook：rfkill → 掃描 → 認證 → DHCP 四關，規則判斷，
   沒命中才 interpret，再不行提議地堡
 - **未知**「把螢幕錄成 gif」→ Thinking 模型帶工具（查已裝套件：wf-recorder、ffmpeg）→ 成功後進學習迴圈
-- **閒聊**「Pod，今天好累」→ 「報告：已確認使用者疲勞狀態。提案：休息。」
+- **閒聊**「Pod，今天好累」→ 「報告：已確認使用者疲勞狀態。提案：休息。」（2026-10-20 起由 fallback 的 chat 回答）
 
 ### 參考專案
 | 專案 | 參考點 |

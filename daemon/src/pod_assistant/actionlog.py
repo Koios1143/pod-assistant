@@ -1,7 +1,8 @@
 """private_data/history/ 底下的紀錄，一行一筆 JSON：
 
 - actions.jsonl（§11）：Pod 每執行一個有副作用的指令追加一行（ActionRecord）
-- routing.jsonl（§12）：每句交給 router 的 query 追加一行（RoutingRecord）：階段一的結果與分數、模型判斷、最後的結果
+- routing.jsonl（§12）：每句交給 router 的 query 追加一行（RoutingRecord）：階段一的結果與分數、模型判斷、最後的結果，
+  以及 NoMatch 時 fallback 模型的回答種類、延遲與指令的檢查結果
 """
 
 import json
@@ -44,6 +45,7 @@ class RoutingRecord:
     stage1: dict[str, Any]
     judge: dict[str, Any] | None
     outcome: dict[str, Any]
+    fallback: dict[str, Any] | None = None
 
 
 class JsonlLog:

@@ -197,7 +197,7 @@ class FakeExecutor:
 
 
 class Harness:
-    def __init__(self, tmp_path: Path, executor: FakeExecutor, thresholds: Thresholds, texts=ALL, embedder=None, judge=None):
+    def __init__(self, tmp_path: Path, executor: FakeExecutor, thresholds: Thresholds, texts=ALL, embedder=None, judge=None, fallback=None):
         for i, text in enumerate(texts):
             (tmp_path / "recipes" / f"r{i}.toml").parent.mkdir(parents=True, exist_ok=True)
             (tmp_path / "recipes" / f"r{i}.toml").write_text(text, encoding="utf-8")
@@ -213,7 +213,7 @@ class Harness:
             semantic = embed.SemanticLeg(embedder, embed.load_index(recipes, embedder.model, cache)[0])
         self.routing_path = tmp_path / "private" / "history" / "routing.jsonl"
         leg = JudgeLeg(judge) if judge is not None else None
-        self.brain = RouterBrain(recipes, executor, JsonlLog(self.log_path), thresholds, semantic, leg, JsonlLog(self.routing_path))
+        self.brain = RouterBrain(recipes, executor, JsonlLog(self.log_path), thresholds, semantic, leg, JsonlLog(self.routing_path), fallback)
         self.sent: list = []
 
     async def send(self, msg):

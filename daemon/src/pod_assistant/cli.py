@@ -398,7 +398,9 @@ def cmd_serve(args: argparse.Namespace) -> int:
         root = _require_root()
         if root is None:
             return 2
-        brain = router_brain.build(root, enriched=args.enrich)
+        from . import fallback
+
+        brain = router_brain.build(root, enriched=args.enrich, fallback_model=fallback.MODELS[args.fallback_model] if args.fallback_model else None)
         print(f"已載入 {len(brain.recipes)} 份 recipe", file=sys.stderr)
     server.run(brain, Path(args.socket) if args.socket else None)
     return 0
@@ -490,10 +492,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--model", default=enrich.DEFAULT_MODEL)
     p.set_defaults(func=cmd_enrich)
 
-    p = top.add_parser("serve", help="啟動 daemon：召回＋門檻的 router 大腦（還沒有 LLM）")
+    p = top.add_parser("serve", help="啟動 daemon：召回＋門檻＋模型判斷的 router 大腦，NoMatch 時改由本地模型回答")
     p.add_argument("--fake", action="store_true", help="改用劇本式假大腦（UI 開發用）")
     p.add_argument("--socket", help="預設為 $XDG_RUNTIME_DIR/pod/daemon.sock")
     p.add_argument("--enrich", action="store_true", help="套用 private_data/enrich/ 的 LLM 增補（§13；評估變差，預設不套用）")
+    p.add_argument("--fallback-model", choices=["qwen3-4b-instruct", "qwen3-4b-thinking"], default=None, help="NoMatch 時回答的模型；預設見 fallback.DEFAULT")
     p.set_defaults(func=cmd_serve)
     return parser
 

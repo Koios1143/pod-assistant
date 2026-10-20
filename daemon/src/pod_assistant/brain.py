@@ -1,9 +1,11 @@
 """真的大腦：召回 → 判斷 → 依 recipe 的 kind 處理，並維護精簡的任務狀態。
 
-LLM 目前只接上階段二的判斷。其餘 spec 要用 LLM 的地方，這裡做不用 LLM 的誠實版本，並讓 Pod 說出來：
+LLM 接上了階段二的判斷與 NoMatch 的 fallback。其餘 spec 要用 LLM 的地方，這裡做不用 LLM 的誠實版本，並讓 Pod 說出來：
 - 階段一召回 → FTS ＋ embedding（語意路不通時只用 FTS）
 - 階段二判斷 → router.decide；規則沒把握（Clarify）時交給 4B Instruct（judge.py）選一個或判定 none，
   同時抽 slot。模型不通時才把前幾名列給使用者選
+- NoMatch → 本地模型直接回答（fallback.py）：閒聊、說明，或提一行指令（檢查過、一律要確認才執行）；
+  還沒有工具與多步驟的 agent 模式。模型不通時照舊說沒有 recipe
 - 從句子抽 slot → slots.from_sentence 只做確定的抽取；模型判斷時一起抽的值經過 slots.accept 才採用；其餘用 ask
 - playbook 的 interpret → 略過；escalate → 列出裁切後的證據，說明本地模型與地堡還沒有接上
 - after.on_fail = escalate → 回報 exit code 與 stderr 的最後幾行
@@ -19,10 +21,11 @@ from pathlib import Path
 from typing import Any
 
 from . import actions, embed, index, lint
+from . import fallback as fb
 from . import judge as judging
 from .actionlog import ActionRecord, JsonlLog, RoutingRecord, now
 from .actions import DEFAULT_RISK, Gate, display, explain_lines, gate
-from .executor import COLLECT_TIMEOUT, DEFAULT_TIMEOUT, Command, Executor, ProcessExecutor, Result
+from .executor import COLLECT_TIMEOUT, DEFAULT_TIMEOUT, Argv, Command, Executor, ProcessExecutor, Result, Shell
 from .playbook import case_holds, trim
 from .protocol import Choose, Option, Query, Say, Segment, ServerMessage, State
 from .recipe import (
@@ -45,13 +48,16 @@ from .recipe import (
     Slot,
 )
 from .recipe import Say as RecipeSay
-from .router import Clarify, Decision, Direct, NoMatch, Ranked, Recall, Thresholds, decide
+from .router import Clarify, Decision, Direct, NoMatch, Ranked, Recall, Thresholds, decide, rrf
 from .slots import Filled, Invalid, Need, Unfillable, Values, accept, apply_defaults, as_path, base_dir, complete, parse_value, prefill, user_words
 from .template import Scope, Unbound, render_argv, render_regex, render_text
 
 Send = Callable[[ServerMessage], Awaitable[None]]
 
 NO_LLM = "這一步本來會交給本地模型處理，但本地模型還沒有接上這個功能。"
+FROM_MODEL = "沒有現成的 recipe，以下是本地模型的回答，未經確認。"
+MODEL_EXPLAIN = "（以下由本地模型撰寫，未經確認）"
+MODEL_RECIPE_ID = "model-fallback"
 CANCEL_WORDS = {"取消", "算了", "不用了", "cancel"}
 log = logging.getLogger("pod.brain")
 EVIDENCE_LINES = 5
@@ -104,7 +110,19 @@ class AnswerNote:
     explain: Explain
 
 
-Pending = Proposal | ClarifyChoice | AnswerNote
+@dataclass(frozen=True)
+class ModelProposal:
+    """NoMatch 時本地模型提的指令，已經通過 fallback.vet（白名單上的唯讀用法，argv、不經 shell）。
+    沒有 recipe，所以不走 Proposal（slot、after、playbook 都沒有）。"""
+
+    query: str
+    context: Mapping[str, Any]
+    command: Argv
+    explain: Explain | None = None
+    explained: bool = False
+
+
+Pending = Proposal | ClarifyChoice | AnswerNote | ModelProposal
 
 
 @dataclass(frozen=True)
@@ -172,7 +190,7 @@ def options_for(pending: Pending) -> list[Option]:
         case ClarifyChoice(candidates=cands):
             labels = clarify_labels([r.title for r in cands])
             return [Option(id=f"c{i}", label=label) for i, label in enumerate(labels)] + [Option(id="none", label="都不是")]
-        case Proposal(explain=explain, explained=explained):
+        case Proposal(explain=explain, explained=explained) | ModelProposal(explain=explain, explained=explained):
             opts = [Option(id="run", label="執行")]
             if explain is not None and not explained:
                 opts.append(Option(id="explain", label="解說"))
@@ -237,6 +255,28 @@ def _top(r: Ranked | None, n: int = 3) -> list[tuple[str, float]] | None:
     return None if r is None else [(rid, round(score, 4)) for rid, score in r[:n]]
 
 
+def _fallback_json(advice: fb.Advice | fb.FallbackFailure | None, vetted: fb.Vetted | None) -> dict[str, Any] | None:
+    match advice:
+        case None:
+            return None
+        case fb.FallbackFailure(reason=reason):
+            return {"error": reason}
+        case fb.Advice():
+            return {
+                "model": advice.model, "kind": advice.kind, "latency_ms": round(advice.latency_ms),
+                "command": _clip(advice.command), "vet": fb.vetted_json(vetted) if vetted is not None else None,
+            }
+
+
+def _vet(command: str, has_command: Callable[[str], bool], given: str) -> fb.Vetted:
+    """vet 檢查的是模型的輸出（跨過系統邊界的資料）：它出錯也只能讓指令變成只顯示，不能讓這一輪失敗、少了路由紀錄。"""
+    try:
+        return fb.vet(command, has_command, given)
+    except Exception:
+        log.exception("vet failed on the model's command %r", command[:200])
+        return fb.Shown(command, "檢查指令時出錯")
+
+
 class RouterBrain:
     def __init__(
         self,
@@ -247,11 +287,13 @@ class RouterBrain:
         semantic: embed.SemanticLeg | None = None,
         judge: judging.JudgeLeg | None = None,
         routing: JsonlLog | None = None,
+        fallback: fb.FallbackLeg | None = None,
     ) -> None:
         self.recipes = {r.id: r for r in recipes}
         self.index = index.RecipeIndex(recipes)
         self.semantic = semantic
         self.judge = judge
+        self.fallback = fallback
         self.routing = routing
         self.executor = executor
         self.log = log
@@ -321,7 +363,12 @@ class RouterBrain:
         dropped: dict[str, str] = {}
         if isinstance(final, Direct) and isinstance(verdict, judging.Verdict):
             judged, dropped = accept(self.recipes[final.recipe_id].slots, verdict.slots, base_dir(ctx), user_words(q.text, ctx))
-        self._record_routing(q, fts, sem, stage1, verdict, dropped, final)
+        advice = vetted = None
+        if isinstance(final, NoMatch) and self.fallback is not None:
+            advice = await self.fallback.ask(q.text, ctx, [self.recipes[i] for i, _ in rrf([fts, sem or []], self.th.rrf_k)[:3]])
+            if isinstance(advice, fb.Advice) and advice.command is not None:
+                vetted = _vet(advice.command, self.executor.has_command, " ".join([q.text, *(v for v in ctx.values() if isinstance(v, str))]))
+        self._record_routing(q, fts, sem, stage1, verdict, dropped, final, _fallback_json(advice, vetted))
         match final:
             case Direct(recipe_id=rid):
                 if isinstance(verdict, judging.Verdict):
@@ -331,12 +378,14 @@ class RouterBrain:
                 reply.add("query", "你是指哪一個？")
                 return AwaitingChoice(turn, ClarifyChoice(tuple(self.recipes[i] for i in ids), q))
             case NoMatch():
-                self._no_match(reply)
+                if isinstance(advice, fb.Advice):
+                    return self._advise(turn, reply, q, advice, vetted)
+                self._no_match(reply, model_failed=advice is not None)
                 return Idle()
 
     def _record_routing(
         self, q: Query, fts: Ranked | None, sem: Ranked | None, stage1: Decision, verdict: judging.Verdict | judging.JudgeFailure | None,
-        dropped: Mapping[str, str], final: Decision,
+        dropped: Mapping[str, str], final: Decision, fallback: dict[str, Any] | None = None,
     ) -> None:
         """紀錄只是附帶的：寫不進去（磁碟、權限、值不能序列化）不能讓這一輪的回覆跟著失敗。"""
         if self.routing is None:
@@ -345,15 +394,48 @@ class RouterBrain:
             self.routing.append(
                 RoutingRecord(
                     ts=now(), query=_clip(q.text), fts=_top(fts) or [], sem=_top(sem), stage1=_decision_json(stage1),
-                    judge=_verdict_json(verdict, dropped), outcome=_decision_json(final),
+                    judge=_verdict_json(verdict, dropped), outcome=_decision_json(final), fallback=fallback,
                 )
             )
         except (OSError, TypeError, ValueError) as e:
             log.warning("could not write the routing record: %s", e)
 
-    def _no_match(self, reply: Reply) -> None:
+    def _no_match(self, reply: Reply, model_failed: bool = False) -> None:
         reply.add("report", "沒有找到符合這個需求的 recipe。")
-        reply.add("report", "沒有 recipe 的請求本來會交給本地模型帶工具處理，但本地模型還沒有接上這個功能。")
+        if model_failed:
+            reply.add("report", "本來會改由本地模型回答，但本地模型目前沒有回應。")
+        else:
+            reply.add("report", "沒有 recipe 的請求本來會交給本地模型帶工具處理，但本地模型還沒有接上這個功能。")
+
+    def _advise(self, turn: str, reply: Reply, q: Query, advice: fb.Advice, vetted: fb.Vetted | None) -> TaskState:
+        """模型說的話照原樣當段落（已轉台灣用語）；指令依 vet 的結果提案、只顯示，或改成說明。閒聊不加「來自模型」的聲明。"""
+        if advice.kind != "chat":
+            reply.add("report", FROM_MODEL)
+        # 模型常在 say 裡重複指令；指令由下面的提案或警告顯示一次就好
+        reply.segments.extend(s for s in advice.say if advice.command is None or advice.command not in s.text)
+        explain = Explain(concept=MODEL_EXPLAIN + advice.explain) if advice.explain else None
+        match vetted:
+            case fb.Ready(command=cmd):
+                reply.add("proposal", f"執行 {cmd.display()}")
+                return AwaitingChoice(turn, ModelProposal(q.text, q.context or {}, cmd, explain))
+            case fb.Manual(text=text, root=True):
+                self._manual(reply, (Shell(text),))
+            case fb.Manual(text=text, reason=reason):
+                reply.add("alert", f"{reason}，Pod 不會代為執行。完整指令：{text}")
+                reply.add("report", "確定要做的話，請先看懂每個參數，再自己在終端機執行。")
+            case fb.Missing(text=text, program=program):
+                reply.add("report", f"這個作法要用到 {program}，目前在 PATH 上找不到，需要先安裝提供它的套件。指令僅供參考：{text}")
+            case fb.Interactive(text=text, program=program):
+                reply.add("report", f"{program} 是互動式程式，要在終端機裡開，Pod 沒辦法代為執行。指令：{text}")
+            case fb.Invented(text=text, value=value):
+                reply.add("report", f"指令裡的「{value}」是模型自己填的，句子與情境裡沒有，Pod 不會執行。指令僅供參考：{text}")
+            case fb.Unparsable(text=text, reason=reason):
+                reply.add("alert", f"模型給的指令無法解析（{reason}），Pod 不會執行：{text}")
+            case fb.Shown(text=text, reason=reason):
+                reply.add("report", f"這個指令 Pod 不會代為執行（{reason}），可以自己複製到終端機確認後再跑。指令：{text}")
+            case None:
+                pass
+        return AwaitingChoice(turn, AnswerNote(explain)) if explain else Idle()
 
     async def _handle(
         self, turn: str, reply: Reply, recipe: RecipeBase, q: Query, seed: Values | None = None, judged: Values | None = None,
@@ -412,6 +494,18 @@ class RouterBrain:
                     return AwaitingChoice(turn, replace(p, explained=True))
                 if option == "run":
                     return await self._execute(turn, reply, p)
+                return None
+            case ModelProposal() as mp:
+                if option == "cancel":
+                    reply.add("report", "已取消。")
+                    return Idle()
+                if option == "explain":
+                    for line in explain_lines(mp.explain, (mp.command,), include_concept=True):
+                        reply.add("report", line)
+                    reply.add("proposal", "是否執行？")
+                    return AwaitingChoice(turn, replace(mp, explained=True))
+                if option == "run":
+                    return await self._execute_model(reply, mp)
                 return None
             case AnswerNote(explain=explain):
                 if option == "explain":
@@ -490,16 +584,11 @@ class RouterBrain:
         for cmd in p.commands:
             result = await self._run(cmd, cwd, DEFAULT_TIMEOUT)
             if p.level != "read":
-                self.log.append(
-                    ActionRecord(
-                        ts=ActionRecord.now(), recipe=p.task.recipe.id, trust=p.task.recipe.trust, query=p.task.query,
-                        argv=cmd.argv(), cwd=str(cwd), exit=result.exit, risk=p.level, undo=p.undo,
-                    )
-                )
+                self._log_action(p.task.recipe.id, p.task.recipe.trust, p.task.query, cmd, cwd, result, p.level, p.undo)
             if not result.ok:
                 break
         if not (result.ok and self._check(p, result, cwd)):
-            self._failure(reply, p, result)
+            self._failure(reply, p.after.on_fail if p.after else "escalate", result)
             return Idle()
         if p.after and p.after.say:
             reply.says(p.after.say, p.task.values)
@@ -509,6 +598,30 @@ class RouterBrain:
                 reply.add("report", "輸出的最後幾行：\n" + _tail(result.stdout, OUTPUT_LINES))
         if p.resume is not None:
             return await self._drive(turn, reply, p.task, p.resume)
+        return Idle()
+
+    def _log_action(
+        self, recipe_id: str, trust: str, query: str, cmd: Command, cwd: Path, result: Result, level: RiskLevel, undo: list[str] | None,
+    ) -> None:
+        self.log.append(
+            ActionRecord(
+                ts=ActionRecord.now(), recipe=recipe_id, trust=trust, query=query,
+                argv=cmd.argv(), cwd=str(cwd), exit=result.exit, risk=level, undo=undo,
+            )
+        )
+
+    async def _execute_model(self, reply: Reply, mp: ModelProposal) -> TaskState:
+        """vet 只放行白名單上的唯讀用法，所以 risk 記 read；trust 記 draft。"""
+        cwd = base_dir(mp.context)
+        result = await self._run(mp.command, cwd, DEFAULT_TIMEOUT)
+        self._log_action(MODEL_RECIPE_ID, "draft", mp.query, mp.command, cwd, result, "read", None)
+        if not result.ok:
+            self._failure(reply, "say", result)
+            return Idle()
+        reply.add("report", "已執行完成。")
+        if result.stdout.strip():
+            reply.add("report", "輸出的最後幾行：\n" + _tail(result.stdout, OUTPUT_LINES))
+        # 學習迴圈（design.md §4）之後接在這裡：提議「記錄成 recipe 嗎」，由模型整理成 draft
         return Idle()
 
     def _check(self, p: Proposal, result: Result, cwd: Path) -> bool:
@@ -525,8 +638,7 @@ class RouterBrain:
         except Unbound:
             return False
 
-    def _failure(self, reply: Reply, p: Proposal, result: Result) -> None:
-        on_fail = p.after.on_fail if p.after else "escalate"
+    def _failure(self, reply: Reply, on_fail: str, result: Result) -> None:
         if result.timed_out:
             reply.add("alert", f"指令執行超過 {DEFAULT_TIMEOUT:g} 秒，已經中止。")
         elif result.ok:
@@ -634,7 +746,7 @@ class RouterBrain:
         reply.add("report", "這一步本來要交給本地模型解讀，必要時再向地堡請求支援；本地模型還沒有接上這個功能，地堡支援也還沒有實作。")
 
 
-def build(root: Path, thresholds: Thresholds = Thresholds(), enriched: bool = False) -> RouterBrain:
+def build(root: Path, thresholds: Thresholds = Thresholds(), enriched: bool = False, fallback_model: fb.ModelSpec | None = None) -> RouterBrain:
     """向量快取裡缺的 recipe 在背景補算；補完之前它們只能靠 FTS 找到。"""
     recipes = index.router_corpus(root, enriched=enriched)
     history = lint.private_data_dir(root) / "history"
@@ -645,7 +757,9 @@ def build(root: Path, thresholds: Thresholds = Thresholds(), enriched: bool = Fa
     if missing:
         leg.fill_in_background(recipes, cache)
     http_judge = judging.HttpJudge()
+    spec = fallback_model or fb.DEFAULT
     return RouterBrain(
         recipes, ProcessExecutor(), JsonlLog(history / "actions.jsonl"), thresholds, leg,
         judging.JudgeLeg(http_judge, deadline=http_judge.timeout), JsonlLog(history / "routing.jsonl"),
+        fb.FallbackLeg(fb.HttpModel(spec), deadline=spec.deadline),
     )
