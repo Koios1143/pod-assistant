@@ -134,7 +134,8 @@ router 判 NoMatch（階段一，或模型判斷 none）時，不再只說「沒
   只有**白名單**上的唯讀用法（`ip addr show`、`nmcli device wifi list`、`systemctl --user status …`、`pacman -Qi …`、`hyprctl monitors -j`…）
   能執行，以 argv 執行、不經 shell，也不能碰到私密資料（`~/.ssh`、`.env`…）。其餘一律只顯示完整指令與理由（需要 root、
   會刪除資料、程式沒裝、模型自己填的值、用到 shell 語法、不在清單上）。黑名單量過補不完（`schema/recipe.md` §12「為什麼是白名單」）。
-  執行的指令記進 `actions.jsonl`，recipe 記 `model-fallback`、trust 記 `draft`
+  每個指令都可以 ▸ 複製；不在白名單、但是單純 argv 的指令可以 ▸ 強制執行… 再 ▸ 確定執行（2026-10-20，shell 語法、root、破壞性的永遠不行，§12「複製與強制執行」）。
+  執行的指令記進 `actions.jsonl`，recipe 記 `model-fallback`、trust 記 `draft`，強制執行的記 `forced: true`
 
 **沒有工具、沒有多步驟**：模型看不到這台電腦的狀態，只能提「查詢用的指令」，看結果的是使用者。
 模型沒回應（llama-swap 沒開、逾時、輸出不合格）時照舊說沒有 recipe，並說明本地模型目前沒有回應。
@@ -153,7 +154,8 @@ router 判 NoMatch（階段一，或模型判斷 none）時，不再只說「沒
 - **診斷**「連不上實驗室 WiFi」→ playbook：rfkill → 掃描 → 認證 → DHCP 四關，規則判斷，
   沒命中才 interpret，再不行提議地堡
 - **未知**「把螢幕錄成 gif」→ Thinking 模型帶工具（查已裝套件：wf-recorder、ffmpeg）→ 成功後進學習迴圈
-- **閒聊**「Pod，今天好累」→ fallback 的 chat：模型依 Pod 的個性自己組句子（2026-10-20 起；沒有固定台詞）
+- **閒聊**「Pod，今天好累」→ fallback 的 chat：模型依 Pod 的個性自己組句子（2026-10-20 起；沒有固定台詞）；「跟我說一個笑話」這類無害的短創作直接寫出來
+- **課堂 demo** 的四句與彩排方式見 `docs/demo.md`
 
 ### 參考專案
 | 專案 | 參考點 |

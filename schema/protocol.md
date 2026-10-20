@@ -31,7 +31,8 @@ pod-daemon 是 server；Quickshell UI、`pod` CLI 都是 client。
 - `turn` 由 daemon 指定，是字串。一個 turn 從一則 `query`（或 daemon 主動提醒）開始，
   可以有多則 `say`，例如先提案、`choose` 執行後再回報結果
 - `options` 是 `[{id, label}]`。recipe 提案的標準選項是
-  `run`（▸ 執行）、`explain`（▸ 解說）、`cancel`（▸ 取消）
+  `run`（▸ 執行）、`explain`（▸ 解說）、`cancel`（▸ 取消）；沒有執行的回答是 `explain`、`ok`（▸ 了解）。
+  模型提的指令另外有 `copy`（▸ 複製）、`force`（▸ 強制執行…）與第二次確認的 `confirm`（▸ 確定執行），規則見 `schema/recipe.md` §12「複製與強制執行」
 - 動畫只由 `state` 驅動；`say` 的 tag 只決定前綴文字。一個 turn 結束時，daemon 送 `state: idle`
 - 每則 `query`、`choose` 之後，daemon 一定會送出 `say` 或 `state: idle`，UI 不會無限期等待
 - 沒有 `options` 的 `say` 代表這個 turn 的最後一段話；UI 在使用者讀完（最後一則 `ack`）後才回到輸入列。

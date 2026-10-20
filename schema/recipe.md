@@ -687,7 +687,8 @@ user 訊息是句子、情境（同判斷，§3 的來源名稱，每個值截 2
   一定要帶值的選項（`-u unit`）會吃掉下一個字；選擇性帶值的（journalctl `-n`、`-b`）不算，下一個字照樣檢查，
   所以 `journalctl -n --vacuum-time=1s` 不會因為「被當成 -n 的值」而放過。
 
-  不是 Ready 的一律只顯示，**沒有「執行」選項**；舊的分類只用來決定顯示時的理由（依序，第一個符合的）：
+  不是 Ready 的**沒有「執行」選項**；只有 Forceable 可以選「強制執行…」再確認一次（見下面「複製與強制執行」）。
+  分類決定顯示時的理由與選項（依序，第一個符合的）：
 
   | 結果 | 條件 | Pod 的處理 |
   |---|---|---|
@@ -698,13 +699,17 @@ user 訊息是句子、情境（同判斷，§3 的來源名稱，每個值截 2
   | Missing | 某一段的程式不在 PATH | 說明要用到哪個程式、目前沒有，指令僅供參考 |
   | Invented | 佔位符，或句子與情境裡沒有的網址、IP、父目錄也不存在的路徑 | 說明是模型自己填的值 |
   | Interactive | htop、vim、less、watch、ssh、沒有參數的 top／bluetoothctl／python… | 說明要在終端機裡開 |
-  | Shown | 其餘不在白名單的：`會寫入 X`（重新導向）、`用到 shell 語法`、`X 不在 Pod 會代為執行的唯讀指令清單上`、`這種 X 的用法不在唯讀清單上`、`指令的路徑是相對路徑，或在 /proc、/sys/firmware、/dev 底下`、`沒辦法檢查指令裡的路徑`（檔名太長之類的 OSError） | 「這個指令 Pod 不會代為執行（理由），可以自己複製到終端機確認後再跑。指令：…」 |
-  | Ready | 上面四點都符合 | 提案「執行 <指令>」＋ ▸ 執行 ▸ 解說 ▸ 取消，**一律要使用者選「執行」**；以 argv 執行，不經 `sh -c` |
+  | Shown | `會寫入 X`（重新導向）、`用到 shell 語法`、`X 會執行另一段程式碼`（直譯器、包裝程式、`sed`、`awk`…，`fallback.CODE_RUNNERS`）、`指令的路徑在 /proc、/sys/firmware、/dev 底下`、`沒辦法檢查指令裡的路徑`（檔名太長之類的 OSError）、`檢查指令時出錯` | 「這個指令 Pod 不會代為執行（理由），可以自己複製到終端機確認後再跑。指令：…」▸ 複製 ▸ 解說 ▸ 了解 |
+  | Forceable | 單純的 argv，但不在白名單上：`X 不在 Pod 會代為執行的唯讀指令清單上`、`這種 X 的用法不在唯讀清單上`、`指令的路徑是相對路徑…`（相對路徑可以強制執行；/proc 之類的不行，見 Shown） | 「這個指令 Pod 不會直接執行（理由）；可以複製，或選「強制執行…」再確認一次。指令：…」▸ 複製 ▸ 強制執行… ▸ 解說 ▸ 了解 |
+  | Ready | 上面四點都符合 | 提案「執行 <指令>」＋ ▸ 執行 ▸ 複製 ▸ 解說 ▸ 取消，**一律要使用者選「執行」**；以 argv 執行，不經 `sh -c` |
+
+  Manual、Missing、Interactive、Invented、Unparsable 的選項是 ▸ 複製 ▸ 解說 ▸ 了解（沒有解說時不列）。
 
   句子與情境（含剪貼簿、選取）只用來判斷值是不是模型自己填的（Invented），**不會讓指令變成 Ready**：
   能不能執行只看白名單。`vet` 不會丟例外：檢查路徑的 OSError 變成 Shown；brain 呼叫 vet 的地方也包起來，
   vet 出錯時照樣回答（Shown）、照樣寫路由紀錄
-- 執行的指令記進 `actions.jsonl`：recipe 記 `model-fallback`、trust 記 `draft`、risk 記 `read`（只有白名單上的唯讀用法會執行）
+- 執行的指令記進 `actions.jsonl`：recipe 記 `model-fallback`、trust 記 `draft`；白名單上的唯讀用法 risk 記 `read`、`forced: false`，
+  強制執行的 risk 記 `write`、`forced: true`（不知道它會做什麼，寧可記成會寫入）
 - 回覆：chat 直接用模型的段落；answer／propose 先加一段「報告：沒有現成的 recipe，以下是本地模型的回答，未經確認。」，
   重複指令的段落拿掉（指令由提案或警告顯示一次）；有 explain 時提供 ▸ 解說，內容前面標「（以下由本地模型撰寫，未經確認）」
 - 失敗（連不上、逾時 30 秒、輸出不合格）：照舊說沒有 recipe，加一句「本地模型目前沒有回應」；log 一行，60 秒內不再呼叫（同判斷）
@@ -779,6 +784,32 @@ daemon 實測（`pod-dev serve`，真的 private_data，2026-10-20；秒數是 q
 8 個正確的提案變成只顯示：這是換來「model 寫的字永遠不會在使用者按一下之後寫檔、連網或改系統」的代價。
 這些寫入的作法該變成 curated recipe（有 slot、有 `risk`，`tar`／`unzip` 正是評估資料裡「解壓縮這個」要的），不是靠模型臨場提。
 
+#### 複製與強制執行（2026-10-20，與使用者討論後決定）
+
+白名單之外的指令以前只能顯示，使用者要自己選取文字、貼到終端機。現在每個模型提的指令都有 ▸ 複製，單純的 argv 還可以強制執行：
+
+- **▸ 複製**：daemon 把**顯示的那段指令原文**交給 `wl-copy`，以 argv 傳（`["wl-copy", "--", 指令]`，不經 shell；`--` 讓 `-` 開頭的指令不被當成選項），
+  成功後說「已複製指令。」，這一輪結束。Ready 複製的是提案顯示的版本（`~/` 已展開）。沒有 `wl-copy` 或失敗時照實說。
+  含控制字元（換行以外）的指令不提供複製：終端機的 bracketed paste 讓貼上的換行不會直接執行，但 ESC 開頭的序列（`\e[201~`）可以提前結束
+  bracketed paste，後面的字就被當成按鍵執行
+- **▸ 強制執行…**（只有 Forceable）：先顯示「完整指令：<argv>」與「警告：這個指令不在唯讀清單，可能會寫入或改變系統。確定要執行嗎？」
+  ▸ 確定執行 ▸ 取消。確定執行才以 argv 執行；顯示的完整指令就是 `Argv.display()`，和執行的完全相同
+- **shell 語法一律不能強制執行**（決定）：`sh -c` 可以照顯示的原文執行，但 shell 裡藏得住指令。用目前的 vet 量：安全檢視的繞過清單裡
+  `if true; then shred -u notes.txt; fi`、`for f in a b; do rm $f; done`、`{ rm notes.txt; }`、`python3 -c '…'`、`perl -e '…'` 都是 Shown（用到 shell 語法）而不是 Manual，
+  開放 `sh -c` 等於讓藏起來的 rm 可以強制執行，而寫在明處的 `rm notes.txt` 反而不行。單純的 argv 沒有這個問題：要執行的程式就是第一個字，每個參數都看得到。
+  同樣的理由，會執行另一段程式碼的程式（直譯器、`xargs`／`env`／`timeout` 這類包裝、`sed`（`e` 命令）、`awk`）就算是 argv 也不能強制執行：
+  `xargs -a list.txt rm` 看起來在跑 xargs，實際上在刪檔
+- **永遠不能執行**（強制也不行）：root、破壞性、私密資料（Manual）、模型自己填的值（Invented）、無法解析（Unparsable）、沒裝的程式（Missing，跑了只會失敗）、
+  互動式程式（Interactive，沒有終端機）。這些照樣可以複製：要不要在終端機自己跑，由使用者決定
+- **狀態**：等選項的狀態各自是一個型別，不是旗標：`ModelProposal`（Ready）、`ModelForceable`、`ModelShown`、`ForceConfirm`（第二次確認），
+  共用 `ModelCommand`（原句、情境、顯示的原文、解說）。每個狀態只接受它列出的選項，其餘的 `choose`（過期或不在清單上）只回 `state: idle`
+- 協定不用改：都是 `say` 加 `options`（`copy`、`force`、`confirm`、`ok`，見 `schema/protocol.md`）
+- 剪貼簿的內容由背景的 `wl-copy` 提供：pod-daemon 重啟時 systemd 會把它跟著停掉，剪貼簿就空了
+- 執行端也因此改了：`executor.ProcessExecutor` 以前等子行程的 stdout／stderr 管線關閉（`communicate()`）。`wl-copy` 設好剪貼簿後 fork 到背景、
+  沒有關 stderr，管線就一直開著：daemon 會卡到 60 秒逾時，逾時的 `killpg` 再把背景的 `wl-copy` 殺掉、剪貼簿跟著清空
+  （wl-clipboard 2.3.0 的原始碼：背景化時只把 stdin、stdout 接到 /dev/null）。現在輸出寫到暫存檔、等的是行程結束；
+  `tests/test_executor.py` 用「背景跑 sleep 30」重現，舊的寫法在 5 秒逾時
+
 #### 閒聊交給模型，提示不放回答（2026-10-20，`experiments/chat/`，原始輸出在 `experiments/chat/out/`）
 
 使用者的原則：**閒聊一律交給模型回答，沒有現成的句子**：不寫回答閒聊的 recipe，提示裡也不放模型會照抄的回答。
@@ -823,6 +854,35 @@ daemon 實測（`pod-dev serve`，真的 private_data，2026-10-20；秒數是 q
 **不另做閒聊偵測**：量過，上面兩項就讓 58 輪全部由模型回答；閒聊之後的短句由 §4.7 的規則（上一輪是閒聊、這句 Clarify → 模型）處理。
 語料裡沒有回答閒聊的 recipe（8841 份的 examples、title、summary 沒有問候、道謝、情緒的句子）。之後如果加偵測，
 它只能決定「交給模型」，不能自己產生任何文字。
+
+#### 創作類的閒聊（2026-10-20，`experiments/chat/creative.py`，原始輸出在 `experiments/chat/out/creative-*.jsonl`）
+
+使用者實測「跟我說一個笑話」，模型回「Pod 沒有存取網路，無法提供即時笑話」並反問。提示裡「你沒有網路與即時資料」被套到了笑話上。
+句子：跟我說一個笑話、說個冷笑話、講個故事開頭、出個謎語、講個關於貓的笑話、你會講笑話嗎，各跑 3 次，每次從頭開始，走完整的 daemon 路徑。
+「有講」是我逐句看的：真的給了一則笑話、謎語或故事開頭，而不是反問要哪一種、或只寫一句關於笑話本身的話。
+
+| 提示 | 前五句有講（共 15 次） | 拒絕 | 抄寫（`copies.py`） |
+|---|---|---|---|
+| 原本（跑兩次） | 8／15、9／15 | 1（「Pod 沒有即時資料庫，無法提供笑話」）／36 | 0 |
+| ＋「無害的短創作直接寫出來，不要反問、不要說做不到，不需要網路」 | 11／15 | 0 | 0 |
+| ＋ 笑話分兩段（鋪陳、笑點）、題材是笑話裡的東西、不要用 query 反問（採用） | **15／15** | 0 | 0 |
+
+- 提示只描述該怎麼做，不放任何笑話或回答（`test_the_prompt_quotes_no_reply_the_model_could_copy` 照樣通過）
+- 代價與限制：「你會講笑話嗎」從 3／3 直接講一則變成 0／3（改成問要哪一種；這句是問句，不算錯）；溫度 0.3，謎語三次都是同一題（「有頭沒有身體，有眼沒有眼珠」）；
+  4B 的笑點常常不好笑；偶爾仍附一句「要再來一個嗎？」
+- 一般閒聊沒有變差：20 句問候＋3 段對話跑一次（`out/v2-creative.jsonl`），29 輪抄寫 0，「系統正常」11 輪、說了沒做的事 3 輪、推銷 4 輪，與之前的量級相同
+
+#### 加入 clipboard-image-to-jpg 之後的評估（2026-10-20）
+
+`pod-dev eval route --judge --accept eval/router-accept.json`（private_data 的副本，加算這份 recipe 的向量）：只有規則 26 → 33、加上模型判斷 **18 → 27**。變化的句子：
+
+- r003「那改成 jpg 呢」（追問，預期 none）：Direct 到這份（cosine 0.849，和「把這個轉成 jpg」幾乎是同一句）。追問還沒有做，沒有前文時分不出來
+- r060「把剪貼簿的圖片存成檔案」（預期還沒寫的 clipboard-save-image）：Direct 到這份（cosine 0.856、FTS 63.9）。寫了 clipboard-save-image 之後應該會被它接走
+- r040「把這份 docx 轉成 pdf」：Clarify 的候選多了這份，模型判斷改選 `tldr/soffice/…`（soffice 其實做得到，只是不在標記二裡）
+- r001「把這個轉成 png」：從 Direct svg-to-png 變成 Clarify，模型判斷仍選 svg-to-png（多約 0.3 秒）
+
+拿掉 keywords 裡的「剪貼簿」「圖片」「截圖」、少一句剪貼簿的例句都量過，結果相同（兩路都是語意 Direct）。
+demo 的句子（「幫我把這個轉成 jpg」「把剛剛截的圖轉 jpg」）都 Direct 到這份，`tests/test_demo_routing.py` 用錄下來的向量守住。
 
 ## 13. LLM 在建置階段的工作
 
@@ -930,6 +990,9 @@ LLM 不只在使用者發問時才出現；匯入和更新 recipe 時也會用�
   - 結論的 `fix = { recipe = ... }` 會把目前同名的 slot 值帶過去，交給那份 recipe 處理；recipe 不存在就說還沒寫
   - 任務狀態只有一個值：`Idle`、`AwaitingChoice`（等選項）、`AwaitingSlot`（下一句整句就是 slot 的值；playbook 會記住停在哪一步、
     收集到的變數，填完後接著跑）。等選項時來了新的 query，就放棄舊提案、開始新任務；等 slot 時回答「取消／算了」可以取消
+  - 等 slot 時的回答明顯不是這個 slot 的值（2026-10-20）：path slot 的回答裡沒有任何像路徑的詞（沒有 `/ . ~`），或 int／float 的回答裡沒有數字
+    （也不是整句中文數字），就放下這個問題，先說「這句不像是剛才那個問題的回答，先放下那個問題，當成新的要求處理。」再把整句當成新的 query 路由。
+    可能是打錯的值（`logo.svgg`、`./logo`）照舊警告並再問；enum、bool、string 一律當成回答（`slots.could_be_answer`）
 - 評估資料集放 `eval/router.jsonl`，欄位：`id`、`query`、`intent`（fact / howto / do / diagnose /
   chat / followup）、`expect`（recipe id 或 `none`；可以是還沒寫的 recipe）、選填 `context`
   （§3 的情境來源名稱）、`follow`（followup 才有，指向先前的 id）、`slots`、`note`。
@@ -954,6 +1017,10 @@ LLM 不只在使用者發問時才出現；匯入和更新 recipe 時也會用�
   句子與情境不能讓指令變成可執行。代價是 8 個正確但會寫入的提案變成只顯示（§12「為什麼是白名單」）
 - 閒聊一律交給模型回答（2026-10-20，使用者的原則）：不寫回答閒聊的 recipe、沒有固定台詞，提示也不放模型會照抄的回答；
   判斷是不是閒聊只能用來決定交給模型。匯入器不拿設定檔註解當對照表動作的例句（§12「閒聊交給模型」）
+- 模型提的指令一律有 ▸ 複製（`wl-copy` 以 argv 收到顯示的原文）；不在白名單的單純 argv 可以 ▸ 強制執行… 再 ▸ 確定執行，記 `forced: true`、risk `write`；
+  shell 語法、會執行另一段程式碼的程式、root／破壞性／私密資料／模型自己填的值／無法解析的指令永遠不能執行（2026-10-20，與使用者討論，§12「複製與強制執行」）
+- 執行端等的是行程結束，不是輸出管線關閉；輸出寫到暫存檔（2026-10-20：背景化的 `wl-copy` 會握著 stderr，§12「複製與強制執行」）
+- 無害的短創作（笑話、謎語、故事開頭）由 chat 直接寫出來，不反問、不說做不到；提示仍然不放任何回答（2026-10-20，§12「創作類的閒聊」）
 - NoMatch 的救援（兩路互相佐證 → Clarify，2026-10-20）：量過、不採用，`Thresholds.rescue` 預設 `off`（旗標留著給之後重量）；數字與原因見 §12「救援實驗」
 
 ## 待決定
