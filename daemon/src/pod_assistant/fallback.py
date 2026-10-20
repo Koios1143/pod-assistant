@@ -775,9 +775,9 @@ FORCEABLE: dict[str, WriteShape] = {
     "mkdir": WriteShape(_mkdir, "會建立資料夾"),
 }
 
-# 可以寫入的地方（強制執行的 creates、into）：家目錄裡不是 . 開頭的部分、/tmp、外接磁碟。
-# 一樣是白名單：.bashrc、~/.config（含 autostart、systemd、hypr）、~/.local（bin、applications、systemd）都在 . 開頭的目錄裡；
-# /etc、/usr、/boot 不在清單上；PATH 上的目錄（~/bin 之類）另外擋，寫進去的檔名會被當成指令執行
+# 可以寫入的地方（強制執行的 creates、into）：家目錄底下、/tmp、外接磁碟，而且路徑裡沒有任何 . 開頭的部分。
+# 一樣是白名單：.bashrc、~/.config（含 autostart、systemd、hypr）、~/.local（bin、applications、systemd）、~/Downloads/.git（hooks）
+# 都有 . 開頭的部分；/etc、/usr、/boot 不在清單上；PATH 上的目錄（~/bin 之類）另外擋，寫進去的檔名會被當成指令執行
 WRITABLE_ROOTS = ("/tmp", "/run/media", "/media", "/mnt")
 
 
@@ -786,14 +786,13 @@ def _under(path: str, root: str) -> bool:
 
 
 def _writable(path: str, home: Path) -> bool:
-    """解開 .. 與符號連結之後（寫入跟著連結走），字面上與實際的位置都要在可寫入的地方。"""
+    """解開 .. 與符號連結之後（寫入跟著連結走），字面上與實際的位置都要在可寫入的地方。家目錄本身不行（解壓縮會寫出 .bashrc）。"""
     path_dirs = [os.path.realpath(d) for d in os.environ.get("PATH", "").split(os.pathsep) if d.startswith("/")]
-    home_real = os.path.realpath(home)
+    homes = {str(home), os.path.realpath(home)}
     for p in {os.path.normpath(path), os.path.realpath(path)}:
-        if any(_under(p, d) for d in path_dirs):
+        if any(_under(p, d) for d in path_dirs) or any(part.startswith(".") for part in p.split("/")):
             return False
-        in_home = [rel for h in {str(home), home_real} if _under(p, h) and (rel := os.path.relpath(p, h)) != "."]
-        if not (any(not rel.startswith(".") for rel in in_home) or any(_under(p, r) for r in WRITABLE_ROOTS)):
+        if not (any(_under(p, h) and p != h for h in homes) or any(_under(p, r) for r in WRITABLE_ROOTS)):
             return False
     return True
 

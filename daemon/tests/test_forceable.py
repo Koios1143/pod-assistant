@@ -173,6 +173,18 @@ def test_forceable_programs_outside_their_shape_cannot_be_forced(command):
     assert not isinstance(v, fb.Ready | fb.Forceable), (command, v)
 
 
+@pytest.mark.parametrize(
+    "command",
+    [
+        "mkdir -p /home/koios/Downloads/.git/hooks", "mkdir /home/koios/Downloads/.hooks", "mkdir -p /tmp/x/.config/autostart",
+        "unzip /home/koios/Downloads/.git.zip -d /home/koios/Downloads/.git",
+    ],
+)
+def test_a_dot_component_anywhere_in_a_written_path_is_protected(command):
+    v = fb.vet(command, has, said=f"幫我處理 {command}", home=HOME)
+    assert isinstance(v, fb.Shown) and "受保護" in v.reason, (command, v)
+
+
 def test_a_directory_on_path_is_protected(monkeypatch):
     monkeypatch.setenv("PATH", "/home/koios/bin:/usr/bin")
     v = fb.vet("mkdir -p /home/koios/bin/x", has, said="建 /home/koios/bin/x", home=HOME)
