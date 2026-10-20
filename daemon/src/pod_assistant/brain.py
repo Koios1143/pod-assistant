@@ -357,7 +357,7 @@ class RouterBrain:
         if isinstance(final, NoMatch) and self.fallback is not None:
             advice = await self.fallback.ask(q.text, ctx, [self.recipes[i] for i, _ in rrf([fts, sem or []], self.th.rrf_k)[:3]])
             if isinstance(advice, fb.Advice) and advice.command is not None:
-                vetted = fb.vet(advice.command, self.executor.has_command)
+                vetted = fb.vet(advice.command, self.executor.has_command, " ".join([q.text, *(v for v in ctx.values() if isinstance(v, str))]))
         self._record_routing(q, fts, sem, stage1, verdict, dropped, final, _fallback_json(advice, vetted))
         match final:
             case Direct(recipe_id=rid):
@@ -414,6 +414,8 @@ class RouterBrain:
                 reply.add("report", "確定要做的話，請先看懂每個參數，再自己在終端機執行。")
             case fb.Missing(text=text, program=program):
                 reply.add("report", f"這個作法要用到 {program}，目前在 PATH 上找不到，需要先安裝提供它的套件。指令僅供參考：{text}")
+            case fb.Invented(text=text, value=value):
+                reply.add("report", f"指令裡的「{value}」是模型自己填的，句子與情境裡沒有，Pod 不會執行。指令僅供參考：{text}")
             case fb.Unparsable(text=text, reason=reason):
                 reply.add("alert", f"模型給的指令無法解析（{reason}），Pod 不會執行：{text}")
             case None:

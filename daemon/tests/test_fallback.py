@@ -224,6 +224,37 @@ def test_vet_redirect_overwriting_an_existing_file_is_manual(tmp_path):
     assert isinstance(fb.vet("echo hi > ~/new.txt", has, home=tmp_path), fb.Ready)
 
 
+@pytest.mark.parametrize(
+    ("command", "value"),
+    [
+        ("yt-dlp -x https://www.youtube.com/watch?v=dQw4w9WgXcQ", "https://www.youtube.com/watch?v=dQw4w9WgXcQ"),
+        ("ssh username@ip_address", "username"),
+        ("bluetoothctl trust {mac_address}", "{mac_address}"),
+        ("ping 10.2.3.4", "10.2.3.4"),
+        ("ls /no/such/dir/file", "/no/such/dir/file"),
+    ],
+)
+def test_vet_values_the_model_made_up(command, value):
+    assert fb.vet(command, has) == fb.Invented(command, value)
+
+
+def test_vet_values_from_the_sentence_or_existing_paths_are_fine(tmp_path):
+    url = "https://youtu.be/abc"
+    assert isinstance(fb.vet(f"yt-dlp -x {url}", has, given=f"下載 {url} 的音訊"), fb.Ready)
+    assert isinstance(fb.vet(f"ls {tmp_path}/new.txt", has), fb.Ready)
+    assert isinstance(fb.vet("ping -c 3 8.8.8.8", has), fb.Ready)
+    assert isinstance(fb.vet('echo "${HOME}"', has), fb.Ready)
+
+
+@pytest.mark.asyncio
+async def test_invented_value_is_shown_not_proposed(tmp_path):
+    ex = FakeExecutor()
+    h = harness(tmp_path, FakeServer(propose("ssh username@ip_address")), ex)
+    say = say_of(await h.query("連到實驗室的機器"))
+    assert texts(say)[-1] == "report:指令裡的「username」是模型自己填的，句子與情境裡沒有，Pod 不會執行。指令僅供參考：ssh username@ip_address"
+    assert option_ids(say) is None and ex.calls == []
+
+
 def test_command_is_not_converted_but_prose_is():
     advice = fb.parse_reply(json.dumps(propose("echo 默认") | {"say": [{"tag": "report", "text": "默认"}]}, ensure_ascii=False))
     assert advice.command == "echo 默认" and advice.say[0].text == "預設"
