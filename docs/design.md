@@ -134,7 +134,8 @@ router 判 NoMatch（階段一，或模型判斷 none）時，不再只說「沒
   只有**白名單**上的唯讀用法（`ip addr show`、`nmcli device wifi list`、`systemctl --user status …`、`pacman -Qi …`、`hyprctl monitors -j`…）
   能執行，以 argv 執行、不經 shell，也不能碰到私密資料（`~/.ssh`、`.env`…）。其餘一律只顯示完整指令與理由（需要 root、
   會刪除資料、程式沒裝、模型自己填的值、用到 shell 語法、不在清單上）。黑名單量過補不完（`schema/recipe.md` §12「為什麼是白名單」）。
-  每個指令都可以 ▸ 複製；不在白名單、但是單純 argv 的指令可以 ▸ 強制執行… 再 ▸ 確定執行（2026-10-20，shell 語法、root、破壞性的永遠不行，§12「複製與強制執行」）。
+  每個指令都可以 ▸ 複製；第二張白名單（`FORCEABLE`：開關 wifi、解壓縮、打包、轉檔、建資料夾）上的寫入用法可以 ▸ 強制執行… 再 ▸ 確定執行，
+  寫入的位置與路徑另外檢查（2026-10-20，§12「強制執行的白名單」）。
   執行的指令記進 `actions.jsonl`，recipe 記 `model-fallback`、trust 記 `draft`，強制執行的記 `forced: true`
 
 **沒有工具、沒有多步驟**：模型看不到這台電腦的狀態，只能提「查詢用的指令」，看結果的是使用者。

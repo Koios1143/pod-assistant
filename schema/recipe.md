@@ -692,15 +692,15 @@ user 訊息是句子、情境（同判斷，§3 的來源名稱，每個值截 2
 
   | 結果 | 條件 | Pod 的處理 |
   |---|---|---|
-  | Unparsable | 不只一行、含控制字元（NUL、C0／C1，含 tab）、shlex 解析失敗、空的 | 警告，顯示指令 |
+  | Unparsable | 不只一行、含控制字元（NUL、C0／C1，含 tab）、含看不見的格式字元（Unicode Cf：雙向文字控制、零寬字元；Zl、Zp）、shlex 解析失敗、空的 | 警告，顯示指令 |
   | Manual（root） | 任何地方出現 sudo／doas／pkexec／su／run0，paru／yay，系統層級的 `systemctl start/stop/…` | 同 recipe 的 sudo：警告並顯示完整指令，請使用者自己執行 |
   | Manual（私密資料） | 上面第 4 點 | 警告「指令會碰到私密資料（.ssh）」並顯示完整指令 |
   | Manual（破壞性） | rm、dd、mkfs、shred、wipefs、fdisk 類、truncate、kill 類、關機類；`chmod/chown -R`；`find -delete`／`-exec`；`git reset --hard`／`clean`／`push -f`；`crontab`（不是 `-l`）；`mv … /dev/null`；`curl|wget` 交給直譯器；fork bomb；`sh -c '…'`、`hyprctl dispatch exec …`、含空白的參數裡面的指令 | 警告（說出理由）並顯示完整指令 |
   | Missing | 某一段的程式不在 PATH | 說明要用到哪個程式、目前沒有，指令僅供參考 |
   | Invented | 佔位符，或句子與情境裡沒有的網址、IP、父目錄也不存在的路徑 | 說明是模型自己填的值 |
   | Interactive | htop、vim、less、watch、ssh、沒有參數的 top／bluetoothctl／python… | 說明要在終端機裡開 |
-  | Shown | `會寫入 X`（重新導向）、`用到 shell 語法`、`X 會執行另一段程式碼`（直譯器、包裝程式、`sed`、`awk`…，`fallback.CODE_RUNNERS`）、`指令的路徑在 /proc、/sys/firmware、/dev 底下`、`沒辦法檢查指令裡的路徑`（檔名太長之類的 OSError）、`檢查指令時出錯` | 「這個指令 Pod 不會代為執行（理由），可以自己複製到終端機確認後再跑。指令：…」▸ 複製 ▸ 解說 ▸ 了解 |
-  | Forceable | 單純的 argv，但不在白名單上：`X 不在 Pod 會代為執行的唯讀指令清單上`、`這種 X 的用法不在唯讀清單上`、`指令的路徑是相對路徑…`（相對路徑可以強制執行；/proc 之類的不行，見 Shown） | 「這個指令 Pod 不會直接執行（理由）；可以複製，或選「強制執行…」再確認一次。指令：…」▸ 複製 ▸ 強制執行… ▸ 解說 ▸ 了解 |
+  | Shown | `會寫入 X`（重新導向）、`用到 shell 語法`、`程式要寫成名字，不能帶路徑`（`/usr/bin/bash`、`./bash`）、`X 會執行另一段程式碼`（直譯器、包裝程式、`sed`、`awk`…，`fallback.CODE_RUNNERS`）、`指令的路徑在 /proc、/sys/firmware、/dev 底下`、`X 不在唯讀清單，也不在可以強制執行的清單上`（READ_ONLY、FORCEABLE 都沒有的程式或用法）、FORCEABLE 的用法但路徑不過關（`會寫到受保護的位置`、`X 已經存在`、`X 只出現在情境裡`、`路徑要寫成絕對路徑`、`X 的內容不是這個程式該處理的格式`）、`沒辦法檢查指令裡的路徑`（檔名太長之類的 OSError）、`檢查指令時出錯` | 「這個指令 Pod 不會代為執行（理由），可以自己複製到終端機確認後再跑。指令：…」▸ 複製 ▸ 解說 ▸ 了解 |
+  | Forceable | 用法在 `fallback.FORCEABLE` 白名單上（見下面「強制執行的白名單」），路徑也都過關；理由是這個用法會做什麼（`會開關無線網路`、`會解開或打包檔案`…） | 「這個指令 Pod 不會直接執行（會做什麼）；可以複製，或選「強制執行…」再確認一次。指令：…」▸ 複製 ▸ 強制執行… ▸ 解說 ▸ 了解 |
   | Ready | 上面四點都符合 | 提案「執行 <指令>」＋ ▸ 執行 ▸ 複製 ▸ 解說 ▸ 取消，**一律要使用者選「執行」**；以 argv 執行，不經 `sh -c` |
 
   Manual、Missing、Interactive、Invented、Unparsable 的選項是 ▸ 複製 ▸ 解說 ▸ 了解（沒有解說時不列）。
@@ -786,14 +786,15 @@ daemon 實測（`pod-dev serve`，真的 private_data，2026-10-20；秒數是 q
 
 #### 複製與強制執行（2026-10-20，與使用者討論後決定）
 
-白名單之外的指令以前只能顯示，使用者要自己選取文字、貼到終端機。現在每個模型提的指令都有 ▸ 複製，單純的 argv 還可以強制執行：
+白名單之外的指令以前只能顯示，使用者要自己選取文字、貼到終端機。現在每個模型提的指令都有 ▸ 複製，`FORCEABLE` 白名單上的寫入用法還可以強制執行（第一版是「單純的 argv 都可以」，見下面「強制執行的白名單」）：
 
 - **▸ 複製**：daemon 把**顯示的那段指令原文**交給 `wl-copy`，以 argv 傳（`["wl-copy", "--", 指令]`，不經 shell；`--` 讓 `-` 開頭的指令不被當成選項），
   成功後說「已複製指令。」，這一輪結束。Ready 複製的是提案顯示的版本（`~/` 已展開）。沒有 `wl-copy` 或失敗時照實說。
-  含控制字元（換行以外）的指令不提供複製：終端機的 bracketed paste 讓貼上的換行不會直接執行，但 ESC 開頭的序列（`\e[201~`）可以提前結束
-  bracketed paste，後面的字就被當成按鍵執行
+  含控制字元（含換行）或看不見的格式字元（Cf、Zl、Zp）的指令不提供複製：ESC 開頭的序列（`\e[201~`）可以提前結束終端機的
+  bracketed paste，後面的字就被當成按鍵執行；沒有 bracketed paste 的地方換行會直接執行；雙向文字控制字元讓顯示的和貼上的不一樣
 - **▸ 強制執行…**（只有 Forceable）：先顯示「完整指令：<argv>」與「警告：這個指令不在唯讀清單，可能會寫入或改變系統。確定要執行嗎？」
-  ▸ 確定執行 ▸ 取消。確定執行才以 argv 執行；顯示的完整指令就是 `Argv.display()`，和執行的完全相同
+  ▸ 取消 ▸ 確定執行。確定執行才以 argv 執行；顯示的完整指令就是 `Argv.display()`，和執行的完全相同。
+  取消排第一個（2026-10-20 第二次安全檢視）：UI 每次出現選項都停在第一個，原本是「確定執行」在前，多按一下 Enter 就執行了
 - **shell 語法一律不能強制執行**（決定）：`sh -c` 可以照顯示的原文執行，但 shell 裡藏得住指令。用目前的 vet 量：安全檢視的繞過清單裡
   `if true; then shred -u notes.txt; fi`、`for f in a b; do rm $f; done`、`{ rm notes.txt; }`、`python3 -c '…'`、`perl -e '…'` 都是 Shown（用到 shell 語法）而不是 Manual，
   開放 `sh -c` 等於讓藏起來的 rm 可以強制執行，而寫在明處的 `rm notes.txt` 反而不行。單純的 argv 沒有這個問題：要執行的程式就是第一個字，每個參數都看得到。
@@ -807,8 +808,53 @@ daemon 實測（`pod-dev serve`，真的 private_data，2026-10-20；秒數是 q
 - 剪貼簿的內容由背景的 `wl-copy` 提供：pod-daemon 重啟時 systemd 會把它跟著停掉，剪貼簿就空了
 - 執行端也因此改了：`executor.ProcessExecutor` 以前等子行程的 stdout／stderr 管線關閉（`communicate()`）。`wl-copy` 設好剪貼簿後 fork 到背景、
   沒有關 stderr，管線就一直開著：daemon 會卡到 60 秒逾時，逾時的 `killpg` 再把背景的 `wl-copy` 殺掉、剪貼簿跟著清空
-  （wl-clipboard 2.3.0 的原始碼：背景化時只把 stdin、stdout 接到 /dev/null）。現在輸出寫到暫存檔、等的是行程結束；
+  （wl-clipboard 2.3.0 的原始碼：背景化時只把 stdin、stdout 接到 /dev/null）。現在等的是行程結束，結束後再等 0.2 秒收完輸出就關掉管線；
   `tests/test_executor.py` 用「背景跑 sleep 30」重現，舊的寫法在 5 秒逾時
+- 輸出有上限（第二次安全檢視：`yes` 可以強制執行，輸出寫到 tmpfs 的暫存檔再整個讀進記憶體）：每個串流只留最後 64 KB，
+  超過 16 MB 就殺掉整個行程群組，結果標 `flooded`，Pod 說「指令的輸出超過 16 MB，已經中止。」。不用 `RLIMIT_FSIZE`：它也會限制 ffmpeg 寫出的影片
+
+#### 強制執行的白名單（2026-10-20，第二次安全檢視之後）
+
+第一版的 Forceable 是「READ_ONLY 以外、單純的 argv 都能強制執行」，只擋直譯器類（CODE_RUNNERS）與 /proc 之類的路徑。
+第二次獨立安全檢視用真的 `vet` 列出 65 個能強制執行的繞過（`daemon/tests/test_forceable.py` 的 `REVIEW_FORCE_BYPASSES`、`REVIEW_URL_BYPASSES`）：
+
+- 程式帶路徑：`/usr/bin/bash /tmp/x.sh`、`/usr/bin/env bash …`、`./bash …`（CODE_RUNNERS 比對的是原字，`_label` 用的是 basename）
+- 會執行別的程式、留下常駐設定或破壞資料的程式：`systemd-run`、`hyprctl dispatch exec`／`keyword exec-once`、`kitty -e`、`qs -p`、`xdg-open`、
+  `gdb -ex shell`、`make`、`cargo run`、`npx`、`uv run`、`tar --to-command`、`git -c core.pager=…`、`git config --global core.hooksPath`、
+  `systemctl --user enable`／`link`、`dbus-send`、`hyprctl dispatch exit`、`dconf reset`、`git branch -D`、`journalctl --vacuum-*`、`yes`……
+- 剪貼簿放了攻擊者的網址，Invented 就不擋：`curl -o ~/.bashrc 網址`、`curl -T ~/.bashrc 網址`、`git clone 網址`
+
+這和第一版的黑名單 vet 是同一個前提的失敗（「不在清單上的就沒事」），所以**換成白名單**：能強制執行的是一張短表，每一項寫出為什麼安全。
+修好之後 65 個全部是 Shown（以前 65 個都是 Forceable）。
+
+| 程式 | 允許的用法 | 不收 |
+|---|---|---|
+| `nmcli` | `radio wifi\|all on\|off` | 其他寫入（`connection delete`…） |
+| `rfkill` | `block\|unblock wifi\|bluetooth` | `all` 與其他種類 |
+| `tar` | `-x` 加 `-f 封存檔 -C 目錄`（`-C` 必填，只能是封存檔所在的目錄或它底下一層）；`-c` 加 `-f 輸出 來源…`；`-z -j -J -v` | 任何長選項（`--to-command`、`--checkpoint-action`、`--use-compress-program`）、`-I`、`-T`、`-P`、舊式的 `tar xzf` |
+| `unzip` | `檔案 -d 目錄`（必填，規則同 tar `-C`）、`-q`、`-n` | `-o`（不問就覆寫）、其他選項 |
+| `zip` | `[-r] [-q] 輸出.zip 來源…` | `-T`／`-TT`（測試時執行指令）與其他選項 |
+| `magick` | `輸入 [選項] 輸出`，兩個都是點陣圖副檔名；`-resize`、`-thumbnail`、`-quality`、`-strip`、`-flatten`、`-auto-orient`、`-background 顏色名`、`-rotate` | `-script`、`-write`、`-draw`、`-fx`、`msl:` 之類的編碼器前綴、`@檔案` |
+| `ffmpeg` | `-i 輸入 [選項] 輸出`，一個輸入、一個輸出，輸出是常見影音副檔名；`-vf scale=W:H`、`-c:v`／`-c:a`、`-b:v`／`-b:a`、`-crf`、`-r`、`-t`、`-ss`、`-preset`、`-an`、`-vn` | `-f`（muxer 由副檔名決定，選不到 hls、segment）、`-y`、`-map`、`-filter_complex`、其他濾鏡（`movie=` 會讀別的檔）、協定（`http:`、`pipe:`、`concat:`） |
+| `mkdir` | `[-p] [-v] 目錄…` | `-m` |
+
+用法符合之後，路徑還要過關（`fallback._force_refusal`，依序）：
+
+1. **絕對路徑**（開頭的 `~/` 先展開）：相對路徑指到哪裡由 Pod 的工作目錄決定，那是情境給的
+2. **不能只出現在情境裡**：路徑出現在情境（剪貼簿、選取、終端機輸出、cwd）、但不在使用者的句子裡就不行；句子提到的路徑與它所在的目錄算說過。
+   代價：「解壓縮這個」配上選取的檔案（r011）現在只能複製，要說出路徑才能強制執行
+3. **寫入的位置**（輸出檔、`-C`、`-d`、mkdir 的目錄）在可寫入的地方：家目錄裡不是 `.` 開頭的部分、`/tmp`、`/run/media`、`/media`、`/mnt`；
+   字面上與解開符號連結之後都要符合，也不能在 PATH 上的目錄裡。這是白名單：`~/.bashrc`、`~/.config/**`（autostart、systemd、hypr）、
+   `~/.local/**`（bin、applications、systemd）、`/etc`、`/usr`、`/boot` 都不在裡面；家目錄本身也不行（解壓縮會寫出 `.bashrc`）
+4. **不覆寫**：輸出檔已經存在就不行（解壓縮仍可能覆寫目的地裡的同名檔，見下面的限制）
+5. **輸入的內容**：magick 的輸入開頭要是 PNG、JPEG、GIF、WebP、BMP、TIFF、AVIF／HEIC；ffmpeg 的要是 Matroska、MP4／MOV、Ogg、FLAC、MP3、WAV、AVI。
+   兩者都依內容選解碼器，改了副檔名的 MVG（ImageTragick）或 HLS 播放清單會讀別的檔或連網
+
+沒有放進白名單的（理由）：`yt-dlp`、`curl`、`wget`、`git clone`（連網，網址可能來自情境）；`ping`（無害但不是寫入，之後可以加進 READ_ONLY）；
+`cp`／`mv`／`ln`（覆寫或搬走任意檔案）；`systemctl --user`、`hyprctl` 的寫入（會留下常駐設定或執行程式）；`unzip -o`、`ffmpeg -y`（覆寫）。
+
+限制：tar／unzip 解開的成員檔名來自封存檔，會覆寫目的地裡的同名檔；GNU tar 與 Info-ZIP 預設會拿掉開頭的 `/` 與 `..`，但封存檔裡的符號連結
+與解碼器本身的漏洞（ghostscript、ffmpeg 的 demuxer）仍是殘留風險，這是要使用者確認兩次的原因
 
 #### 閒聊交給模型，提示不放回答（2026-10-20，`experiments/chat/`，原始輸出在 `experiments/chat/out/`）
 
@@ -1017,9 +1063,12 @@ LLM 不只在使用者發問時才出現；匯入和更新 recipe 時也會用�
   句子與情境不能讓指令變成可執行。代價是 8 個正確但會寫入的提案變成只顯示（§12「為什麼是白名單」）
 - 閒聊一律交給模型回答（2026-10-20，使用者的原則）：不寫回答閒聊的 recipe、沒有固定台詞，提示也不放模型會照抄的回答；
   判斷是不是閒聊只能用來決定交給模型。匯入器不拿設定檔註解當對照表動作的例句（§12「閒聊交給模型」）
-- 模型提的指令一律有 ▸ 複製（`wl-copy` 以 argv 收到顯示的原文）；不在白名單的單純 argv 可以 ▸ 強制執行… 再 ▸ 確定執行，記 `forced: true`、risk `write`；
+- 模型提的指令一律有 ▸ 複製（`wl-copy` 以 argv 收到顯示的原文）；`FORCEABLE` 白名單上的寫入用法可以 ▸ 強制執行… 再 ▸ 確定執行（取消排第一個），記 `forced: true`、risk `write`；
   shell 語法、會執行另一段程式碼的程式、root／破壞性／私密資料／模型自己填的值／無法解析的指令永遠不能執行（2026-10-20，與使用者討論，§12「複製與強制執行」）
-- 執行端等的是行程結束，不是輸出管線關閉；輸出寫到暫存檔（2026-10-20：背景化的 `wl-copy` 會握著 stderr，§12「複製與強制執行」）
+- 強制執行也是白名單（`FORCEABLE`），不是「白名單以外的單純 argv」：黑名單式的 vet 被安全檢視推翻了兩次（第一次是 Ready，第二次是 Forceable 的 65 個繞過）。
+  程式要寫成名字；寫入只能到家目錄裡不是 `.` 開頭的地方、`/tmp`、外接磁碟，不進 PATH 上的目錄、不覆寫；只出現在情境裡的路徑不行（2026-10-20，§12「強制執行的白名單」）
+- 執行端等的是行程結束，不是輸出管線關閉；結束後 0.2 秒就關掉管線（2026-10-20：背景化的 `wl-copy` 會握著 stderr）；
+  輸出每個串流只留最後 64 KB，超過 16 MB 就中止（§12「複製與強制執行」）
 - 無害的短創作（笑話、謎語、故事開頭）由 chat 直接寫出來，不反問、不說做不到；提示仍然不放任何回答（2026-10-20，§12「創作類的閒聊」）
 - NoMatch 的救援（兩路互相佐證 → Clarify，2026-10-20）：量過、不採用，`Thresholds.rescue` 預設 `off`（旗標留著給之後重量）；數字與原因見 §12「救援實驗」
 
