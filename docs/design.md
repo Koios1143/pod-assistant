@@ -130,13 +130,13 @@ router 判 NoMatch（階段一，或模型判斷 none）時，不再只說「沒
 - `chat`：閒聊，不加聲明；模型看得到這次叫出 Pod 以來的對話，閒聊接得下去（§4.7）。**閒聊一律由模型回答**（使用者的原則）：
   沒有回答閒聊的 recipe、沒有固定台詞，提示只描述 Pod 的個性，不放模型會照抄的回答（照抄的量測與代價見 `schema/recipe.md` §12「閒聊交給模型」）
 - `answer`：說明作法或是什麼；先說一句「報告：沒有現成的 recipe，以下是本地模型的回答，未經確認。」，細節放「▸ 解說」，標明是模型寫的
-- `propose`：一行 shell 指令。模型的輸出是不可信的輸入，指令要先通過檢查（`vet`）才會變成提案，而且**一律要按「執行」**；
-  只有**白名單**上的唯讀用法（`ip addr show`、`nmcli device wifi list`、`systemctl --user status …`、`pacman -Qi …`、`hyprctl monitors -j`…）
-  能執行，以 argv 執行、不經 shell，也不能碰到私密資料（`~/.ssh`、`.env`…）。其餘一律只顯示完整指令與理由（需要 root、
-  會刪除資料、程式沒裝、模型自己填的值、用到 shell 語法、不在清單上）。黑名單量過補不完（`schema/recipe.md` §12「為什麼是白名單」）。
-  每個指令都可以 ▸ 複製；第二張白名單（`FORCEABLE`：開關 wifi、解壓縮、打包、轉檔、建資料夾）上的寫入用法可以 ▸ 強制執行… 再 ▸ 確定執行，
-  寫入的位置與路徑另外檢查（2026-10-20，§12「強制執行的白名單」）。
-  執行的指令記進 `actions.jsonl`，recipe 記 `model-fallback`、trust 記 `draft`，強制執行的記 `forced: true`
+- `propose`：一行 shell 指令。模型的輸出是不可信的輸入，指令要先經過檢查（`vet`），而且**一律要使用者確認才執行**。
+  2026-10-21 使用者決定：確認之後任何指令都可以執行（複製到終端機是同樣的風險、多一點麻煩），檢查只產生**警告**。
+  **白名單**上的唯讀用法（`ip addr show`、`nmcli device wifi list`、`systemctl --user status …`、`pacman -Qi …`、`hyprctl monitors -j`…）、
+  沒有警告的，▸ 執行 一次就以 argv 執行；其餘 ▸ 執行… 先列出完整指令與每一條警告（會刪除資料、碰到私密資料、寫進自動啟動的位置、
+  連網、執行別的程式、只出現在剪貼簿裡的路徑、模型自己填的值、用到 shell 語法……），再 ▸ 取消 ▸ 確定執行；shell 語法以 `sh -c` 照顯示的原文執行。
+  需要 root、互動式、沒裝、無法解析的只能 ▸ 複製。黑名單量過補不完，所以白名單仍然決定「確認一次」（`schema/recipe.md` §12「為什麼是白名單」「警告與確認」）。
+  執行的指令記進 `actions.jsonl`，recipe 記 `model-fallback`、trust 記 `draft`，有警告的記 `confirmed_with_warnings`
 
 **沒有工具、沒有多步驟**：模型看不到這台電腦的狀態，只能提「查詢用的指令」，看結果的是使用者。
 模型沒回應（llama-swap 沒開、逾時、輸出不合格）時照舊說沒有 recipe，並說明本地模型目前沒有回應。
