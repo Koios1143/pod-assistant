@@ -673,7 +673,7 @@ user 訊息是句子、情境（同判斷，§3 的來源名稱，每個值截 2
   | `hyprctl` | `monitors [all]`、`clients`、`activewindow`、`activeworkspace`、`workspaces`、`devices`、`version`；`-j` | `dispatch`、`keyword`、`reload`、`--batch`、`-i` |
   | `wpctl` | `status`、`inspect`、`get-volume` | `set-volume`、`set-default`… |
   | `rfkill` | 單獨、`list`；`-n -J -r -o` | `block`、`unblock` |
-  | `nvidia-smi` | 單獨、`-q [-d X]`、`-L`、`--query-gpu=… --format=…`、`-i N`（會叫醒獨顯） | `-pm`、`-pl`、`-r` 之類的設定，`-l`（不會結束） |
+  | `nvidia-smi` | 單獨、`-q`、`-L`、`-x`、`-d TYPE[,TYPE]`、`-i N`、`--query-gpu=…`、`--query-compute-apps=…`、`--format=csv[,noheader][,nounits]`（會叫醒獨顯）。選項不能合併（`-qd` 不行），值要符合格式 | `-pm`、`-pl`、`-r` 之類的設定，`-f`／`--filename`（寫檔），`-l`（不會結束）；`-dci`、`-dm` 這種多個字母的單橫線選項不能照 getopt 拆開，所以不拆 |
 
   一定要帶值的選項（`-u unit`）會吃掉下一個字；選擇性帶值的（journalctl `-n`、`-b`）不算，下一個字照樣檢查，
   所以 `journalctl -n --vacuum-time=1s` 不會因為「被當成 -n 的值」而放過。

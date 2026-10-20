@@ -327,6 +327,10 @@ def test_vet_expands_a_leading_tilde_itself_and_runs_argv(tmp_path):
         ("journalctl -b -1 -p err", ("journalctl", "-b", "-1", "-p", "err")),
         ("ss -tulpn", ("ss", "-tulpn")),
         ("nvidia-smi --query-gpu=name,memory.used --format=csv", ("nvidia-smi", "--query-gpu=name,memory.used", "--format=csv")),
+        ("nvidia-smi -q -d MEMORY,UTILIZATION", ("nvidia-smi", "-q", "-d", "MEMORY,UTILIZATION")),
+        ("nvidia-smi -L", ("nvidia-smi", "-L")),
+        ("nvidia-smi -i 0 -q", ("nvidia-smi", "-i", "0", "-q")),
+        ("nvidia-smi --query-compute-apps=pid,used_memory --format=csv,noheader", ("nvidia-smi", "--query-compute-apps=pid,used_memory", "--format=csv,noheader")),
         ("date +%F", ("date", "+%F")),
         ("wpctl status", ("wpctl", "status")),
     ],
@@ -349,7 +353,10 @@ def test_vet_allowlisted_read_only_commands_are_ready(command, argv):
         "journalctl --vacuum-size=1M", "journalctl -n --vacuum-time=1s", "journalctl -f", "journalctl --rotate",
         "date 01010000", "date -s tomorrow", "sensors -s", "free -s 1", "ss -K dst 1.2.3.4", "ss -D out.bin",
         "upower --monitor", "hostnamectl hostname evil", "wpctl set-volume @DEFAULT_AUDIO_SINK@ 50%", "rfkill block wifi",
-        "nvidia-smi -pm 1", "nvidia-smi -r", "nvidia-smi -l 1", "whoami --help-me",
+        "nvidia-smi -pm 1", "nvidia-smi -r", "nvidia-smi -l 1",
+        "nvidia-smi -dci", "nvidia-smi -dgi", "nvidia-smi -dm", "nvidia-smi -dm 1", "nvidia-smi -q -d /etc/passwd", "nvidia-smi -i /proc/self/environ",
+        "nvidia-smi --query-gpu=name --format=csv -f out.csv", "nvidia-smi --query-gpu=name --format=csv --filename=out.csv", "nvidia-smi -q -f out.txt",
+        "nvidia-smi -qd MEMORY", "nvidia-smi --format=../x", "whoami --help-me",
     ],
 )
 def test_vet_write_forms_of_allowlisted_programs_are_not_ready(command):

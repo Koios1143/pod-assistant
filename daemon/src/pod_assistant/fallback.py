@@ -385,6 +385,11 @@ ANY = Shape({(): _anything}, flags=None)
 _NONE = Shape({(): None})
 
 
+def _fullmatch(pattern: str) -> Callable[[str], bool]:
+    regex = re.compile(pattern)
+    return lambda value: regex.fullmatch(value) is not None
+
+
 def _subcommands(names: Sequence[str], rest: Callable[[str], bool] | None = _anything) -> dict[tuple[str, ...], Callable[[str], bool] | None]:
     return {(n,): rest for n in names}
 
@@ -473,11 +478,19 @@ READ_ONLY: dict[str, Shape | Callable[[Sequence[str]], bool]] = {
     # 只看狀態；set-volume、set-default 不在裡面
     "wpctl": Shape({("status",): None, ("inspect",): _anything, ("get-volume",): _anything}),
     "rfkill": Shape({(): None, ("list",): _anything}, frozenset({"-n", "--noheadings", "-J", "--json", "-r", "--raw", "-o", "--output"}), frozenset({"-o", "--output"})),
-    # 只有查詢；-pm、-pl、-r 之類的設定都不在裡面，-l（不會結束）也不收。會叫醒獨顯
+    # 只有查詢；-pm、-pl、-r、-f／--filename（寫檔）、-l（不會結束）都不在裡面。會叫醒獨顯。
+    # 它的 -dci、-dm 是多個字母的單橫線選項，不能照 getopt 拆成 -d -c -i，所以 clusters=False，每個選項都寫全
     "nvidia-smi": Shape(
         {(): None},
-        frozenset({"-q", "--query", "-L", "--list-gpus", "--query-gpu", "--format", "-i", "--id", "-d", "--display"}),
-        frozenset({"--query-gpu", "--format", "-i", "--id", "-d", "--display"}),
+        frozenset({"-q", "--query", "-L", "--list-gpus", "-x", "--xml-format", "--query-gpu", "--query-compute-apps", "--format", "-i", "--id", "-d", "--display"}),
+        frozenset({"--query-gpu", "--query-compute-apps", "--format", "-i", "--id", "-d", "--display"}),
+        clusters=False,
+        checks={
+            "-i": _fullmatch(r"[\w:.,-]+"), "--id": _fullmatch(r"[\w:.,-]+"),
+            "-d": _fullmatch(r"[A-Za-z_]+(,[A-Za-z_]+)*"), "--display": _fullmatch(r"[A-Za-z_]+(,[A-Za-z_]+)*"),
+            "--query-gpu": _fullmatch(r"[\w.]+(,[\w.]+)*"), "--query-compute-apps": _fullmatch(r"[\w.]+(,[\w.]+)*"),
+            "--format": _fullmatch(r"csv(,(noheader|nounits))*"),
+        },
     ),
 }
 
