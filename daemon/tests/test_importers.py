@@ -1,12 +1,15 @@
 import os
+import tempfile
 from pathlib import Path
 
+import numpy as np
 import pytest
 
-from pod_assistant import lint
+from pod_assistant import embed, index, lint
 from pod_assistant.cli import main
 from pod_assistant.importers import emit, hyprland, navi, tldr
 from pod_assistant.importers.shellcmd import infer_risk, needs_shell, to_form
+from pod_assistant.router import Decision, Direct, Recall, Thresholds, decide
 
 LUA = '''\
 local mainMod = "SUPER"
@@ -33,6 +36,10 @@ hl.bind(mainMod .. " + G", function()
     if not w then return end
 end)
 hl.bind(mainMod .. " + X", hl.dsp.window.center({}))
+-- summon Pod assistant
+hl.bind(mainMod .. " + slash", hl.dsp.exec_cmd("qs -p " .. home .. "/pod-assistant/ui ipc call pod summon"))
+-- open my notes
+hl.bind(mainMod .. " + N", hl.dsp.exec_cmd("obsidian --new-window"))
 
 -- Switch workspaces with mainMod + [0-9]
 -- Move active window to a workspace with mainMod + SHIFT + [0-9]
@@ -60,12 +67,53 @@ def by_id(result):
     return {r.id: r for r in result.recipes}
 
 
+LEGACY_POD_TEXTS = ("summon Pod assistant", "按 Super + slash 會怎樣", "執行 qs（Super + slash）")  # before the registry entry
+POD_QUERIES = ("嗨 Pod", "Pod 你在嗎", "謝啦 Pod", "辛苦了 Pod", "Pod", "怎麼叫出 Pod", "叫出 Pod 要按什麼")
+
+
+def pod_recipe():
+    with tempfile.TemporaryDirectory() as d:
+        path = Path(d) / "hyprland.lua"
+        path.write_text(LUA, encoding="utf-8")
+        recipes = hyprland.import_hyprland(path, getenv).recipes
+    return next(r for r in recipes if r.answer.offer and "ipc call pod summon" in r.answer.offer.run.argv[2])
+
+
+class RealVectors:
+    """Qwen3-Embedding vectors recorded in data/pod_vectors.npz (data/make_pod_vectors.py writes them)."""
+
+    model = "qwen3-embedding"
+
+    def __init__(self) -> None:
+        data = np.load(Path(__file__).parent / "data" / "pod_vectors.npz")
+        self.table = dict(zip(data["texts"].tolist(), data["vectors"].astype(np.float32)))
+
+    def embed(self, texts):
+        missing = [t for t in texts if t not in self.table]
+        assert not missing, f"no recorded vector for {missing}: rerun tests/data/make_pod_vectors.py"
+        return embed.normalize(np.vstack([self.table[t] for t in texts]))
+
+
+def route(texts: tuple[str, ...], query: str) -> Decision:
+    """Stage one with the daemon's thresholds over the Pod-summon recipe alone, so nothing else narrows its margin.
+    texts replaces the recipe's examples, title and summary (to replay the legacy importer's output)."""
+    recipe = pod_recipe()
+    if texts:
+        recipe = recipe.model_copy(update={"title": texts[-1], "summary": texts[-1], "match": recipe.match.model_copy(update={"examples": list(texts[:-1])})})
+    emb = RealVectors()
+    own = embed.recipe_texts(recipe)
+    sem, _ = embed.SemanticIndex.build([recipe], dict(zip(own, emb.embed(own))))
+    th = Thresholds()
+    rc = Recall(index.RecipeIndex([recipe]).search(query, th.recall_k, th.prior), sem.search(emb.embed([query])[0], th.recall_k))
+    return decide(rc, th)
+
+
 def test_hyprland_parses_every_bind_shape(config):
     parsed = hyprland.parse_binds(LUA, getenv)
     keys = [b.keys for b in parsed.binds]
     assert "SUPER + Z" not in keys and "ALT + Tab" not in keys
     assert keys.count("SUPER + 1") == 1 and "SUPER + SHIFT + 3" in keys
-    assert len(parsed.binds) == 16
+    assert len(parsed.binds) == 18
     assert parsed.skipped == []
 
 
@@ -75,7 +123,7 @@ def test_hyprland_groups_identical_actions_into_one_recipe(config):
     assert shot.answer.data["keys"] == "Print 或 Alt + Shift + S"
     assert "設定檔裡的註解：Screenshot selected area, copy and save" in shot.explain.concept
     assert [x.text for x in shot.answer.say] == ["「區域截圖」的快捷鍵是 {keys}。"]
-    assert shot.match.examples[0] == "Screenshot selected area, copy and save"
+    assert "Screenshot selected area, copy and save" not in shot.match.examples
     assert "hyprland-bind/screenshot-screen" in recipes
 
 
@@ -118,6 +166,37 @@ def test_hyprland_trailing_comment_is_a_description_but_urls_and_code_are_not(co
     assert "設定檔裡的註解：dwindle only" in recipes["hyprland-bind/layout-togglesplit"].explain.concept
     assert "comment" not in recipes["hyprland-bind/open-terminal"].answer.data
     assert "comment" not in recipes["hyprland-bind/window-close"].answer.data
+
+
+def test_hyprland_registry_actions_take_examples_from_the_registry_not_the_config_comment(config):
+    recipes = by_id(hyprland.import_hyprland(config, getenv))
+    pod = recipes["hyprland-bind/pod-summon"]
+    assert pod.title == "叫出 Pod 對話框"
+    assert {"怎麼叫出 Pod", "叫出 Pod 對話框的快捷鍵是什麼"} <= set(pod.match.examples)
+    assert "summon Pod assistant" not in pod.match.examples
+    assert "設定檔裡的註解：summon Pod assistant" in pod.explain.concept
+    assert pod.answer.offer.run.argv[2] == 'hl.dsp.exec_cmd("qs -p /home/t/pod-assistant/ui ipc call pod summon")'
+
+
+def test_hyprland_unknown_exec_keeps_its_comment_as_the_only_description(config):
+    notes = by_id(hyprland.import_hyprland(config, getenv))["hyprland-bind/obsidian"]
+    assert notes.title == "執行 obsidian（Super + N）"
+    assert notes.match.examples[0] == "open my notes"
+
+
+@pytest.mark.parametrize("query", POD_QUERIES[:5])
+def test_a_greeting_that_names_pod_is_not_the_summon_shortcut(query):
+    assert not isinstance(route((), query), Direct)
+
+
+def test_the_legacy_comment_example_sent_a_greeting_to_the_summon_shortcut():
+    """The fixture still reproduces the bug: with the old texts 「嗨 Pod」 is Direct (cosine 0.789 to the comment)."""
+    assert isinstance(route(LEGACY_POD_TEXTS, "嗨 Pod"), Direct)
+
+
+@pytest.mark.parametrize("query", POD_QUERIES[5:])
+def test_questions_about_summoning_pod_find_the_shortcut(query):
+    assert route((), query) == Direct("hyprland-bind/pod-summon")
 
 
 def test_hyprland_generated_at_is_the_source_mtime_not_now(config):

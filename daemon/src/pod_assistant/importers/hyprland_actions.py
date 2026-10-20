@@ -114,6 +114,7 @@ EXEC_RULES: tuple[ExecRule, ...] = (
     _e("qs nier-launcher toggle", _k("app-launcher", "開啟應用程式啟動器", "write", ("launcher", "啟動器", "nier-launcher"))),
     _e("qs nier-launcher calc", _k("launcher-calculator", "開啟啟動器的計算機", "write", ("計算機", "calc", "launcher"))),
     _e("qs nierbar musicEffect", _k("toggle-music-effect", "切換狀態列的音樂特效", "write", ("音樂", "music", "nierbar", "特效"))),
+    _e("qs ipc pod summon", _k("pod-summon", "叫出 Pod 對話框", "write", ("Pod", "叫出", "summon", "助理", "對話框"), ("叫出 Pod",))),
     _e("qs nier-clipboard", _k("clipboard-history", "開啟剪貼簿歷史", "write", ("剪貼簿", "clipboard", "歷史"))),
     _e("quickshell powermenu", _k("power-menu", "開啟電源選單", "system", ("電源", "power", "關機", "重新開機", "powermenu"))),
     _e("wpctl set-volume 5%+", _k("volume-up", "調高音量", "write", ("音量", "volume", "wpctl", "大聲"))),

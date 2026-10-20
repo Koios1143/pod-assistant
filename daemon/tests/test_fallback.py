@@ -1,4 +1,5 @@
 import json
+import re
 import time
 from pathlib import Path
 
@@ -42,6 +43,19 @@ def harness(tmp_path: Path, server: FakeServer, executor: FakeExecutor | None = 
 def propose(command: str, explain: str | None = None) -> dict:
     data = {"kind": "propose", "say": [{"tag": "report", "text": "列出檔案。"}], "command": command}
     return data | ({"explain": explain} if explain else {})
+
+
+COPIED_CHAT_LINES = (
+    "你好。Pod 待命中。", "今天要處理什麼？", "晚安。Pod 進入待命。", "不需要道謝。這是 Pod 的職責。",
+    "已確認使用者頭痛狀態。", "離開螢幕，補充水分。", "已記錄：使用者近期疲勞。", "是睡眠不足，還是工作量太多？",
+)
+
+
+def test_the_prompt_quotes_no_reply_the_model_could_copy():
+    """2026-10-20：提示裡的閒聊示範被原樣抄走（「Hi」→「你好。Pod 待命中。」，56 個回答中 35 個）。
+    閒聊只描述 Pod 的個性；提示裡唯一引用的回答是 propose 的格式示範。"""
+    assert not [line for line in COPIED_CHAT_LINES if line in fb.SYSTEM]
+    assert re.findall(r"(?:report|proposal|alert|query)「([^」]*)」", fb.SYSTEM) == ["列出接上的 USB 裝置。"]
 
 
 @pytest.mark.asyncio

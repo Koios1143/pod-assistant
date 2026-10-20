@@ -270,11 +270,14 @@ def _first_sentence(comment: str) -> str:
 
 
 def _examples(group: BindGroup) -> list[str]:
+    """設定檔的註解是作者的筆記（「dwindle only」「Requires playerctl」），不是使用者會說的話，
+    所以對照表收錄的動作只用表裡的說法；註解只在沒收錄的動作當例句，那時它是唯一的說明。
+    （「summon Pod assistant」當例句時，「嗨 Pod」對它的 cosine 0.789，直接採用了這個快捷鍵。）"""
     kind = group.kind
     out: list[str] = []
     in_loop = any(b.in_loop for b in group.binds)
     sentence = _first_sentence(group.comment)
-    if sentence and not in_loop and len(sentence) <= 100 and _ASCII_SENTENCE.match(sentence):
+    if not kind.templated and sentence and not in_loop and len(sentence) <= 100 and _ASCII_SENTENCE.match(sentence):
         out.append(sentence)
     if kind.templated:
         for p in (kind.phrase, *kind.synonyms):

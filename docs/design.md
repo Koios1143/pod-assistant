@@ -127,7 +127,8 @@ lint 也只能擋格式錯誤，擋不了語意錯誤。playbook 改成**一條�
 **現在**（`daemon/src/pod_assistant/fallback.py`，細節與量測見 `schema/recipe.md` §12「NoMatch → fallback」）：
 router 判 NoMatch（階段一，或模型判斷 none）時，不再只說「沒有 recipe」，改由 4B Instruct 一次回答，輸出約束成 JSON：
 
-- `chat`：閒聊，Pod 的口吻（「今天好累」→「報告：已確認使用者疲憊狀態。」），不加聲明；模型看得到這次叫出 Pod 以來的對話，閒聊接得下去（§4.7）
+- `chat`：閒聊，不加聲明；模型看得到這次叫出 Pod 以來的對話，閒聊接得下去（§4.7）。**閒聊一律由模型回答**（使用者的原則）：
+  沒有回答閒聊的 recipe、沒有固定台詞，提示只描述 Pod 的個性，不放模型會照抄的回答（照抄的量測與代價見 `schema/recipe.md` §12「閒聊交給模型」）
 - `answer`：說明作法或是什麼；先說一句「報告：沒有現成的 recipe，以下是本地模型的回答，未經確認。」，細節放「▸ 解說」，標明是模型寫的
 - `propose`：一行 shell 指令。模型的輸出是不可信的輸入，指令要先通過檢查（`vet`）才會變成提案，而且**一律要按「執行」**；
   只有**白名單**上的唯讀用法（`ip addr show`、`nmcli device wifi list`、`systemctl --user status …`、`pacman -Qi …`、`hyprctl monitors -j`…）
@@ -152,7 +153,7 @@ router 判 NoMatch（階段一，或模型判斷 none）時，不再只說「沒
 - **診斷**「連不上實驗室 WiFi」→ playbook：rfkill → 掃描 → 認證 → DHCP 四關，規則判斷，
   沒命中才 interpret，再不行提議地堡
 - **未知**「把螢幕錄成 gif」→ Thinking 模型帶工具（查已裝套件：wf-recorder、ffmpeg）→ 成功後進學習迴圈
-- **閒聊**「Pod，今天好累」→ 「報告：已確認使用者疲勞狀態。提案：休息。」（2026-10-20 起由 fallback 的 chat 回答）
+- **閒聊**「Pod，今天好累」→ fallback 的 chat：模型依 Pod 的個性自己組句子（2026-10-20 起；沒有固定台詞）
 
 ### 參考專案
 | 專案 | 參考點 |
@@ -292,7 +293,7 @@ QML 把 `eyeLight_material.emissiveFactor` 綁到同一個節點。
 `dismiss`（Esc）清掉，daemon 重啟也就沒了，從不寫進磁碟（`routing.jsonl` 跟以前一樣只記每一句本身）。
 
 - 用途：NoMatch 的 fallback 模型拿到它當聊天紀錄（system → 先前的對話 → 這一句），閒聊才接得下去：
-  「Hi」→「你好。Pod 待命中。今天要處理什麼？」，接著「最近有點累」→「已記錄：使用者近期疲勞。是睡眠不足，還是工作量太多？」。
+  「Hi」之後說「最近有點累」，再回「嗯」，模型知道「嗯」在接疲勞的話題（「狀態已記錄為疲勞……」）。
   Pod 的回答以 fallback 的 JSON 格式放進紀錄，小模型看著自己的格式比較不會亂
 - 閒聊可以稍長（一到三段），可以反問一句接話；問事情、做事的回答照 §4.5 精簡。使用者只回「嗯」「好」時一段收尾，不再反問
 - 閒聊之後的短句（「哈哈」「還好」「謝謝」）常勉強對上幾份 recipe（階段一 Clarify）。上一輪是閒聊、這句又是 Clarify 時，
