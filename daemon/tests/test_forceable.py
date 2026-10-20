@@ -267,11 +267,24 @@ def test_a_path_only_in_the_context_cannot_be_forced(home):
     assert isinstance(fb.vet(command, has, said="解壓縮 ~/Downloads/a.tar.gz", context=cwd, home=home), fb.Forceable)
 
 
-@pytest.mark.parametrize("char", ["‮", "⁦", "​", "‍", "﻿", " ", " "])
+HIDDEN = [
+    "\u202e", "\u2066", "\u200b", "\u200d", "\ufeff", "\u2028", "\u2029",
+    # third review: invisible without being Cf
+    "\u2800", "\u3164", "\u115f", "\u1160", "\uffa0", "\u034f", "\ufe0f", "\ufe00", "\U000e0100", "\U000e01ef",
+    "\u0301", "\u20dd", "\u00a0", "\u3000", "\ue000", "\U000f0000", "\u0378",
+]
+
+
+@pytest.mark.parametrize("char", HIDDEN, ids=[f"U+{ord(c):04X}" for c in HIDDEN])
 def test_invisible_format_characters_are_unparsable_and_not_copyable(char):
     command = f"ls /tmp/{char}x"
     assert isinstance(fb.vet(command, has, home=HOME), fb.Unparsable)
     assert not fb.copyable(command)
+
+
+def test_ordinary_text_and_chinese_paths_stay_copyable():
+    assert fb.copyable("ls ~/下載/照片.png") and fb.copyable("echo café")
+    assert isinstance(fb.vet("ls /tmp/下載", has, said="/tmp/下載", home=HOME), fb.Ready)
 
 
 def test_copy_refuses_newlines():

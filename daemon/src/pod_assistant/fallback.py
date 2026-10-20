@@ -1156,12 +1156,15 @@ def _allowed(text: str, tokens: list[str], words: list[str], given: Given, home:
     return Forceable(text, shape.effect, Argv((name, *writes.adds, *args)), writes.creates)
 
 
-# 看不見的格式字元（Cf：雙向文字控制、零寬字元）與行、段落分隔字元：顯示的字和執行、貼上的字會不一樣
-INVISIBLE = frozenset({"Cf", "Zl", "Zp"})
+# 顯示的字和執行、貼上的字會不一樣的字元：控制與格式字元（雙向文字控制、零寬字元）、代理、私用、未指派、行與段落分隔、
+# 組合符號（Mn、Me：疊在前一個字上，含變體選擇符）、ASCII 空白以外的空白（看起來分開、其實是同一個參數），
+# 以及畫成空白的字母（點字空白、韓文填充字）
+HIDDEN_CATEGORIES = frozenset({"Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp", "Zs", "Mn", "Me"})
+FILLERS = frozenset("\u2800\u3164\u115f\u1160\uffa0")
 
 
 def _invisible(text: str) -> bool:
-    return any(unicodedata.category(c) in INVISIBLE for c in text)
+    return any(c != " " and (unicodedata.category(c) in HIDDEN_CATEGORIES or c in FILLERS) for c in text)
 
 
 def vet(command: str, has_command: Callable[[str], bool], said: str = "", context: Mapping[str, Any] | None = None, home: Path | None = None) -> Vetted:
@@ -1178,7 +1181,7 @@ def _vet(command: str, has_command: Callable[[str], bool], given: Given, home: P
     if CONTROL.search(text):
         return Unparsable(text, "指令含有控制字元")
     if _invisible(text):
-        return Unparsable(text, "指令含有看不見的格式字元（改變文字方向、零寬字元……），顯示的和執行的會不一樣")
+        return Unparsable(text, "指令含有看不見或會疊在別的字上的字元（改變文字方向、零寬字元、特殊空白、組合符號……），顯示的和執行的會不一樣")
     try:
         lexer = shlex.shlex(text, posix=True, punctuation_chars=True)
         lexer.whitespace_split = True
@@ -1197,7 +1200,7 @@ def _vet(command: str, has_command: Callable[[str], bool], given: Given, home: P
 
 
 def copyable(text: str) -> bool:
-    """可以放進剪貼簿的指令：沒有控制字元（含換行）與看不見的格式字元。ESC 開頭的序列（\\e[201~）可以提前結束終端機的
+    """可以放進剪貼簿的指令：沒有控制字元（含換行）與看不見的字元（_invisible）。ESC 開頭的序列（\\e[201~）可以提前結束終端機的
     bracketed paste，讓後面的字被當成按鍵執行；換行在沒有 bracketed paste 的地方直接執行；雙向文字控制字元讓貼上的和顯示的不同。"""
     return CONTROL.search(text) is None and not _invisible(text)
 
