@@ -166,7 +166,9 @@ def test_conversions_are_forceable_when_the_input_really_is_that_format(media):
     for command in (f"magick {media}/a.png {media}/a.jpg", f"magick {media}/a.png -resize 50% -strip {media}/a-half.webp"):
         assert isinstance(fb.vet(command, has, said=f"把 {media}/a.png 轉成 jpg", home=HOME), fb.Forceable), command
     command = f"ffmpeg -i {media}/a.mkv -vf scale=1280:-2 {media}/a-small.mp4"
-    assert fb.vet(command, has, said=f"縮小 {media}/a.mkv", home=HOME) == fb.Forceable(command, "會寫出轉好的影音檔", Argv(tuple(command.split())))
+    assert fb.vet(command, has, said=f"縮小 {media}/a.mkv", home=HOME) == fb.Forceable(
+        command, "會寫出轉好的影音檔", Argv(tuple(command.split())), (f"{media}/a-small.mp4",)
+    )
 
 
 def test_tilde_paths_are_expanded_before_the_checks(home):
@@ -330,3 +332,42 @@ def test_the_same_path_in_another_spelling_counts_as_said(home, command, said):
 def test_nested_context_values_count_for_the_invented_check():
     v = fb.vet("ls /nowhere/at/all", has, context={"terminal": {"lines": ["/nowhere/at/all"]}}, home=HOME)
     assert not isinstance(v, fb.Invented), v
+
+
+# third review: resource exhaustion through huge geometry, scale or frame rate
+REVIEW_RESOURCE_BYPASSES = [
+    "magick {m}/a.png -resize 100000x100000 {m}/a-big.png", "magick {m}/a.png -resize 8193x10 {m}/a-big.png",
+    "magick {m}/a.png -resize x9000 {m}/a-big.png", "magick {m}/a.png -resize 401% {m}/a-big.png",
+    "magick {m}/a.png -resize 99999% {m}/a-big.png", "magick {m}/a.png -resize 100x100% {m}/a-big.png",
+    "magick {m}/a.png -resize 10000@ {m}/a-big.png", "magick {m}/a.png -thumbnail 20000 {m}/a-big.png",
+    "magick {m}/a.png -resize 0x0 {m}/a-big.png",
+    "ffmpeg -i {m}/a.mkv -vf scale=16384:-2 {m}/a-big.mp4", "ffmpeg -i {m}/a.mkv -vf scale=-2:9000 {m}/a-big.mp4",
+    "ffmpeg -i {m}/a.mkv -vf scale=-3:720 {m}/a-big.mp4", "ffmpeg -i {m}/a.mkv -r 999 {m}/a-big.mp4", "ffmpeg -i {m}/a.mkv -r 0 {m}/a-big.mp4",
+]
+
+
+@pytest.mark.parametrize("command", REVIEW_RESOURCE_BYPASSES)
+def test_huge_outputs_cannot_be_forced(media, command):
+    command = command.format(m=media)
+    v = fb.vet(command, has, said=f"處理 {media}/a.png {media}/a.mkv", home=HOME)
+    assert not isinstance(v, fb.Ready | fb.Forceable), (command, v)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "magick {m}/a.png -resize 8192x8192 {m}/a-ok.png", "magick {m}/a.png -resize 400% {m}/a-ok.png", "magick {m}/a.png -resize x720 {m}/a-ok.png",
+        "magick {m}/a.png -thumbnail 256x {m}/a-ok.png", "ffmpeg -i {m}/a.mkv -vf scale=8192:-1 {m}/a-ok.mp4", "ffmpeg -i {m}/a.mkv -r 120 {m}/a-ok.mp4",
+        "ffmpeg -i {m}/a.mkv -r 29.97 {m}/a-ok.mp4",
+    ],
+)
+def test_reasonable_sizes_stay_forceable(media, command):
+    command = command.format(m=media)
+    assert isinstance(fb.vet(command, has, said=f"處理 {media}/a.png {media}/a.mkv", home=HOME), fb.Forceable), command
+
+
+def test_magick_always_runs_with_memory_and_disk_limits(media):
+    v = fb.vet(f"magick {media}/a.png {media}/a.jpg", has, said=f"轉 {media}/a.png", home=HOME)
+    assert isinstance(v, fb.Forceable)
+    assert v.command.args == ("magick", "-limit", "memory", "1GiB", "-limit", "disk", "2GiB", f"{media}/a.png", f"{media}/a.jpg")
+    assert v.creates == (f"{media}/a.jpg",)

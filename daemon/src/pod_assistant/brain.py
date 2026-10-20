@@ -12,6 +12,7 @@ LLM 接上了階段二的判斷與 NoMatch 的 fallback。其餘 spec 要用 LLM
 """
 
 import asyncio
+import contextlib
 import logging
 import os
 import re
@@ -137,11 +138,13 @@ class ModelProposal:
 
 @dataclass(frozen=True)
 class ModelForceable:
-    """vet 判 Forceable：不在白名單上的單純 argv。沒有 ▸ 執行，只有 ▸ 強制執行…，要再確認一次（ForceConfirm）。"""
+    """vet 判 Forceable：FORCEABLE 白名單上的寫入用法。沒有 ▸ 執行，只有 ▸ 強制執行…，要再確認一次（ForceConfirm）。
+    creates：會新建的檔案，執行失敗時刪掉。"""
 
     cmd: ModelCommand
     argv: Argv
     explained: bool = False
+    creates: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -494,9 +497,9 @@ class RouterBrain:
             case fb.Ready(command=argv):
                 reply.add("proposal", f"執行 {argv.display()}")
                 return AwaitingChoice(turn, ModelProposal(cmd, argv))
-            case fb.Forceable(reason=reason, command=argv):
+            case fb.Forceable(reason=reason, command=argv, creates=creates):
                 reply.add("report", f"這個指令 Pod 不會直接執行（{reason}）；可以複製，或選「強制執行…」再確認一次。指令：{argv.display()}")
-                return AwaitingChoice(turn, ModelForceable(cmd, argv))
+                return AwaitingChoice(turn, ModelForceable(cmd, argv, creates=creates))
             case fb.Manual(text=text, root=True):
                 self._manual(reply, (Shell(text),))
             case fb.Manual(text=text, reason=reason):
@@ -587,7 +590,7 @@ class RouterBrain:
                     reply.add("report", "已取消。")
                     return Idle()
                 if option == "confirm":
-                    return await self._execute_model(reply, target.cmd, target.argv, forced=True)
+                    return await self._execute_model(reply, target.cmd, target.argv, forced=True, creates=target.creates)
                 return None
             case AnswerNote(explain=explain):
                 if option == "explain":
@@ -735,12 +738,17 @@ class RouterBrain:
             if result.stderr.strip():
                 reply.add("report", "錯誤訊息的最後幾行：\n" + _tail(result.stderr, EVIDENCE_LINES))
 
-    async def _execute_model(self, reply: Reply, cmd: ModelCommand, argv: Argv, forced: bool) -> TaskState:
-        """白名單上的唯讀用法記 risk read；強制執行的不知道會做什麼，記 write 與 forced。trust 一律 draft。"""
+    async def _execute_model(self, reply: Reply, cmd: ModelCommand, argv: Argv, forced: bool, creates: tuple[str, ...] = ()) -> TaskState:
+        """白名單上的唯讀用法記 risk read；強制執行的記 write 與 forced。trust 一律 draft。
+        失敗或逾時時，刪掉這次執行才出現的輸出檔（creates 裡執行前不存在的），不留下寫一半的檔案。"""
         cwd = base_dir(cmd.context)
+        fresh = [p for p in creates if not os.path.lexists(p)]
         result = await self._run(argv, cwd, DEFAULT_TIMEOUT)
         self._log_action(MODEL_RECIPE_ID, "draft", cmd.query, argv, cwd, result, "write" if forced else "read", None, forced=forced)
         if not result.ok:
+            for p in fresh:
+                with contextlib.suppress(FileNotFoundError, IsADirectoryError):
+                    os.unlink(p)
             self._failure(reply, "say", result)
             return Idle()
         reply.add("report", "已執行完成。")

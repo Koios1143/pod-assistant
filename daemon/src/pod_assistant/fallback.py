@@ -340,11 +340,13 @@ class Unparsable:
 @dataclass(frozen=True)
 class Forceable:
     """FORCEABLE 上的寫入用法，路徑也都過關：使用者選「強制執行…」再確認一次才執行（§12）。
-    reason 是這個用法會做什麼（WriteShape.effect）；command 是要執行的 argv（開頭的 ~/ 已展開，加上 Writes.adds），提案、確認、複製顯示的都是它。"""
+    reason 是這個用法會做什麼（WriteShape.effect）；command 是要執行的 argv（開頭的 ~/ 已展開，加上 Writes.adds），提案、確認、複製顯示的都是它。
+    creates：會新建的檔案；執行失敗或逾時就刪掉還沒寫完的那個。"""
 
     text: str
     reason: str
     command: Argv
+    creates: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -709,17 +711,31 @@ def _unzip(args: Sequence[str]) -> Writes | None:
 
 
 _IMAGE_EXT = (".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".tif", ".tiff", ".avif", ".heic")
-_GEOMETRY = _fullmatch(r"\d{1,5}(?:x\d{0,5})?%?|x\d{1,5}")
+MAX_SIDE = 8192
+MAX_PERCENT = 400
+MAGICK_LIMITS = ("-limit", "memory", "1GiB", "-limit", "disk", "2GiB")
+
+
+def _geometry(value: str) -> bool:
+    """`50%`（最多 400%）或 `W`、`WxH`、`xH`、`Wx`（每邊最多 8192）；沒有 @（面積）與其他修飾。放大到幾萬像素會吃光記憶體與磁碟。"""
+    if m := re.fullmatch(r"(\d{1,3})%", value):
+        return 0 < int(m[1]) <= MAX_PERCENT
+    m = re.fullmatch(r"(\d{1,5})?(?:x(\d{1,5})?)?", value)
+    sides = [int(v) for v in (m.groups() if m else ()) if v is not None]
+    return bool(sides) and all(0 < v <= MAX_SIDE for v in sides)
+
+
 _MAGICK_VALUED = frozenset({"-resize", "-thumbnail", "-quality", "-background", "-rotate"})
 
 
 def _magick(args: Sequence[str]) -> Writes | None:
     """`magick 輸入 [選項] 輸出`，兩個都是點陣圖副檔名。選項只有縮放、品質、去中繼資料、攤平、背景色（顏色名稱）、旋轉；
-    沒有 -script、-write、-draw、-fx 這類能讀寫別的檔或執行運算的選項。輸出副檔名決定編碼器，所以 msl:、text:、ephemeral: 都寫不出來。"""
+    沒有 -script、-write、-draw、-fx 這類能讀寫別的檔或執行運算的選項。輸出副檔名決定編碼器，所以 msl:、text:、ephemeral: 都寫不出來。
+    一定加 MAGICK_LIMITS：輸入本身可能是解開後幾十 GB 的圖（decompression bomb），超過就失敗而不是吃光記憶體與磁碟。"""
     parsed = _options(
         args, _MAGICK_VALUED | {"-strip", "-flatten", "-auto-orient"}, _MAGICK_VALUED,
         checks={
-            "-resize": _GEOMETRY, "-thumbnail": _GEOMETRY, "-quality": _fullmatch(r"\d{1,3}"),
+            "-resize": _geometry, "-thumbnail": _geometry, "-quality": _fullmatch(r"\d{1,3}"),
             "-background": _fullmatch(r"[A-Za-z]+"), "-rotate": _fullmatch(r"-?\d{1,3}"),
         },
         clusters=False,
@@ -729,17 +745,29 @@ def _magick(args: Sequence[str]) -> Writes | None:
     _, positional = parsed
     if len(positional) != 2 or not all(p.lower().endswith(_IMAGE_EXT) for p in positional):
         return None
-    return Writes(reads=(positional[0],), creates=(positional[1],), beside=tuple(p for p in positional[1:] if _converted(p, positional[0])))
+    return Writes(
+        reads=(positional[0],), creates=(positional[1],), beside=tuple(p for p in positional[1:] if _converted(p, positional[0])), adds=MAGICK_LIMITS,
+    )
 
 
 _MEDIA_EXT = (".mp4", ".mkv", ".webm", ".mov", ".mp3", ".m4a", ".ogg", ".opus", ".flac", ".wav", ".gif")
 _TIME = _fullmatch(r"\d+(?:\.\d+)?|\d{1,2}:\d{2}(?::\d{2})?(?:\.\d+)?")
 _CODEC = _fullmatch(r"[A-Za-z0-9_]+")
 _BITRATE = _fullmatch(r"\d+[kKM]?")
+def _scale(value: str) -> bool:
+    """`scale=W:H`，每邊 1–8192，或 -1／-2（依比例）。"""
+    m = re.fullmatch(r"scale=(-?\d{1,5}):(-?\d{1,5})", value)
+    return m is not None and all(v in (-1, -2) or 0 < v <= MAX_SIDE for v in map(int, m.groups()))
+
+
+def _rate(value: str) -> bool:
+    return re.fullmatch(r"\d{1,3}(?:\.\d+)?", value) is not None and 0 < float(value) <= 120
+
+
 _FFMPEG_CHECKS: dict[str, Callable[[str], bool]] = {
-    "-i": _anything, "-vf": _fullmatch(r"scale=-?\d{1,5}:-?\d{1,5}"),
+    "-i": _anything, "-vf": _scale,
     "-c:v": _CODEC, "-c:a": _CODEC, "-vcodec": _CODEC, "-acodec": _CODEC, "-b:v": _BITRATE, "-b:a": _BITRATE,
-    "-crf": _fullmatch(r"\d{1,2}"), "-r": _fullmatch(r"\d{1,3}(?:\.\d+)?"), "-t": _TIME, "-ss": _TIME, "-preset": _fullmatch(r"[a-z]+"),
+    "-crf": _fullmatch(r"\d{1,2}"), "-r": _rate, "-t": _TIME, "-ss": _TIME, "-preset": _fullmatch(r"[a-z]+"),
 }
 
 
@@ -1113,7 +1141,7 @@ def _allowed(text: str, tokens: list[str], words: list[str], given: Given, home:
         return Shown(text, f"{subject} 不在唯讀清單，也不在可以強制執行的清單上")
     if (refusal := _force_refusal(shape, writes, given, home)) is not None:
         return Shown(text, refusal)
-    return Forceable(text, shape.effect, Argv((name, *writes.adds, *args)))
+    return Forceable(text, shape.effect, Argv((name, *writes.adds, *args)), writes.creates)
 
 
 # 看不見的格式字元（Cf：雙向文字控制、零寬字元）與行、段落分隔字元：顯示的字和執行、貼上的字會不一樣

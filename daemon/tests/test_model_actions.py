@@ -80,6 +80,27 @@ async def test_extraction_shows_and_runs_the_keep_old_files_flag_pod_adds(tmp_pa
     assert ex.calls == [runs.split()]
 
 
+PNG = b"\x89PNG\r\n\x1a\n" + b"\0" * 16
+
+
+@pytest.mark.parametrize(("result", "kept"), [(Result(-9, "", "", timed_out=True), False), (Result(1, "", "boom"), False), (Result(0, "", ""), True)])
+async def test_a_failed_or_timed_out_forced_conversion_leaves_no_partial_output(tmp_path, result, kept):
+    (tmp_path / "a.png").write_bytes(PNG)
+    out = tmp_path / "a.jpg"
+
+    def half_written(argv):
+        out.write_bytes(b"\xff\xd8partial")
+        return result
+
+    ex = FakeExecutor({"magick": half_written})
+    h = harness(tmp_path, FakeServer(propose(f"magick {tmp_path}/a.png {out}")), ex)
+    say = say_of(await h.query(f"把 {tmp_path}/a.png 轉成 jpg"))
+    await h.choose(say.turn, "force")
+    await h.choose(say.turn, "confirm")
+    assert ex.calls and ex.calls[0][:7] == ["magick", "-limit", "memory", "1GiB", "-limit", "disk", "2GiB"]
+    assert out.exists() == kept
+
+
 async def test_cancelling_the_second_confirmation_runs_nothing(tmp_path):
     ex = FakeExecutor()
     h = harness(tmp_path, FakeServer(propose("nmcli radio wifi off")), ex)
