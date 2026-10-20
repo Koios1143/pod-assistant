@@ -4,7 +4,7 @@ LLM 接上了階段二的判斷與 NoMatch 的 fallback。其餘 spec 要用 LLM
 - 階段一召回 → FTS ＋ embedding（語意路不通時只用 FTS）
 - 階段二判斷 → router.decide；規則沒把握（Clarify）時交給 4B Instruct（judge.py）選一個或判定 none，
   同時抽 slot。模型不通時才把前幾名列給使用者選
-- NoMatch → 本地模型直接回答（fallback.py）：閒聊、說明，或提一行指令（檢查過、一律要確認才執行）；
+- NoMatch → 本地模型直接回答（fallback.py）：閒聊、說明，或提一行指令（一律要確認才執行；有警告的先列出警告、再確認一次）；
   還沒有工具與多步驟的 agent 模式。模型不通時照舊說沒有 recipe
 - 從句子抽 slot → slots.from_sentence 只做確定的抽取；模型判斷時一起抽的值經過 slots.accept 才採用；其餘用 ask
 - playbook 的 interpret → 略過；escalate → 列出裁切後的證據，說明本地模型與地堡還沒有接上
@@ -12,7 +12,6 @@ LLM 接上了階段二的判斷與 NoMatch 的 fallback。其餘 spec 要用 LLM
 """
 
 import asyncio
-import contextlib
 import logging
 import os
 import re
@@ -119,7 +118,7 @@ class AnswerNote:
 @dataclass(frozen=True)
 class ModelCommand:
     """NoMatch 時本地模型提的一行指令。沒有 recipe，所以不走 Proposal（slot、after、playbook 都沒有）。
-    text 是顯示給使用者的原文，▸ 複製 放進剪貼簿的就是它。"""
+    text 是顯示給使用者的指令，▸ 複製 放進剪貼簿的就是它；能執行的指令，它就是要執行的 command.display()。"""
 
     query: str
     context: Mapping[str, Any]
@@ -129,43 +128,33 @@ class ModelCommand:
 
 @dataclass(frozen=True)
 class ModelProposal:
-    """vet 判 Ready：白名單上的唯讀用法，▸ 執行 以 argv 執行、不經 shell。text 是 argv 的顯示（~/ 已展開）。"""
+    """vet 判 Ready（warnings 是空的）或 Warned。Ready：▸ 執行 直接執行；Warned：▸ 執行… 先列出完整指令與每一條警告，
+    再確認一次（ConfirmWithWarnings）。source 是模型寫的原文：確認時用它、同一句話與情境再 vet 一次。"""
 
     cmd: ModelCommand
-    argv: Argv
-    explained: bool = False
-
-
-@dataclass(frozen=True)
-class ModelForceable:
-    """vet 判 Forceable：FORCEABLE 白名單上的寫入用法。沒有 ▸ 執行，只有 ▸ 強制執行…，要再確認一次（ForceConfirm）。
-    creates：會新建的檔案，執行失敗時刪掉。
-    source：模型寫的指令原文。確認時用它、句子與情境再 vet 一次，提案後路徑變了就不執行。"""
-
-    cmd: ModelCommand
-    argv: Argv
-    explained: bool = False
-    creates: tuple[str, ...] = ()
+    command: Command
+    warnings: tuple[str, ...] = ()
     source: str = ""
+    explained: bool = False
 
 
 @dataclass(frozen=True)
-class ModelShown:
-    """其餘的 vet 結果（root、破壞性、私密資料、模型自己填的值、shell 語法……）：永遠不執行，只能複製、看解說。"""
+class ConfirmWithWarnings:
+    """選了 ▸ 執行… 之後的第二次確認：▸ 取消 ▸ 確定執行。"""
+
+    target: ModelProposal
+
+
+@dataclass(frozen=True)
+class ModelCopyOnly:
+    """daemon 裡跑不起來的指令（root、互動式、沒裝、無法解析）：只能複製、看解說。"""
 
     cmd: ModelCommand
     explained: bool = False
 
 
-@dataclass(frozen=True)
-class ForceConfirm:
-    """選了 ▸ 強制執行… 之後的第二次確認：顯示完整的 argv，▸ 確定執行 才執行。"""
-
-    target: ModelForceable
-
-
-ModelPending = ModelProposal | ModelForceable | ModelShown
-Pending = Proposal | ClarifyChoice | AnswerNote | ModelPending | ForceConfirm
+ModelPending = ModelProposal | ModelCopyOnly
+Pending = Proposal | ClarifyChoice | AnswerNote | ModelPending | ConfirmWithWarnings
 
 
 @dataclass(frozen=True)
@@ -240,29 +229,28 @@ def options_for(pending: Pending) -> list[Option]:
             return opts + [Option(id="cancel", label="取消")]
         case AnswerNote():
             return [Option(id="explain", label="解說"), Option(id="ok", label="了解")]
-        case ModelProposal(cmd=cmd, explained=explained):
-            return [Option(id="run", label="執行"), COPY, *_explain_option(cmd, explained), Option(id="cancel", label="取消")]
-        case ModelForceable(cmd=cmd, explained=explained):
-            return [COPY, Option(id="force", label="強制執行…"), *_explain_option(cmd, explained), Option(id="ok", label="了解")]
-        case ModelShown(cmd=cmd, explained=explained):
+        case ModelProposal(cmd=cmd, warnings=warnings, explained=explained):
+            run = Option(id="run", label="執行…" if warnings else "執行")
+            return [run, COPY, *_explain_option(cmd, explained), Option(id="cancel", label="取消")]
+        case ModelCopyOnly(cmd=cmd, explained=explained):
             copy = [COPY] if fb.copyable(cmd.text) else []
             return [*copy, *_explain_option(cmd, explained), Option(id="ok", label="了解")]
-        case ForceConfirm():
+        case ConfirmWithWarnings():
             # 取消在前：UI 每次都停在第一個選項，多按一下 Enter 只會取消
             return [Option(id="cancel", label="取消"), Option(id="confirm", label="確定執行")]
 
 
 COPY = Option(id="copy", label="複製")
-CHANGED_SINCE_PROPOSAL = "目的地或輸出檔在提案後有變動，為了安全不執行。請重新提出要求。"
-FORCE_QUESTION = "這個指令不在唯讀清單，可能會寫入或改變系統。確定要執行嗎？"
+CONFIRM_QUESTION = "確定執行嗎？"
+CHANGED_SINCE_PROPOSAL = "提案之後檢查的結果變了，多了新的警告，請再確認一次。"
 
 
 def _explain_option(cmd: ModelCommand, explained: bool) -> list[Option]:
     return [Option(id="explain", label="解說")] if cmd.explain is not None and not explained else []
 
 
-def _model_options_worth_showing(pending: ModelShown) -> bool:
-    """只剩「了解」的 ModelShown（不能複製、沒有解說）不必停下來等使用者選。"""
+def _model_options_worth_showing(pending: ModelCopyOnly) -> bool:
+    """只剩「了解」的 ModelCopyOnly（不能複製、沒有解說）不必停下來等使用者選。"""
     return fb.copyable(pending.cmd.text) or pending.cmd.explain is not None
 
 
@@ -336,12 +324,12 @@ def _fallback_json(advice: fb.Advice | fb.FallbackFailure | None, vetted: fb.Vet
 
 
 def _vet(command: str, has_command: Callable[[str], bool], said: str, context: Mapping[str, Any]) -> fb.Vetted:
-    """vet 檢查的是模型的輸出（跨過系統邊界的資料）：它出錯也只能讓指令變成只顯示，不能讓這一輪失敗、少了路由紀錄。"""
+    """vet 檢查的是模型的輸出（跨過系統邊界的資料）：它出錯也只能讓指令變成只能複製，不能讓這一輪失敗、少了路由紀錄。"""
     try:
         return fb.vet(command, has_command, said, context)
     except Exception:
         log.exception("vet failed on the model's command %r", command[:200])
-        return fb.Shown(command, "檢查指令時出錯")
+        return fb.CopyOnly(command, "error", "檢查指令時出錯")
 
 
 class RouterBrain:
@@ -495,31 +483,19 @@ class RouterBrain:
         explain = Explain(concept=MODEL_EXPLAIN + advice.explain) if advice.explain else None
         if vetted is None:
             return AwaitingChoice(turn, AnswerNote(explain)) if explain else Idle()
-        cmd = ModelCommand(q.text, q.context or {}, vetted.command.display() if isinstance(vetted, fb.Ready | fb.Forceable) else vetted.text, explain)
         match vetted:
-            case fb.Ready(command=argv):
-                reply.add("proposal", f"執行 {argv.display()}")
-                return AwaitingChoice(turn, ModelProposal(cmd, argv))
-            case fb.Forceable(reason=reason, command=argv, creates=creates):
-                reply.add("report", f"這個指令 Pod 不會直接執行（{reason}）；可以複製，或選「強制執行…」再確認一次。指令：{argv.display()}")
-                return AwaitingChoice(turn, ModelForceable(cmd, argv, creates=creates, source=advice.command or ""))
-            case fb.Manual(text=text, root=True):
-                self._manual(reply, (Shell(text),))
-            case fb.Manual(text=text, reason=reason):
-                reply.add("alert", f"{reason}，Pod 不會代為執行。完整指令：{text}")
-                reply.add("report", "確定要做的話，請先看懂每個參數，再自己在終端機執行。")
-            case fb.Missing(text=text, program=program):
-                reply.add("report", f"這個作法要用到 {program}，目前在 PATH 上找不到，需要先安裝提供它的套件。指令僅供參考：{text}")
-            case fb.Interactive(text=text, program=program):
-                reply.add("report", f"{program} 是互動式程式，要在終端機裡開，Pod 沒辦法代為執行。指令：{text}")
-            case fb.Invented(text=text, value=value):
-                reply.add("report", f"指令裡的「{value}」是模型自己填的，句子與情境裡沒有，Pod 不會執行。指令僅供參考：{text}")
-            case fb.Unparsable(text=text, reason=reason):
-                reply.add("alert", f"模型給的指令無法解析（{reason}），Pod 不會執行：{text}")
-            case fb.Shown(text=text, reason=reason):
-                reply.add("report", f"這個指令 Pod 不會代為執行（{reason}），可以自己複製到終端機確認後再跑。指令：{text}")
-        shown = ModelShown(cmd)
-        return AwaitingChoice(turn, shown) if _model_options_worth_showing(shown) else Idle()
+            case fb.Ready(command=command) | fb.Warned(command=command):
+                warnings = vetted.warnings if isinstance(vetted, fb.Warned) else ()
+                cmd = ModelCommand(q.text, q.context or {}, command.display(), explain)
+                reply.add("proposal", f"執行 {command.display()}")
+                if warnings:
+                    reply.add("report", f"這個指令有 {len(warnings)} 項要注意的地方；選「執行…」會先列出警告，再確認一次。")
+                return AwaitingChoice(turn, ModelProposal(cmd, command, warnings, source=advice.command or ""))
+            case fb.CopyOnly(text=text, gate=gate, reason=reason):
+                tail = "可以複製到終端機自己執行" if fb.copyable(text) else "也不提供複製"
+                reply.add("alert" if gate in ("root", "unparsable", "error") else "report", f"{reason}。Pod 沒辦法代為執行，{tail}。指令：{text}")
+                shown = ModelCopyOnly(ModelCommand(q.text, q.context or {}, text, explain))
+                return AwaitingChoice(turn, shown) if _model_options_worth_showing(shown) else Idle()
 
     async def _handle(
         self, turn: str, reply: Reply, recipe: RecipeBase, q: Query, seed: Values | None = None, judged: Values | None = None,
@@ -586,17 +562,14 @@ class RouterBrain:
                 if option == "run":
                     return await self._execute(turn, reply, p)
                 return None
-            case ModelProposal() | ModelForceable() | ModelShown() as mp:
+            case ModelProposal() | ModelCopyOnly() as mp:
                 return await self._choose_model(turn, reply, mp, option)
-            case ForceConfirm(target=target):
+            case ConfirmWithWarnings(target=target):
                 if option == "cancel":
                     reply.add("report", "已取消。")
                     return Idle()
                 if option == "confirm":
-                    if not self._unchanged_since_proposal(target):
-                        reply.add("alert", CHANGED_SINCE_PROPOSAL)
-                        return Idle()
-                    return await self._execute_model(reply, target.cmd, target.argv, forced=True, creates=target.creates)
+                    return await self._confirm_model(turn, reply, target)
                 return None
             case AnswerNote(explain=explain):
                 if option == "explain":
@@ -693,12 +666,12 @@ class RouterBrain:
 
     def _log_action(
         self, recipe_id: str, trust: str, query: str, cmd: Command, cwd: Path, result: Result, level: RiskLevel, undo: list[str] | None,
-        forced: bool = False,
+        warnings: tuple[str, ...] = (),
     ) -> None:
         self.log.append(
             ActionRecord(
                 ts=ActionRecord.now(), recipe=recipe_id, trust=trust, query=query,
-                argv=cmd.argv(), cwd=str(cwd), exit=result.exit, risk=level, undo=undo, forced=forced,
+                argv=cmd.argv(), cwd=str(cwd), exit=result.exit, risk=level, undo=undo, confirmed_with_warnings=list(warnings),
             )
         )
 
@@ -715,7 +688,7 @@ class RouterBrain:
                 await self._copy(reply, mp.cmd.text)
                 return Idle()
             case "explain":
-                full = mp.argv if isinstance(mp, (ModelProposal, ModelForceable)) else Shell(mp.cmd.text)
+                full = mp.command if isinstance(mp, ModelProposal) else Shell(mp.cmd.text)
                 for line in explain_lines(mp.cmd.explain, (full,), include_concept=True):
                     reply.add("report", line)
                 if isinstance(mp, ModelProposal):
@@ -723,20 +696,34 @@ class RouterBrain:
                 return AwaitingChoice(turn, replace(mp, explained=True))
             case "run":
                 assert isinstance(mp, ModelProposal)
-                return await self._execute_model(reply, mp.cmd, mp.argv, forced=False)
-            case "force":
-                assert isinstance(mp, ModelForceable)
-                reply.add("report", f"完整指令：{mp.argv.display()}")
-                reply.add("alert", FORCE_QUESTION)
-                return AwaitingChoice(turn, ForceConfirm(mp))
+                if not mp.warnings:
+                    return await self._execute_model(reply, mp)
+                self._ask_with_warnings(reply, mp)
+                return AwaitingChoice(turn, ConfirmWithWarnings(mp))
         return None
 
-    def _unchanged_since_proposal(self, target: ModelForceable) -> bool:
-        """提案時的檢查看的是當時的檔案系統（輸出檔還不存在、目的地沒有符號連結）；確認時用同一句話、同一份情境再檢查一次，
-        還是 Forceable 而且 argv、creates 一模一樣才執行。"""
+    def _ask_with_warnings(self, reply: Reply, mp: ModelProposal) -> None:
+        reply.add("report", f"完整指令：{mp.command.display()}")
+        for w in mp.warnings:
+            reply.add("alert", w)
+        reply.add("query", CONFIRM_QUESTION)
+
+    async def _confirm_model(self, turn: str, reply: Reply, target: ModelProposal) -> TaskState:
+        """提案時的警告看的是當時的檔案系統（輸出檔還不存在……）。確定執行時用同一段原文、同一句話與情境再 vet 一次：
+        指令相同、警告沒有比給使用者看過的多，才執行；多了新的警告就列出來再問一次；變成跑不起來就照實說。"""
         cmd = target.cmd
-        v = _vet(target.source, self.executor.has_command, cmd.query, cmd.context)
-        return isinstance(v, fb.Forceable) and v.command == target.argv and v.creates == target.creates
+        match _vet(target.source, self.executor.has_command, cmd.query, cmd.context):
+            case fb.Ready(command=command) | fb.Warned(command=command) as v:
+                warnings = v.warnings if isinstance(v, fb.Warned) else ()
+                if command == target.command and set(warnings) <= set(target.warnings):
+                    return await self._execute_model(reply, target)
+                again = replace(target, cmd=replace(cmd, text=command.display()), command=command, warnings=warnings)
+                reply.add("alert", CHANGED_SINCE_PROPOSAL)
+                self._ask_with_warnings(reply, again)
+                return AwaitingChoice(turn, ConfirmWithWarnings(again))
+            case fb.CopyOnly(reason=reason):
+                reply.add("alert", f"提案之後情況變了，現在沒辦法執行（{reason}）。")
+                return Idle()
 
     async def _copy(self, reply: Reply, text: str) -> None:
         """wl-copy 以 argv 收到指令原文，不經 shell；`--` 之後的字不會被當成選項。"""
@@ -751,17 +738,14 @@ class RouterBrain:
             if result.stderr.strip():
                 reply.add("report", "錯誤訊息的最後幾行：\n" + _tail(result.stderr, EVIDENCE_LINES))
 
-    async def _execute_model(self, reply: Reply, cmd: ModelCommand, argv: Argv, forced: bool, creates: tuple[str, ...] = ()) -> TaskState:
-        """白名單上的唯讀用法記 risk read；強制執行的記 write 與 forced。trust 一律 draft。
-        失敗或逾時時，刪掉這次執行才出現的輸出檔（creates 裡執行前不存在的），不留下寫一半的檔案。"""
-        cwd = base_dir(cmd.context)
-        fresh = [p for p in creates if not os.path.lexists(p)]
-        result = await self._run(argv, cwd, DEFAULT_TIMEOUT)
-        self._log_action(MODEL_RECIPE_ID, "draft", cmd.query, argv, cwd, result, "write" if forced else "read", None, forced=forced)
+    async def _execute_model(self, reply: Reply, mp: ModelProposal) -> TaskState:
+        """執行的就是顯示的 command。trust 一律 draft；Ready 記 risk read，有警告的記 write（不知道它會做什麼，寧可記成會寫入）
+        與給使用者看過的警告。"""
+        cwd = base_dir(mp.cmd.context)
+        result = await self._run(mp.command, cwd, DEFAULT_TIMEOUT)
+        level: RiskLevel = "write" if mp.warnings else "read"
+        self._log_action(MODEL_RECIPE_ID, "draft", mp.cmd.query, mp.command, cwd, result, level, None, warnings=mp.warnings)
         if not result.ok:
-            for p in fresh:
-                with contextlib.suppress(FileNotFoundError, IsADirectoryError):
-                    os.unlink(p)
             self._failure(reply, "say", result)
             return Idle()
         reply.add("report", "已執行完成。")

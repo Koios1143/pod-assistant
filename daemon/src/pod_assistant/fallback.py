@@ -1,9 +1,9 @@
 """沒有 recipe 符合時（NoMatch）改由本地模型回答：一次約束成 JSON 的呼叫，沒有工具、不會自己執行任何東西。
 
 - 輸出三種：chat（閒聊，Pod 的口吻）、answer（說明作法或是什麼）、propose（一行 shell 指令）
-- 模型的輸出是**不可信的輸入**：說的話一律經過 OpenCC s2twp；propose 的指令要先過 `vet`：只有白名單上的
-  唯讀用法（ip addr show、nmcli device wifi list……）才會變成需要按「執行」的提案，以 argv 執行；FORCEABLE 白名單上的
-  寫入用法（nmcli radio wifi off、tar -x……）要再確認一次才執行；其餘只顯示並說明理由
+- 模型的輸出是**不可信的輸入**：說的話一律經過 OpenCC s2twp；propose 的指令要先過 `vet`：READ_ONLY 白名單上、沒有警告的唯讀用法
+  （ip addr show、nmcli device wifi list……）選一次「執行」就以 argv 執行；其餘 daemon 跑得起來的先列出警告、再確認一次
+  （有 shell 語法就以 sh -c 照原文執行）；要密碼、要終端機、沒裝、無法解析的只能複製
 - 指令本身不經過 s2twp：要執行的字串必須和顯示給使用者看的完全相同
 - 學習迴圈（「要記錄成 recipe 嗎」）之後接在 brain 處理 propose 執行成功的地方，這裡不做
 """
@@ -14,7 +14,6 @@ import logging
 import os
 import re
 import shlex
-import stat
 import time
 import unicodedata
 from collections.abc import Callable, Mapping, Sequence
@@ -25,7 +24,7 @@ from typing import Any, Literal, Protocol
 from . import overlay
 from .conversation import Exchange, estimate_tokens, history_messages, user_content
 from .enrich import taiwan_text
-from .executor import Argv
+from .executor import Argv, Command, Shell
 from .judge import JudgeError, Transport, context_lines, http_transport
 from .protocol import Segment
 from .recipe import RecipeBase
@@ -290,76 +289,42 @@ class FallbackLeg:
 
 # ---- 檢查模型提的指令 -------------------------------------------------------------
 #
-# 只有白名單上的用法能執行：READ_ONLY 的唯讀用法是提案，FORCEABLE 的寫入用法要確認兩次；其餘的分類只決定顯示時說什麼理由。
-# 黑名單補不完（反引號、find -exec、python -c、>> 寫進 ~/.ssh……，2026-10-20 的安全檢視），所以它們不決定能不能執行。
+# 2026-10-21 使用者決定：使用者確認之後，模型提的任何指令都可以執行，shell 語法也可以；複製到終端機是同樣的風險、多一點麻煩。
+# 所以檢查不擋，只產生警告：READ_ONLY 白名單上、沒有任何警告的用法確認一次就執行（Ready）；其餘 daemon 跑得起來的
+# 先列出警告、再確認一次（Warned）；daemon 跑不起來的（要密碼、要終端機、沒裝、無法解析）只能複製（CopyOnly）。
+# 白名單仍然決定「確認一次」：黑名單補不完（2026-10-20 的四次安全檢視），所以警告只會多、不會讓指令少確認一次。
 
 
 @dataclass(frozen=True)
 class Ready:
-    """白名單上的唯讀用法，以 argv 執行、不經 shell；一律要使用者按「執行」。"""
+    """READ_ONLY 白名單上的唯讀用法，沒有任何警告：以 argv 執行、不經 shell，使用者選一次「執行」。"""
 
     command: Argv
 
 
 @dataclass(frozen=True)
-class Manual:
-    """只顯示完整指令並警告。root：需要 root 權限；其餘是會刪除資料、碰到私密資料之類的理由。"""
+class Warned:
+    """daemon 跑得起來，但不是確認過的唯讀用法，或有警告。command 是要執行的：單純的 argv 是 Argv（開頭的 ~/ 已展開），
+    有 shell 語法是 Shell（`sh -c` 照原文）；提案、確認、複製顯示的都是 command.display()。warnings 不會是空的。"""
 
-    text: str
-    reason: str
-    root: bool
+    command: Command
+    warnings: tuple[str, ...]
 
 
-@dataclass(frozen=True)
-class Missing:
-    text: str
-    program: str
+CopyGate = Literal["root", "interactive", "missing", "unparsable", "error"]
 
 
 @dataclass(frozen=True)
-class Interactive:
-    """全螢幕或等輸入的程式：executor 的 stdin 是 /dev/null、沒有終端機，跑了只會失敗或卡到逾時。"""
+class CopyOnly:
+    """daemon 裡跑不起來：root（要輸入密碼，沒有終端機）、interactive（要終端機）、missing（沒裝）、unparsable、error（檢查出錯）。
+    只能複製（copyable 時）與看解說。reason 是給使用者看的理由。"""
 
     text: str
-    program: str
-
-
-@dataclass(frozen=True)
-class Invented:
-    """指令裡有模型自己填的值：佔位符，或句子與情境裡沒有、也不存在的網址、IP、路徑（同 judge 的 slot 檢查）。"""
-
-    text: str
-    value: str
-
-
-@dataclass(frozen=True)
-class Unparsable:
-    text: str
+    gate: CopyGate
     reason: str
 
 
-@dataclass(frozen=True)
-class Forceable:
-    """FORCEABLE 上的寫入用法，路徑也都過關：使用者選「強制執行…」再確認一次才執行（§12）。
-    reason 是這個用法會做什麼（WriteShape.effect）；command 是要執行的 argv（開頭的 ~/ 已展開，加上 Writes.adds），提案、確認、複製顯示的都是它。
-    creates：會新建的檔案；執行失敗或逾時就刪掉還沒寫完的那個。"""
-
-    text: str
-    reason: str
-    command: Argv
-    creates: tuple[str, ...] = ()
-
-
-@dataclass(frozen=True)
-class Shown:
-    """不在任何白名單上：用到 shell 語法、重新導向、程式帶路徑、會執行另一段程式碼的程式（直譯器、xargs……），
-    或是 READ_ONLY、FORCEABLE 都沒有的用法，或 FORCEABLE 的用法但路徑不過關（受保護的位置、只出現在情境裡……）。"""
-
-    text: str
-    reason: str
-
-
-Vetted = Ready | Forceable | Manual | Missing | Interactive | Invented | Unparsable | Shown
+Vetted = Ready | Warned | CopyOnly
 
 
 def _anything(_: str) -> bool:
@@ -585,285 +550,6 @@ READ_ONLY: dict[str, Shape | Callable[[Sequence[str]], bool]] = {
     ),
 }
 
-@dataclass(frozen=True)
-class Writes:
-    """一個可以強制執行的用法會碰到的路徑。reads：讀的檔案；creates：新建的檔案（不能已經存在，強制執行不覆寫）；
-    into：會寫進去的目錄（mkdir 建的、tar -C、unzip -d），底下的檔名由封存檔決定。
-    beside：creates、into 裡跟著讀的檔案走的路徑（封存檔所在的目錄、轉檔輸出在輸入旁邊且檔名以輸入的主檔名開頭），使用者不必另外說出來。
-    adds：Pod 一定加在程式名稱後面的選項（tar -k、unzip -n），確認時顯示的指令就含有它們。"""
-
-    reads: tuple[str, ...] = ()
-    creates: tuple[str, ...] = ()
-    into: tuple[str, ...] = ()
-    beside: tuple[str, ...] = ()
-    adds: tuple[str, ...] = ()
-
-
-@dataclass(frozen=True)
-class WriteShape:
-    """FORCEABLE 的一項。parse：參數符合這個用法時回傳會碰到的路徑，否則 None。effect：顯示給使用者的「會做什麼」。
-    content：讀的檔案開頭要符合的格式；副檔名騙不了解碼器，ImageMagick 與 ffmpeg 都依內容選解碼器（MVG、HLS 播放清單會讀別的檔或連網）。"""
-
-    parse: Callable[[Sequence[str]], Writes | None]
-    effect: str
-    content: Callable[[bytes], bool] | None = None
-    single: Callable[[bytes], bool] | None = None
-
-
-def _options(
-    args: Sequence[str], flags: frozenset[str], valued: frozenset[str] = frozenset(), checks: Mapping[str, Callable[[str], bool]] | None = None,
-    clusters: bool = True,
-) -> tuple[list[tuple[str, str]], list[str]] | None:
-    """把參數拆成（選項, 值）與位置參數；有清單外的選項、帶值選項沒有值、值沒通過檢查、或出現 `--` 時回傳 None。不帶值的選項，值是空字串。"""
-    opts: list[tuple[str, str]] = []
-    positional: list[str] = []
-    i = 0
-    while i < len(args):
-        a = args[i]
-        i += 1
-        if a == "--":
-            return None
-        if not a.startswith("-") or a == "-":
-            positional.append(a)
-            continue
-        found: list[tuple[str, str | None]] = []
-        if a.startswith("--") or not clusters:
-            name, eq, value = a.partition("=")
-            found.append((name, value if eq else None))
-        else:
-            for j, c in enumerate(a[1:], start=1):
-                if f"-{c}" in valued:
-                    found.append((f"-{c}", a[j + 1 :] or None))
-                    break
-                found.append((f"-{c}", None))
-        for flag, value in found:
-            if flag not in flags:
-                return None
-            if flag in valued:
-                if value is None:
-                    if i >= len(args):
-                        return None
-                    value = args[i]
-                    i += 1
-                if not (checks or {}).get(flag, _anything)(value):
-                    return None
-            elif value is not None:
-                return None
-            opts.append((flag, value or ""))
-    return opts, positional
-
-
-def _values(opts: list[tuple[str, str]], *names: str) -> list[str]:
-    return [v for f, v in opts if f in names]
-
-
-def _norm(path: str) -> str:
-    """比對用的絕對路徑：連續的 / 併成一個（normpath 會留下開頭的 //），再解開 . 與 ..。"""
-    return os.path.normpath(re.sub("/+", "/", path))
-
-
-ARCHIVE_EXT = (".tar.gz", ".tar.bz2", ".tar.xz", ".tar.zst", ".tgz", ".tbz2", ".txz", ".tar", ".zip")
-
-
-def _next_to(directory: str, archive: str) -> bool:
-    """解壓縮只能解在封存檔所在的目錄，或那個目錄底下以封存檔命名的子目錄（a.tar.gz → a）：目的地跟著使用者說的檔案走，不是模型選的別處。"""
-    parent, name = os.path.split(_norm(archive))
-    stems = [name[: -len(ext)] for ext in ARCHIVE_EXT if name.lower().endswith(ext) and len(name) > len(ext)]
-    return _norm(directory) in {parent, *(os.path.join(parent, stem) for stem in stems[:1])}
-
-
-def _converted(output: str, source: str) -> bool:
-    """轉檔的輸出在輸入旁邊、檔名以輸入的主檔名開頭（a.png → a.jpg、a-small.webp）。"""
-    out, src = _norm(output), _norm(source)
-    return os.path.dirname(out) == os.path.dirname(src) and os.path.basename(out).startswith(Path(src).stem)
-
-
-def _switch(*shapes: tuple[str, ...]) -> Callable[[Sequence[str]], Writes | None]:
-    """每個位置固定是幾個字之一的開關型用法（nmcli radio wifi off）：沒有選項、沒有路徑。"""
-    def parse(args: Sequence[str]) -> Writes | None:
-        return Writes() if len(args) == len(shapes) and all(a in s for a, s in zip(args, shapes)) else None
-    return parse
-
-
-def _tar(args: Sequence[str]) -> Writes | None:
-    """`tar -x[zjJv]f 封存檔 -C 目錄`，只有解開。沒有任何長選項（--to-command、--checkpoint-action=exec、
-    --use-compress-program 都會執行別的程式），沒有 -I、-T、-P。-C 一定要寫：不寫就解到 Pod 的工作目錄，那是情境給的。
-    不收 -c：打包能把整個家目錄、~/.config、瀏覽器設定檔包成一個 0644 的檔案（第三次安全檢視），打包請複製指令自己跑。
-    一定加 -k（--keep-old-files）：目的地已有的檔案不覆寫。"""
-    parsed = _options(args, _flag_set("x z j J v f C k"), _flag_set("f C"))
-    if parsed is None:
-        return None
-    opts, positional = parsed
-    archives, dirs = _values(opts, "-f"), _values(opts, "-C")
-    if "-x" not in {f for f, _ in opts} or len(archives) != 1 or positional or len(dirs) != 1 or not _next_to(dirs[0], archives[0]):
-        return None
-    return Writes(reads=(archives[0],), into=(dirs[0],), beside=(dirs[0],), adds=() if "-k" in {f for f, _ in opts} else ("-k",))
-
-
-def _unzip(args: Sequence[str]) -> Writes | None:
-    """`unzip [-q] [-n] 檔案 -d 目錄`。不收 -o（不問就覆寫）；-d 一定要寫，理由同 tar -C。一定加 -n：已有的檔案不覆寫。"""
-    parsed = _options(args, _flag_set("q n d"), _flag_set("d"))
-    if parsed is None:
-        return None
-    opts, positional = parsed
-    dirs = _values(opts, "-d")
-    if len(positional) != 1 or len(dirs) != 1 or not _next_to(dirs[0], positional[0]):
-        return None
-    return Writes(reads=(positional[0],), into=(dirs[0],), beside=(dirs[0],), adds=() if "-n" in {f for f, _ in opts} else ("-n",))
-
-
-_IMAGE_EXT = (".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".tif", ".tiff", ".avif", ".heic")
-MAX_SIDE = 8192
-MAX_PERCENT = 400
-MAGICK_LIMITS = ("-limit", "memory", "1GiB", "-limit", "disk", "2GiB")
-
-
-def _geometry(value: str) -> bool:
-    """`50%`（最多 400%）或 `W`、`WxH`、`xH`、`Wx`（每邊最多 8192）；沒有 @（面積）與其他修飾。放大到幾萬像素會吃光記憶體與磁碟。"""
-    if m := re.fullmatch(r"(\d{1,3})%", value):
-        return 0 < int(m[1]) <= MAX_PERCENT
-    m = re.fullmatch(r"(\d{1,5})?(?:x(\d{1,5})?)?", value)
-    sides = [int(v) for v in (m.groups() if m else ()) if v is not None]
-    return bool(sides) and all(0 < v <= MAX_SIDE for v in sides)
-
-
-_MAGICK_VALUED = frozenset({"-resize", "-thumbnail", "-quality", "-background", "-rotate"})
-
-
-def _magick(args: Sequence[str]) -> Writes | None:
-    """`magick 輸入 [選項] 輸出`，兩個都是點陣圖副檔名。選項只有縮放、品質、去中繼資料、攤平、背景色（顏色名稱）、旋轉；
-    沒有 -script、-write、-draw、-fx 這類能讀寫別的檔或執行運算的選項。輸出副檔名決定編碼器，所以 msl:、text:、ephemeral: 都寫不出來。
-    一定加 MAGICK_LIMITS：輸入本身可能是解開後幾十 GB 的圖（decompression bomb），超過就失敗而不是吃光記憶體與磁碟。"""
-    parsed = _options(
-        args, _MAGICK_VALUED | {"-strip", "-flatten", "-auto-orient"}, _MAGICK_VALUED,
-        checks={
-            "-resize": _geometry, "-thumbnail": _geometry, "-quality": _fullmatch(r"\d{1,3}"),
-            "-background": _fullmatch(r"[A-Za-z]+"), "-rotate": _fullmatch(r"-?\d{1,3}"),
-        },
-        clusters=False,
-    )
-    if parsed is None:
-        return None
-    _, positional = parsed
-    if len(positional) != 2 or not all(p.lower().endswith(_IMAGE_EXT) for p in positional):
-        return None
-    return Writes(
-        reads=(positional[0],), creates=(positional[1],), beside=tuple(p for p in positional[1:] if _converted(p, positional[0])), adds=MAGICK_LIMITS,
-    )
-
-
-_MEDIA_EXT = (".mp4", ".mkv", ".webm", ".mov", ".mp3", ".m4a", ".ogg", ".opus", ".flac", ".wav", ".gif")
-_TIME = _fullmatch(r"\d+(?:\.\d+)?|\d{1,2}:\d{2}(?::\d{2})?(?:\.\d+)?")
-_CODEC = _fullmatch(r"[A-Za-z0-9_]+")
-_BITRATE = _fullmatch(r"\d+[kKM]?")
-def _scale(value: str) -> bool:
-    """`scale=W:H`，每邊 1–8192，或 -1／-2（依比例）。"""
-    m = re.fullmatch(r"scale=(-?\d{1,5}):(-?\d{1,5})", value)
-    return m is not None and all(v in (-1, -2) or 0 < v <= MAX_SIDE for v in map(int, m.groups()))
-
-
-def _rate(value: str) -> bool:
-    return re.fullmatch(r"\d{1,3}(?:\.\d+)?", value) is not None and 0 < float(value) <= 120
-
-
-_FFMPEG_CHECKS: dict[str, Callable[[str], bool]] = {
-    "-i": _anything, "-vf": _scale,
-    "-c:v": _CODEC, "-c:a": _CODEC, "-vcodec": _CODEC, "-acodec": _CODEC, "-b:v": _BITRATE, "-b:a": _BITRATE,
-    "-crf": _fullmatch(r"\d{1,2}"), "-r": _rate, "-t": _TIME, "-ss": _TIME, "-preset": _fullmatch(r"[a-z]+"),
-}
-
-
-def _ffmpeg(args: Sequence[str]) -> Writes | None:
-    """`ffmpeg -i 輸入 [選項] 輸出`，一個輸入、一個輸出。濾鏡只有 scale（movie=、drawtext=textfile= 會讀別的檔）；
-    不收 -f（輸出副檔名決定 muxer，hls、segment 這類會寫出別的檔的 muxer 就選不到）、-y（覆寫）、-map、-filter_complex。
-    輸入輸出都要是絕對路徑，所以 http:、tcp:、pipe:、concat: 這些協定寫不進來。"""
-    parsed = _options(args, frozenset(_FFMPEG_CHECKS) | {"-an", "-vn", "-sn", "-hide_banner"}, frozenset(_FFMPEG_CHECKS), _FFMPEG_CHECKS, clusters=False)
-    if parsed is None:
-        return None
-    opts, positional = parsed
-    inputs = _values(opts, "-i")
-    if len(inputs) != 1 or len(positional) != 1 or not positional[0].lower().endswith(_MEDIA_EXT):
-        return None
-    return Writes(reads=(inputs[0],), creates=(positional[0],), beside=tuple(p for p in positional if _converted(p, inputs[0])))
-
-
-def _mkdir(args: Sequence[str]) -> Writes | None:
-    """`mkdir [-p] [-v] 目錄…`。不收 -m（權限）。"""
-    parsed = _options(args, _flag_set("p v"))
-    if parsed is None or not parsed[1]:
-        return None
-    return Writes(into=tuple(parsed[1]))
-
-
-def _raster(head: bytes) -> bool:
-    return head.startswith((b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff", b"GIF87a", b"GIF89a", b"BM", b"II*\x00", b"MM\x00*")) or (
-        head[:4] == b"RIFF" and head[8:12] == b"WEBP"
-    ) or head[4:12] in (b"ftypavif", b"ftypheic", b"ftypheix", b"ftypmif1")
-
-
-def _single_frame(head: bytes) -> bool:
-    """只有 JPEG、BMP 與沒有 acTL 的 PNG 確定是單張。GIF、TIFF、WebP、HEIF／AVIF 可以裝多張；APNG 的 acTL 一定在第一個 IDAT 前，
-    順著區塊讀到 IDAT 都沒看到才算單張，讀不到 IDAT 也當成不確定。"""
-    if head.startswith((b"\xff\xd8\xff", b"BM")):
-        return True
-    if not head.startswith(b"\x89PNG\r\n\x1a\n"):
-        return False
-    pos = 8
-    while pos + 8 <= len(head):
-        kind = head[pos + 4 : pos + 8]
-        if kind == b"acTL":
-            return False
-        if kind in (b"IDAT", b"IEND"):
-            return True
-        pos += 12 + int.from_bytes(head[pos : pos + 4], "big")
-    return False
-
-
-def _media(head: bytes) -> bool:
-    return head.startswith((b"\x1a\x45\xdf\xa3", b"OggS", b"fLaC", b"ID3", b"\xff\xfb", b"\xff\xf3", b"\xff\xf2", b"GIF8")) or (
-        head[:4] == b"RIFF" and head[8:12] in (b"WAVE", b"AVI ")
-    ) or head[4:8] == b"ftyp"
-
-
-# 白名單之外、使用者確認兩次就能執行的用法（§12「複製與強制執行」）。和 READ_ONLY 一樣是白名單：不在這裡的一律只顯示。
-# 第一版是「READ_ONLY 以外的單純 argv 都能強制執行」，等於黑名單，2026-10-20 的安全檢視列出 65 個能強制執行的繞過
-# （systemd-run、hyprctl dispatch exec、git -c core.pager=…、curl -o ~/.bashrc…）。每一項都要寫出為什麼安全：
-FORCEABLE: dict[str, WriteShape] = {
-    # 開關無線電：只改 NetworkManager／rfkill 的狀態，再下一次相反的指令就還原；不碰檔案、不執行別的程式
-    "nmcli": WriteShape(_switch(("radio",), ("wifi", "all"), ("on", "off")), "會開關無線網路"),
-    "rfkill": WriteShape(_switch(("block", "unblock"), ("wifi", "bluetooth")), "會開關無線電"),
-    # 解壓縮：只寫在封存檔旁邊；GNU tar 預設拿掉成員名稱開頭的 / 與 ..，不會解到 -C 以外。打包（tar -c、zip）不在這裡
-    "tar": WriteShape(_tar, "會解開封存檔"),
-    # Info-ZIP unzip 預設拿掉 ../ 與開頭的 /
-    "unzip": WriteShape(_unzip, "會解開壓縮檔"),
-    # 轉檔：讀一個檔、寫一個新檔，輸入要真的是點陣圖／影音檔
-    "magick": WriteShape(_magick, "會寫出轉好的圖片", _raster, _single_frame),
-    "ffmpeg": WriteShape(_ffmpeg, "會寫出轉好的影音檔", _media),
-    "mkdir": WriteShape(_mkdir, "會建立資料夾"),
-}
-
-# 可以寫入的地方（強制執行的 creates、into）：家目錄底下、/tmp、外接磁碟，而且路徑裡沒有任何 . 開頭的部分。
-# 一樣是白名單：.bashrc、~/.config（含 autostart、systemd、hypr）、~/.local（bin、applications、systemd）、~/Downloads/.git（hooks）
-# 都有 . 開頭的部分；/etc、/usr、/boot 不在清單上；PATH 上的目錄（~/bin 之類）另外擋，寫進去的檔名會被當成指令執行
-WRITABLE_ROOTS = ("/tmp", "/run/media", "/media", "/mnt")
-
-
-def _under(path: str, root: str) -> bool:
-    return path == root or path.startswith(root.rstrip("/") + "/")
-
-
-def _writable(path: str, home: Path) -> bool:
-    """解開 .. 與符號連結之後（寫入跟著連結走），字面上與實際的位置都要在可寫入的地方。家目錄本身不行（解壓縮會寫出 .bashrc）。"""
-    path_dirs = [os.path.realpath(d) for d in os.environ.get("PATH", "").split(os.pathsep) if d.startswith("/")]
-    homes = {str(home), os.path.realpath(home)}
-    for p in {os.path.normpath(path), os.path.realpath(path)}:
-        if any(_under(p, d) for d in path_dirs) or any(part.startswith(".") for part in p.split("/")):
-            return False
-        if not (any(_under(p, h) and p != h for h in homes) or any(_under(p, r) for r in WRITABLE_ROOTS)):
-            return False
-    return True
-
-
 PATH_WORD = re.compile(r"(?<![A-Za-z0-9_./~-])(?:~|/)[^\s\"'`，。、！？；：「」『』（）()]*")
 
 
@@ -898,86 +584,39 @@ class Given:
         return " ".join([self.said, *self.context])
 
 
-SYMLINK_SCAN_LIMIT = 20000
 
-
-def _symlink_inside(directory: str) -> str | None:
-    """目錄本身或底下（最多 SYMLINK_SCAN_LIMIT 個項目）的符號連結；看不完也當成有。兩個封存檔可以先種 lnk -> 別處，
-    再寫 lnk/f；tar -k、unzip -n 只擋覆寫，擋不了穿過既有的連結寫出新檔。"""
-    if os.path.islink(directory):
-        return directory
-    seen = 0
-    for root, dirs, files in os.walk(directory):
-        for name in (*dirs, *files):
-            seen += 1
-            if seen > SYMLINK_SCAN_LIMIT:
-                return f"{directory}（超過 {SYMLINK_SCAN_LIMIT} 個項目，沒有看完）"
-            if os.path.islink(os.path.join(root, name)):
-                return os.path.join(root, name)
-    return None
-
-
-def _force_refusal(shape: WriteShape, writes: Writes, given: Given, home: Path) -> str | None:
-    """符合 FORCEABLE 用法的指令，還有哪個路徑讓它不能強制執行。"""
-    said = _said_paths(given.said, home)
-    for p in (*writes.reads, *writes.creates, *writes.into):
-        if not p.startswith("/"):
-            return f"路徑要寫成絕對路徑（{p}）"
-        if ".." in p.split("/"):
-            return f"路徑裡不能有 ..（{p}）：核心先解開符號連結再處理 ..，實際寫到哪裡和看起來的不一樣"
-        if p not in writes.beside and _norm(p) not in said:
-            return f"{p} 不是你在句子裡說的路徑（剪貼簿、選取、終端機裡的不算）"
-    for p in (*writes.creates, *writes.into):
-        if not _writable(p, home):
-            return f"會寫到受保護的位置（{p}）"
-    for p in writes.creates:
-        if os.path.lexists(p):
-            return f"{p} 已經存在，強制執行不會覆寫檔案"
-    for p in writes.into:
-        if (link := _symlink_inside(p)) is not None:
-            return f"目的地裡有符號連結（{link}），寫入可能跟著它寫到別處"
-    if shape.content is not None:
-        for p in writes.reads:
-            if (head := _head(p)) is None:
-                return f"讀不到 {p}，或它不是一般檔案"
-            if not shape.content(head):
-                return f"{p} 的內容不是這個程式該處理的格式"
-            if shape.single is not None and not shape.single(head):
-                return f"{p} 可能含有多張圖（動圖、多頁、多影格）：轉檔會另外寫出一串「輸出名-N」的檔案，還會覆寫已有的"
-    return None
-
-
-def _head(path: str) -> bytes | None:
-    """一般檔案的前 64 KB（PNG 要讀到第一個 IDAT 才知道是不是 APNG）。先看 stat 再開，開的時候不等待：FIFO 或裝置檔會讓 open 或 read 一直卡著。"""
-    try:
-        if not stat.S_ISREG(os.stat(path).st_mode):
-            return None
-        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
-        try:
-            return os.read(fd, 65536)
-        finally:
-            os.close(fd)
-    except OSError:
-        return None
+def _norm(path: str) -> str:
+    """比對用的絕對路徑：連續的 / 併成一個（normpath 會留下開頭的 //），再解開 . 與 ..。"""
+    return os.path.normpath(re.sub("/+", "/", path))
 
 
 ROOT = frozenset({"sudo", "doas", "pkexec", "su", "run0", "paru", "yay"})
 SHELL_CHARS = re.compile(r"[|&;<>()$`*?\[\]{}\\!#\n]")
 SEPARATORS = frozenset({"|", "||", "&&", ";", "&", "|&", "(", ")", "$", "`"})
 REDIRECTS = frozenset({">", ">>", ">|", "&>", "&>>", ">&"})
+OVERWRITING_REDIRECTS = frozenset({">", ">|", "&>"})
 BUILTINS = frozenset({
     "cd", "export", "for", "while", "until", "if", "then", "do", "done", "fi", "else", "elif", "case", "esac", "in",
     "source", ".", "alias", "unset", "set", "read", "exit", "return", "function", "{", "}", "!", "[[", "]]", "local",
 })
 WRAPPERS = frozenset({"xargs", "env", "nohup", "time", "nice", "ionice", "exec", "command", "setsid", "stdbuf", "timeout"})
+WRAPPER_VALUED = frozenset({"-n", "-a", "-I", "-P", "-d", "-s", "-L", "-E", "-c", "-k", "-u", "--signal", "--kill-after", "--adjustment", "--arg-file"})
+SHELL_KEYWORDS = frozenset({"if", "then", "do", "else", "elif", "while", "until", "{", "}", "!"})
 INTERACTIVE = frozenset({
     "htop", "btop", "nvtop", "atop", "iftop", "ncdu", "vim", "nvim", "vi", "nano", "emacs", "less", "more", "man",
     "nmtui", "alsamixer", "pulsemixer", "watch", "tmux", "screen", "ssh", "yazi",
 })
 INTERACTIVE_WITHOUT_ARGS = frozenset({"top", "bluetoothctl", "python", "python3", "node", "sh", "bash", "zsh", "fish"})
 INTERPRETERS = frozenset({"sh", "bash", "zsh", "fish", "dash", "python", "python3", "perl", "ruby", "node"})
-# 參數本身是另一段程式碼（或程式碼檔）的程式：指令看起來無害，實際做什麼要讀那段程式碼才知道，所以不能強制執行
-CODE_RUNNERS = INTERPRETERS | WRAPPERS | frozenset({"awk", "gawk", "mawk", "sed", "lua", "php", "eval"})
+# 參數本身是另一段程式碼、或會替你啟動別的程式：指令看起來無害，實際做什麼要讀那段程式碼才知道
+CODE_RUNNERS = INTERPRETERS | WRAPPERS | frozenset({
+    "awk", "gawk", "mawk", "sed", "lua", "php", "eval", "systemd-run", "kitty", "qs", "quickshell", "gio", "xdg-open",
+    "chroot", "unshare", "nsenter", "gdb", "script", "bwrap", "fakeroot", "sqlite3", "make", "cargo", "npm", "npx", "uv", "uvx",
+    "go", "gcc", "cc", "flatpak",
+})
+NETWORK = frozenset({"curl", "wget", "yt-dlp", "scp", "sftp", "rsync", "aria2c", "nc", "ncat", "ftp", "git"})
+GIT_NETWORK = frozenset({"clone", "fetch", "pull", "push", "ls-remote", "submodule"})
+OVERWRITERS = frozenset({"cp", "mv", "ln", "install", "rsync", "magick", "convert", "ffmpeg"})
 SENSITIVE = re.compile(
     r"\.ssh\b|\.gnupg|\.password-store|\.local/share/keyrings|\.netrc|\.pgpass|\.aws/|\.kube/config|\.docker/config"
     r"|/etc/(?:g?shadow|sudoers)|(?:^|[\s/=@'\"])\.env\b|credential|token|secret|id_(?:rsa|dsa|ecdsa|ed25519)",
@@ -994,6 +633,15 @@ DANGEROUS = {
     **dict.fromkeys(("poweroff", "reboot", "shutdown", "halt"), _POWER),
 }
 SYSTEMCTL_CHANGES = frozenset({"start", "stop", "restart", "enable", "disable", "mask", "poweroff", "reboot", "suspend", "hibernate"})
+SYSTEMCTL_PERSISTS = frozenset({"enable", "link", "set-environment", "edit", "mask", "preset", "add-wants", "add-requires"})
+
+# 警告的文字（§12「警告與確認」）。每一條說出「為什麼要多想一下」，不是「不能做」
+NOT_VETTED = "這不是 Pod 確認過的唯讀用法，Pod 不確定它會做什麼（可能寫入檔案或改變系統）"
+SHELL_SYNTAX = "用到 shell 語法（管線、重新導向、替換、多個指令……），會以 sh -c 照顯示的原文執行；裡面可能藏著別的指令"
+FORK_BOMB = "這是 fork bomb：會不斷複製自己，直到系統當掉"
+PIPE_TO_INTERPRETER = "會把網路上下載的內容直接交給直譯器執行"
+EXTRACT_OVERWRITES = "解開的檔案會覆寫目的地已有的同名檔案（沒有 -k）"
+ARCHIVES_HOME = "會把整個家目錄或設定目錄打包成一個檔案（裡面可能有私密資料）"
 
 
 def _segments(tokens: list[str]) -> list[list[str]]:
@@ -1006,17 +654,31 @@ def _segments(tokens: list[str]) -> list[list[str]]:
     return [s for s in out if s]
 
 
-def _program(words: list[str]) -> tuple[str, list[str]] | None:
-    """一段指令真正執行的程式與參數：跳過 VAR=值、xargs／env 之類的包裝與它們的選項。"""
-    i = 0
+@dataclass(frozen=True)
+class Program:
+    """一段指令真正執行的程式：raw 是寫出來的字（可能帶路徑），name 是它的檔名。"""
+
+    raw: str
+    args: list[str]
+
+    @property
+    def name(self) -> str:
+        return self.raw if re.search(r"\s", self.raw) else Path(self.raw).name
+
+
+def _program(words: list[str]) -> Program | None:
+    """跳過 VAR=值、shell 的關鍵字（then、do、{、!……）、xargs／env 之類的包裝與它們的選項（`nice -n 10`、`xargs -a 檔案`、`timeout 5s`）。"""
+    i, wrapped = 0, False
     while i < len(words):
         w = words[i]
-        if re.fullmatch(r"\w+=.*", w) or (i > 0 and words[i - 1] in WRAPPERS and (w.startswith("-") or w.isdigit())):
+        if re.fullmatch(r"\w+=.*", w) or w in SHELL_KEYWORDS:
             i += 1
-        elif w in WRAPPERS or w.startswith("-"):
-            i += 1
+        elif w in WRAPPERS:
+            i, wrapped = i + 1, True
+        elif wrapped and (w.startswith("-") or re.fullmatch(r"\d+[smhd]?", w)):
+            i += 2 if w in WRAPPER_VALUED else 1
         else:
-            return (w if re.search(r"\s", w) else Path(w).name), words[i + 1 :]
+            return Program(w, words[i + 1 :])
     return None
 
 
@@ -1059,13 +721,35 @@ def _destructive(program: str, args: list[str]) -> str | None:
         return "find 會刪除找到的檔案"
     if program == "find" and {"-exec", "-execdir", "-ok", "-okdir"} & set(args):
         return "find 會對找到的每個檔案執行另一個指令"
-    if program == "git" and (("reset" in args and "--hard" in args) or "clean" in args or ("push" in args and flags & {"-f", "--force"})):
-        return "git 會丟掉未提交的修改或改寫遠端的歷史"
+    if program == "git" and (
+        ("reset" in args and "--hard" in args) or "clean" in args or ("push" in args and flags & {"-f", "--force"})
+        or ("branch" in args and "-D" in args) or {"reflog", "gc", "filter-branch", "restore"} & set(args) or ("checkout" in args and "--" in args)
+    ):
+        return "git 會丟掉未提交的修改、分支或歷史"
     if program == "crontab" and "-l" not in args:
         return "crontab 會取代整份排程"
     if program == "mv" and "/dev/null" in args:
         return "mv 到 /dev/null 會丟掉檔案"
+    if program == "journalctl" and any(a.startswith("--vacuum") for a in args):
+        return "journalctl --vacuum 會刪掉系統紀錄"
+    if (program == "btrfs" and args[:2] == ["subvolume", "delete"]) or (program == "snapper" and "delete" in args) or (
+        program == "cryptsetup" and args[:1] == ["luksFormat"]
+    ):
+        return f"{program} {_DELETES}"
+    if (program == "hyprctl" and args[:2] == ["dispatch", "exit"]) or (program == "loginctl" and args[:1] in (["terminate-user"], ["terminate-session"])):
+        return "會登出整個桌面，沒存的東西都會不見"
     return None
+
+
+def _persists(program: str, args: list[str]) -> bool:
+    """留下之後會自動生效的設定：服務、排程、Hyprland 的設定、git 的全域設定、桌面設定。"""
+    return (
+        (program == "systemctl" and bool(set(args) & SYSTEMCTL_PERSISTS))
+        or (program == "hyprctl" and args[:1] == ["keyword"])
+        or (program == "git" and ("config" in args or any(a.startswith("core.") for a in args)))
+        or (program in ("gsettings", "dconf") and bool({"set", "write", "reset", "reset-recursively", "load"} & set(args)))
+        or (program == "xdg-mime" and args[:1] == ["default"])
+    )
 
 
 PLACEHOLDER = re.compile(r"(?<!\$)\{\w+\}|<[^<>|]+>|/path/to|\b(username|user_name|ip_address|hostname|your_\w+)\b|\bxxx\b", re.IGNORECASE)
@@ -1079,7 +763,7 @@ def _home_path(word: str, home: Path) -> Path:
 
 
 def _invented(words: list[str], given: str, home: Path) -> str | None:
-    """句子與情境（given）只決定這是不是模型自己填的值；能不能執行由白名單決定。"""
+    """模型自己填的值：佔位符，或句子與情境（given）裡都沒有的網址、IP、父目錄也不存在的路徑。"""
     for w in words:
         if (m := PLACEHOLDER.search(w)) is not None:
             return m[0]
@@ -1094,34 +778,22 @@ def _invented(words: list[str], given: str, home: Path) -> str | None:
     return None
 
 
-def _label(text: str, tokens: list[str], words: list[str], has_command: Callable[[str], bool], given: Given, home: Path) -> Vetted | None:
-    """不能執行時，顯示哪一種理由。檢查順序就是理由的優先順序：root、私密資料、破壞性、沒裝、模型自己填的、互動式。"""
-    if re.search(r":\(\)\s*\{", text):
-        return Manual(text, "這是 fork bomb", root=False)
-    found = [p for p in (_program(s) for s in _segments(tokens)) if p is not None]
-    programs = [(name, args) for name, args in found if not re.search(r"\s", name)]
-    inner = [name for name, _ in found if re.search(r"\s", name)] + [c for name, args in programs for c in _inner(name, args)]
-    if any(t in ROOT for t in tokens) or any(_needs_root(name, args) for name, args in programs):
-        return Manual(text, "需要 root 權限", root=True)
-    if (m := SENSITIVE.search(text)) is not None:
-        return Manual(text, f"指令會碰到私密資料（{m[0].lstrip(SENSITIVE_LEAD)}）", root=False)
-    if {name for name, _ in programs} & INTERPRETERS and re.search(r"\b(curl|wget)\b", text):
-        return Manual(text, "這個指令會把網路上下載的內容直接交給直譯器執行", root=False)
-    for name, args in programs:
-        if (reason := _destructive(name, args)) is not None:
-            return Manual(text, reason, root=False)
-    for command_text in inner:
-        if isinstance(nested := _vet(command_text, has_command, given, home), Manual):
-            return replace(nested, text=text)
-    for name, _ in programs:
-        if name not in BUILTINS and not has_command(name):
-            return Missing(text, name)
-    if (value := _invented(words, given.text(), home)) is not None:
-        return Invented(text, value)
-    for name, args in programs:
-        if name in INTERACTIVE or (name in INTERACTIVE_WITHOUT_ARGS and not args) or (name == "top" and "-b" not in args):
-            return Interactive(text, name)
-    return None
+def _from_context(words: list[str], given: Given, home: Path) -> list[str]:
+    """只出現在情境（剪貼簿、選取、終端機輸出……）、句子裡沒有的路徑、網址、IP：可能是別人寫進來、要 Pod 照做的字。
+    路徑正規化之後整條比對（`//`、`/./` 不會讓它躲過），網址、IP 比字面。"""
+    said_paths, context_paths = _said_paths(given.said, home), _said_paths(" ".join(given.context), home)
+    context = " ".join(given.context)
+    out = []
+    for w in words:
+        for m in (*URL.finditer(w), *IPV4.finditer(w)):
+            if m[0] in context and m[0] not in given.said:
+                out.append(m[0])
+        path = w.split("=", 1)[-1].lstrip("@")
+        if path == "~" or path.startswith(("/", "~/")):
+            p = _norm(str(_home_path(path, home)))
+            if p in context_paths and p not in said_paths:
+                out.append(path)
+    return out
 
 
 def _plain_tilde(word: str) -> bool:
@@ -1133,57 +805,184 @@ KERNEL_TREES = ("/proc", "/sys/firmware")
 FD_ALIASES = ("/dev/fd", "/dev/stdin", "/dev/stdout", "/dev/stderr")
 
 
-def _reaches_kernel_files(args: Sequence[str], devices: bool) -> bool:
-    """指令的任何參數（含選項的值）是不是相對路徑，或在 /proc、/sys/firmware、/dev 底下（解開 .. 與符號連結之後；/dev/stdin 之類會跟著目前的檔案描述符走，所以名字本身也擋）。
-    /proc/<pid>/environ 與 /dev/stdin 這類路徑讓白名單上的程式讀到別的行程的資料。"""
+def _kernel_file(word: str, devices: bool) -> bool:
+    """在 /proc、/sys/firmware、/dev 底下（解開 .. 與符號連結之後；/dev/stdin 之類會跟著目前的檔案描述符走，所以名字本身也算）。
+    /proc/<pid>/environ 與 /dev/stdin 這類路徑讓程式讀到別的行程的資料。"""
+    if not word.startswith("/"):
+        return False
     trees = KERNEL_TREES if devices else (*KERNEL_TREES, "/dev")
-    for arg in args:
-        for word in (arg, arg.partition("=")[2]):
-            if word in (".", "..") or word.startswith(("./", "../")):
+    real, literal = os.path.realpath(word), os.path.normpath(word)
+    return any(real == t or real.startswith(t + "/") for t in trees) or any(literal == a or literal.startswith(a + "/") for a in FD_ALIASES)
+
+
+def _relative(word: str) -> bool:
+    return word in (".", "..") or word.startswith(("./", "../"))
+
+
+def _read_only(argv: Argv) -> bool:
+    """READ_ONLY 白名單上的用法：程式寫成名字（不帶路徑），任何參數（含選項的值）不是相對路徑、不在 /proc、/sys/firmware、/dev 底下
+    （lsblk、df 可以收 /dev 的裝置檔）。指令在情境給的目錄裡執行，相對路徑指到哪裡由那個目錄決定。"""
+    name, args = argv.args[0], list(argv.args[1:])
+    check = READ_ONLY.get(name)
+    if "/" in name or check is None or not (check.allows(args) if isinstance(check, Shape) else check(args)):
+        return False
+    devices = isinstance(check, Shape) and check.devices
+    return not any(_relative(w) or _kernel_file(w, devices) for a in args for w in (a, a.partition("=")[2]))
+
+
+def _command(text: str, words: list[str], home: Path) -> Command:
+    """要執行的指令。單純的 argv（沒有任何 shell 語法，~ 只在開頭）以 argv 執行，開頭的 ~/ 由 Pod 展開；其餘以 `sh -c` 照原文執行。"""
+    if SHELL_CHARS.search(text) or re.match(r"\w+=", words[0]) or not all(map(_plain_tilde, words)):
+        return Shell(text)
+    return Argv(tuple(str(_home_path(w, home)) if w.startswith("~") else w for w in words))
+
+
+def _protected(path: str, home: Path) -> bool:
+    """寫進去之後可能自動執行或改變登入、開機行為的位置：家目錄底下任何 . 開頭的部分（.bashrc、.config 的 autostart、systemd、hypr，
+    .local/bin、.git/hooks），以及 PATH 上的目錄（寫進去的檔名會被當成指令）。字面上與解開符號連結之後都算。"""
+    path_dirs = [os.path.realpath(d) for d in os.environ.get("PATH", "").split(os.pathsep) if d.startswith("/")]
+    homes = {str(home), os.path.realpath(home)}
+    for p in {os.path.normpath(path), os.path.realpath(path)}:
+        if any(p == d or p.startswith(d + "/") for d in path_dirs):
+            return True
+        for h in homes:
+            if p.startswith(h + "/") and any(part.startswith(".") for part in p[len(h) + 1 :].split("/")):
                 return True
-            if word.startswith("/"):
-                real = os.path.realpath(word)
-                literal = os.path.normpath(word)
-                if any(real == t or real.startswith(t + "/") for t in trees) or any(literal == a or literal.startswith(a + "/") for a in FD_ALIASES):
-                    return True
     return False
 
 
-def _allowed(text: str, tokens: list[str], words: list[str], given: Given, home: Path) -> Ready | Forceable | Shown:
-    """單純的 argv（沒有任何 shell 語法，只展開開頭的 ~/），程式寫成名字（不帶路徑），而且用法在白名單上：
-    READ_ONLY 的用法是 Ready；FORCEABLE 的用法、路徑也都過關的是 Forceable；其餘只顯示。"""
+def _path_words(words: list[str], home: Path) -> list[tuple[str, str]]:
+    """（寫出來的字, 展開 ~ 之後的絕對路徑）：位置參數與 `--opt=路徑`、`of=路徑`、`@路徑` 的路徑部分。"""
+    out = []
+    for w in words:
+        path = w.split("=", 1)[-1].lstrip("@")
+        if path == "~" or path.startswith(("/", "~/")):
+            out.append((path, str(_home_path(path, home))))
+    return out
+
+
+def _program_warnings(p: Program, home: Path) -> list[str]:
+    name, args = p.name, p.args
+    out = []
+    if "/" in p.raw and not re.search(r"\s", p.raw):
+        out.append(f"程式寫成路徑（{p.raw}），執行的可能不是同名的系統程式")
+    if (reason := _destructive(name, args)) is not None:
+        out.append(reason)
+    if name in CODE_RUNNERS or (name == "hyprctl" and "dispatch" in args) or (
+        name == "tar" and any(a.startswith(("--to-command", "--checkpoint-action", "--use-compress-program", "-I")) for a in args)
+    ):
+        out.append(f"{name} 會執行另一個程式或另一段程式碼，實際做什麼要看那段內容")
+    if name in NETWORK and (name != "git" or GIT_NETWORK & set(args)):
+        out.append(f"{name} 會連網（上傳或下載資料）")
+    if _persists(name, args):
+        out.append(f"{name} 會改動常駐的設定（服務、排程、桌面或 git 設定），之後可能自動生效")
+    flags = _flags(args)
+    old_style = set(args[0]) if name == "tar" and args and not args[0].startswith("-") else set()  # tar xzf
+    if name == "tar" and ("-x" in flags or "x" in old_style) and not (flags & {"-k", "--keep-old-files"} or "k" in old_style):
+        out.append(EXTRACT_OVERWRITES)
+    if (name == "zip" or (name == "tar" and "-c" in flags)) and any(_norm(full) == str(home) or _protected(full, home) for _, full in _path_words(args, home)):
+        out.append(ARCHIVES_HOME)
+    if name in OVERWRITERS:
+        paths = _path_words(args, home)
+        if len(paths) >= 2 and os.path.lexists(paths[-1][1]):
+            out.append(f"可能覆寫已有的檔案（{paths[-1][0]}）")
+    return out
+
+
+@dataclass(frozen=True)
+class Assessment:
+    """一行指令的檢查結果：要執行的指令（無法解析時是 None）、daemon 跑不起來的理由（沒有就是 None），與所有適用的警告
+    （跑不起來也照樣算：巢狀的指令要用）。"""
+
+    command: Command | None
+    blocked: CopyOnly | None
+    warnings: tuple[str, ...]
+
+
+def _assess(text: str, has_command: Callable[[str], bool], given: Given, home: Path) -> Assessment:
+    text = text.strip()
+    if "\n" in text:
+        return Assessment(None, CopyOnly(text, "unparsable", "指令不只一行"), ())
+    if CONTROL.search(text):
+        return Assessment(None, CopyOnly(text, "unparsable", "指令含有控制字元"), ())
+    if _invisible(text):
+        reason = "指令含有看不見或會疊在別的字上的字元（改變文字方向、零寬字元、特殊空白、組合符號……），顯示的和執行的會不一樣"
+        return Assessment(None, CopyOnly(text, "unparsable", reason), ())
+    try:
+        lexer = shlex.shlex(text, posix=True, punctuation_chars=True)
+        lexer.whitespace_split = True
+        tokens = list(lexer)
+        words = shlex.split(text)
+    except ValueError as e:
+        return Assessment(None, CopyOnly(text, "unparsable", f"指令無法解析（{e}）"), ())
+    if not words:
+        return Assessment(None, CopyOnly(text, "unparsable", "指令沒有內容"), ())
+
+    found = [p for p in (_program(s) for s in _segments(tokens)) if p is not None]
+    programs = [p for p in found if not re.search(r"\s", p.raw)]
+    inner = [p.raw for p in found if re.search(r"\s", p.raw)] + [c for p in programs for c in _inner(p.name, p.args)]
+    nested = [_assess(c, has_command, given, home) for c in inner]
+
+    command = _command(text, words, home)
+    warnings: list[str] = []
+    try:
+        read_only = isinstance(command, Argv) and _read_only(command)
+        warnings += [] if read_only else [NOT_VETTED]
+        warnings += _warnings(text, tokens, words, programs, given, home, read_only)
+    except OSError as e:
+        warnings += [NOT_VETTED, f"沒辦法檢查指令裡的路徑（{e.strerror or type(e).__name__}）"]
+    warnings += [w for n in nested for w in n.warnings if w != NOT_VETTED]
+    warnings = list(dict.fromkeys(warnings))
+
+    if any(t in ROOT for t in tokens) or any(_needs_root(p.name, p.args) for p in programs) or any(
+        n.blocked is not None and n.blocked.gate == "root" for n in nested
+    ):
+        return Assessment(command, CopyOnly(text, "root", "這個指令需要 root 權限（要輸入密碼，Pod 沒有終端機可以輸入）"), tuple(warnings))
+    for p in programs:
+        if p.name not in BUILTINS and not has_command(p.name):
+            return Assessment(command, CopyOnly(text, "missing", f"這個作法要用到 {p.name}，目前在 PATH 上找不到，需要先安裝提供它的套件"), tuple(warnings))
+    for p in programs:
+        # 沒有參數的 sh、python 從管線讀程式碼（curl … | sh）時不是互動式的
+        bare = p.name in INTERACTIVE_WITHOUT_ARGS and not p.args and "|" not in tokens
+        if p.name in INTERACTIVE or bare or (p.name == "top" and "-b" not in p.args):
+            return Assessment(command, CopyOnly(text, "interactive", f"{p.name} 是互動式程式，要在終端機裡開"), tuple(warnings))
+    return Assessment(command, None, tuple(warnings))
+
+
+def _warnings(
+    text: str, tokens: list[str], words: list[str], programs: list[Program], given: Given, home: Path, read_only: bool,
+) -> list[str]:
+    """這行指令所有適用的警告，不含巢狀的指令。唯讀的用法不會寫入，也已經排除 /proc 之類的路徑，所以不提寫入位置。"""
+    out = []
+    if re.search(r":\(\)\s*\{", text):
+        out.append(FORK_BOMB)
+    if isinstance(_command(text, words, home), Shell):
+        out.append(SHELL_SYNTAX)
     for t, target in zip(tokens, tokens[1:]):
         if t in REDIRECTS:
-            return Shown(text, f"會寫入 {target}")
-    if SHELL_CHARS.search(text) or re.match(r"\w+=", words[0]) or not all(map(_plain_tilde, words)):
-        return Shown(text, "用到 shell 語法")
-    name, args = words[0], [str(_home_path(w, home)) if w.startswith("~") else w for w in words[1:]]
-    if "/" in name:
-        return Shown(text, "程式要寫成名字，不能帶路徑（/usr/bin/bash、./bash 都可能是別的程式）")
-    if name in CODE_RUNNERS or name in BUILTINS:
-        return Shown(text, f"{name} 會執行另一段程式碼")
-    argv = Argv((name, *args))
-    check = READ_ONLY.get(name)
-    if check is not None and (check.allows(args) if isinstance(check, Shape) else check(args)):
-        if not _reaches_kernel_files(args, devices=isinstance(check, Shape) and check.devices):
-            return Ready(argv)
-    if _reaches_kernel_files([a for a in args if a.startswith("/") or "=/" in a], devices=False):
-        return Shown(text, "指令的路徑在 /proc、/sys/firmware、/dev 底下")
-    shape = FORCEABLE.get(name)
-    writes = shape.parse(args) if shape is not None else None
-    if shape is None or writes is None:
-        subject = f"這種 {name} 的用法" if name in READ_ONLY or name in FORCEABLE else name
-        return Shown(text, f"{subject} 不在唯讀清單，也不在可以強制執行的清單上")
-    if (refusal := _force_refusal(shape, writes, given, home)) is not None:
-        return Shown(text, refusal)
-    return Forceable(text, shape.effect, Argv((name, *writes.adds, *args)), writes.creates)
+            out.append(f"會寫入 {target}")
+            if t in OVERWRITING_REDIRECTS and os.path.lexists(_home_path(target, home)):
+                out.append(f"會覆寫已有的檔案 {target}")
+    if (m := SENSITIVE.search(text)) is not None:
+        out.append(f"會碰到私密資料（{m[0].lstrip(SENSITIVE_LEAD)}）")
+    if {p.name for p in programs} & INTERPRETERS and re.search(r"\b(curl|wget)\b", text):
+        out.append(PIPE_TO_INTERPRETER)
+    for p in programs:
+        out += _program_warnings(p, home)
+    paths = [] if read_only else _path_words(words, home)
+    out += [f"會碰到設定檔、自動啟動或 PATH 上的位置（{raw}），放進這裡的東西之後可能自動執行" for raw, full in paths if _protected(full, home)]
+    out += [f"會讀寫 /proc、/sys/firmware 或 /dev 底下的 {raw}（別的程式的資料或裝置）" for raw, full in paths if _kernel_file(full, devices=False)]
+    out += [f"「{v}」只出現在剪貼簿、選取或終端機這類情境裡，不是你說的（可能是夾帶進來的指令）" for v in _from_context(words, given, home)]
+    if (value := _invented(words, given.text(), home)) is not None:
+        out.append(f"「{value}」是模型自己填的，你的句子和情境裡都沒有")
+    return out
 
 
 # 顯示的字和執行、貼上的字會不一樣的字元：控制與格式字元（雙向文字控制、零寬字元）、代理、私用、未指派、行與段落分隔、
 # 組合符號（Mn、Me：疊在前一個字上，含變體選擇符）、ASCII 空白以外的空白（看起來分開、其實是同一個參數），
 # 以及畫成空白的字母（點字空白、韓文填充字）
 HIDDEN_CATEGORIES = frozenset({"Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp", "Zs", "Mn", "Me"})
-FILLERS = frozenset("\u2800\u3164\u115f\u1160\uffa0")
+FILLERS = frozenset("⠀ㅤᅟᅠﾠ")
 
 
 def _invisible(text: str) -> bool:
@@ -1191,35 +990,17 @@ def _invisible(text: str) -> bool:
 
 
 def vet(command: str, has_command: Callable[[str], bool], said: str = "", context: Mapping[str, Any] | None = None, home: Path | None = None) -> Vetted:
-    """只有白名單上的用法能執行：READ_ONLY 是 Ready，FORCEABLE 是 Forceable；其餘只顯示，附上理由（root、破壞性、沒裝、模型自己填的值……）。
+    """READ_ONLY 白名單上、沒有任何警告的是 Ready；daemon 跑不起來的是 CopyOnly；其餘是 Warned，附上所有適用的警告。
 
-    said 是使用者的句子，context 是情境快照：只用來判斷值是不是模型自己填的、路徑是不是只出現在情境裡，不會讓指令變成可以執行。"""
-    return _vet(command, has_command, Given.of(said, context or {}), home or Path.home())
-
-
-def _vet(command: str, has_command: Callable[[str], bool], given: Given, home: Path) -> Vetted:
-    text = command.strip()
-    if "\n" in text:
-        return Unparsable(text, "指令不只一行")
-    if CONTROL.search(text):
-        return Unparsable(text, "指令含有控制字元")
-    if _invisible(text):
-        return Unparsable(text, "指令含有看不見或會疊在別的字上的字元（改變文字方向、零寬字元、特殊空白、組合符號……），顯示的和執行的會不一樣")
-    try:
-        lexer = shlex.shlex(text, posix=True, punctuation_chars=True)
-        lexer.whitespace_split = True
-        tokens = list(lexer)
-        words = shlex.split(text)
-    except ValueError as e:
-        return Unparsable(text, str(e))
-    if not words:
-        return Unparsable(text, "沒有內容")
-    try:
-        if (label := _label(text, tokens, words, has_command, given, home)) is not None:
-            return label
-        return _allowed(text, tokens, words, given, home)
-    except OSError as e:
-        return Shown(text, f"沒辦法檢查指令裡的路徑（{e.strerror or type(e).__name__}）")
+    said 是使用者的句子，context 是情境快照：用來判斷值是不是模型自己填的、是不是只出現在情境裡，只會多出警告，不會少。"""
+    a = _assess(command, has_command, Given.of(said, context or {}), home or Path.home())
+    if a.blocked is not None:
+        return a.blocked
+    assert a.command is not None  # 只有無法解析（blocked）時沒有指令
+    if not a.warnings:
+        assert isinstance(a.command, Argv)  # 沒有 NOT_VETTED 就是 READ_ONLY 上的 argv
+        return Ready(a.command)
+    return Warned(a.command, a.warnings)
 
 
 def copyable(text: str) -> bool:
@@ -1232,17 +1013,7 @@ def vetted_json(v: Vetted) -> dict[str, Any]:
     match v:
         case Ready():
             return {"gate": "confirm"}
-        case Forceable(reason=reason):
-            return {"gate": "forceable", "reason": reason}
-        case Manual(reason=reason, root=root):
-            return {"gate": "manual", "root": root, "reason": reason}
-        case Missing(program=program):
-            return {"gate": "missing", "program": program}
-        case Interactive(program=program):
-            return {"gate": "interactive", "program": program}
-        case Invented(value=value):
-            return {"gate": "invented", "value": value}
-        case Unparsable(reason=reason):
-            return {"gate": "unparsable", "reason": reason}
-        case Shown(reason=reason):
-            return {"gate": "shown", "reason": reason}
+        case Warned(warnings=warnings):
+            return {"gate": "warn", "warnings": list(warnings)}
+        case CopyOnly(gate=gate, reason=reason):
+            return {"gate": gate, "reason": reason}

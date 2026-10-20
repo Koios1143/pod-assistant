@@ -5,7 +5,7 @@
 
 Each query starts fresh: a `dismiss` first, as if Esc had been pressed between the steps (--keep sends it only once).
 Options are always answered with 取消 (cancel), 了解 (ok) or 都不是 (none), so nothing runs, nothing is
-copied and nothing is forced. --explain picks 解說 once first when it is offered (it only shows text).
+copied. --explain picks 解說 once first when it is offered (it only shows text).
 Only the standard library: any python3 works.
 """
 

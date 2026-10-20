@@ -7,7 +7,7 @@
 
 import json
 import os
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -30,7 +30,8 @@ class ActionRecord:
     exit: int
     risk: RiskLevel
     undo: list[str] | None
-    forced: bool = False  # 不在白名單上的模型指令，使用者選了「強制執行…」並再確認一次（§12）
+    # 模型提的指令有警告時，使用者選「執行…」看過這些警告、再選「確定執行」（§12「警告與確認」）
+    confirmed_with_warnings: list[str] = field(default_factory=list)
 
     @staticmethod
     def now() -> str:
