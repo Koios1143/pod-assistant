@@ -566,6 +566,23 @@ user 訊息是句子、情境（只有 §3 的來源名稱，每個值截到 200
 - r010「截圖存去哪了」：區域截圖的 recipe 沒寫存檔位置，模型判 none 說得過去，但評估資料期待它
 - 「螢幕截圖要按什麼」模型選了截取整個螢幕（不是區域截圖）；兩個都是截圖的 bind，句子本身沒有分出來
 
+#### 真實資料（2026-10-20，`pod-dev eval label`，`daemon/src/pod_assistant/label.py`）
+
+`eval/router.jsonl` 是手寫的 60 句；daemon 每句寫進 `private_data/history/routing.jsonl` 的紀錄可以標成評估資料：
+
+- `pod-dev eval label`：逐筆顯示句子、Pod 當時的結果、階段一前幾名（附 fts／sem 分數）。`y` Pod 的答案對、`n` 正解是沒有 recipe、
+  `1`–`9` 選候選、`/` 輸入 id（語料沒有時要確認，可以是還沒寫的 id）、`s` 跳過（不記錄，下次再出現）、`u` 復原上一筆、`q` 離開。
+  選完正解後再問一次 intent：Enter 採用猜的（answer → fact、command → do、playbook → diagnose、none → chat），或 `f/h/d/g/c`；
+  這裡也可以按 `a` 加替代答案。Pod 當時是反問（Clarify）時，`y` 不能用（紀錄沒有使用者最後選了什麼）
+- 標好的存 `private_data/eval/real.jsonl`（個人資料，不進 repo），格式同 `eval/router.jsonl`，多兩個欄位：`source_ts`（指回 routing 紀錄，
+  重跑跳過標過的，所以可以重複執行）與 `also`。每標一筆就寫檔（單一 append），`u` 是整檔換新刪掉那一行
+- **替代答案放在 entry 的 `also`，不另開 accept 檔**：標記和替代答案同一行，復原只動一處。`also` 的意思同 `router-accept.json`
+  （選到也算對），但對 `expect` 已存在的句子也有效；`expect = none` 不能有 `also`，`also` 必須是已有的 recipe
+- intent 維持必填，沒有放寬 schema：猜的值加一次 Enter 的成本很低，欄位留著才能照意圖分組。`followup` 不能標（需要 `follow`，routing 紀錄沒有任務狀態）
+- 同一句已經標過，會先問要不要沿用（Enter 沿用；新的 entry 有自己的 `source_ts`）
+- 評估：`pod-dev eval check private_data/eval/real.jsonl`；`pod-dev eval route --file eval/router.jsonl --file private_data/eval/real.jsonl`
+  （`--file` 可重複，id 不能跨檔重複，`also` 自動併進 accept）。真實資料的句子沒有 `context`（routing 紀錄沒存）
+
 ## 13. LLM 在建置階段的工作
 
 LLM 不只在使用者發問時才出現；匯入和更新 recipe 時也會用到（Instruct 模型、背景執行、插電時才跑）：

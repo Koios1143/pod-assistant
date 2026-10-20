@@ -90,9 +90,8 @@ Accept = dict[str, list[str]]
 
 
 def answers_of(entry: EvalEntry, known: set[str], accept: Accept | None) -> frozenset[str]:
-    if entry.expect in known:
-        return frozenset({entry.expect})
-    return frozenset(rid for rid in (accept or {}).get(entry.id, []) if rid in known)
+    extra = frozenset(rid for rid in (accept or {}).get(entry.id, []) if rid in known)
+    return extra | {entry.expect} if entry.expect in known else extra
 
 
 def pool_for(mode: Mode, rc: Recall, th: Thresholds) -> tuple[str, ...]:

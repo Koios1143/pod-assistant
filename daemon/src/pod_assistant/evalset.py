@@ -24,11 +24,19 @@ class EvalEntry(StrictModel):
     follow: str | None = None
     slots: dict[Text, Scalar] | None = None
     note: str | None = None
+    also: list[Expect] | None = None
+    source_ts: str | None = None
 
     @model_validator(mode="after")
     def _follow_iff_followup(self):
         if (self.intent == "followup") != (self.follow is not None):
             raise ValueError("follow 只能（而且一定要）用在 intent = followup")
+        return self
+
+    @model_validator(mode="after")
+    def _also_alternatives(self):
+        if self.also is not None and (self.expect == "none" or "none" in self.also or self.expect in self.also):
+            raise ValueError("also 只能列 expect 以外的 recipe id（expect = none 時不能用）")
         return self
 
 
@@ -84,3 +92,23 @@ def check_file(path: Path) -> EvalReport:
         seen.add(entry.id)
         report.entries.append(entry)
     return report
+
+
+def check_files(paths: list[Path]) -> EvalReport:
+    """多份資料集合起來評估（例如 eval/router.jsonl 加上 private_data/eval/real.jsonl）；id 不能跨檔重複。"""
+    merged = EvalReport()
+    seen: set[str] = set()
+    for path in paths:
+        report = check_file(path)
+        merged.errors.extend(EvalError(e.line, f"{path.name}:{e.message}") for e in report.errors)
+        for entry in report.entries:
+            if entry.id in seen:
+                merged.errors.append(EvalError(0, f"{path.name}：id「{entry.id}」和前面的檔案重複"))
+            seen.add(entry.id)
+            merged.entries.append(entry)
+    return merged
+
+
+def also_accept(entries: list[EvalEntry]) -> dict[str, list[str]]:
+    """每筆的 also 換成 route_eval 的 accept 格式 {句子 id: [也算對的 recipe id]}。"""
+    return {e.id: list(e.also) for e in entries if e.also}

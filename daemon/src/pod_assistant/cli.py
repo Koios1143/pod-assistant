@@ -5,7 +5,7 @@ from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
 
-from . import embed, enrich, evalset, index, judge, lint, overlay, recall, route_eval, router
+from . import embed, enrich, evalset, index, judge, label, lint, overlay, recall, route_eval, router
 from .importers import emit, hyprland, navi, tldr
 from .recipe import recipe_json_schema
 
@@ -89,6 +89,23 @@ def cmd_eval_check(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_eval_label(args: argparse.Namespace) -> int:
+    root = _require_root()
+    if root is None:
+        return 2
+    private = lint.private_data_dir(root)
+    routing = Path(args.routing) if args.routing else private / "history" / "routing.jsonl"
+    out = Path(args.file) if args.file else private / "eval" / "real.jsonl"
+    records = label.read_routing(routing)
+    if not records:
+        print(f"{routing} 沒有紀錄（要先用 Pod 問幾句）", file=sys.stderr)
+        return 2
+    corpus = {r.id: label.RecipeInfo(r.title, r.kind) for r in index.router_corpus(root)}
+    label.run(records, label.Session(label.EntryStore(out), corpus, input, print))
+    print(f"標好的在 {out}")
+    return 0
+
+
 def cmd_eval_recall(args: argparse.Namespace) -> int:
     root = _require_root()
     if root is None:
@@ -164,10 +181,10 @@ def cmd_eval_route(args: argparse.Namespace) -> int:
     root = _require_root()
     if root is None:
         return 2
-    path = Path(args.file) if args.file else root / "eval" / "router.jsonl"
-    report = evalset.check_file(path)
+    paths = [Path(f) for f in args.file] or [root / "eval" / "router.jsonl"]
+    report = evalset.check_files(paths)
     if report.errors:
-        print(f"{_display(path, root)} 有 {len(report.errors)} 個錯誤，請先跑 pod-dev eval check", file=sys.stderr)
+        print(f"{'、'.join(_display(p, root) for p in paths)} 有 {len(report.errors)} 個錯誤，請先跑 pod-dev eval check", file=sys.stderr)
         return 1
     recipes = index.router_corpus(root, [Path(p) for p in args.root], enriched=args.enrich)
     known = {r.id for r in recipes}
@@ -179,7 +196,7 @@ def cmd_eval_route(args: argparse.Namespace) -> int:
     if args.judge_k is not None:
         overrides["judge_k"] = args.judge_k
     th = replace(router.Thresholds(), **overrides)
-    accept = json.loads(Path(args.accept).read_text()) if args.accept else None
+    accept = {**(json.loads(Path(args.accept).read_text()) if args.accept else {}), **evalset.also_accept(report.entries)} or None
     modes = route_eval.MODES if args.mode == "all" else (args.mode,)
     semantic = _semantic_for_eval(root, recipes, args.url) if modes != ("fts",) else None
     if semantic is None:
@@ -398,6 +415,10 @@ def build_parser() -> argparse.ArgumentParser:
     p = ev.add_parser("check", help="驗證評估資料集並統計涵蓋率")
     p.add_argument("file", nargs="?", help="預設為 eval/router.jsonl")
     p.set_defaults(func=cmd_eval_check)
+    p = ev.add_parser("label", help="逐筆標記 routing.jsonl 的真實句子，存成 private_data/eval/real.jsonl")
+    p.add_argument("--routing", help="預設 private_data/history/routing.jsonl")
+    p.add_argument("--file", help="標記的輸出；預設 private_data/eval/real.jsonl")
+    p.set_defaults(func=cmd_eval_label)
     p = ev.add_parser("recall", help="量階段一關鍵字路（FTS5）的 recall")
     p.add_argument("--k", type=int, default=5)
     p.add_argument("--tokenizer", choices=[*index.TOKENIZERS, "all"], default="bigram")
@@ -423,7 +444,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--quiet", action="store_true", help="不列逐句結果")
     p.add_argument("--root", action="append", default=[], help="改用這些 recipe 目錄當語料（可重複）")
     p.add_argument("--enrich", action="store_true", help="套用 private_data/enrich/ 的 LLM 增補（§13；daemon 預設不套用）")
-    p.add_argument("--file", help="評估資料集；預設 eval/router.jsonl")
+    p.add_argument("--file", action="append", default=[], help="評估資料集（可重複，合起來評估）；預設 eval/router.jsonl")
     p.add_argument("--accept", help="第二種標記：JSON {句子 id: [也算對的 recipe id]}，給「recipe 尚未寫」的句子")
     p.add_argument("--judge", action="store_true", help="加上階段二的模型判斷（呼叫 llama-swap；回應會快取）")
     p.add_argument("--judge-k", type=int, help="交給模型的候選數，預設 Thresholds.judge_k")
