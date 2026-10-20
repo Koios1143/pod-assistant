@@ -100,15 +100,66 @@ def test_archiving_can_never_be_forced_even_when_the_user_says_every_path(comman
         ("nmcli radio wifi off", "會開關無線網路"),
         ("nmcli radio all on", "會開關無線網路"),
         ("rfkill unblock bluetooth", "會開關無線電"),
-        ("tar -xzf /home/koios/Downloads/a.tar.gz -C /home/koios/Downloads", "會解開封存檔"),
-        ("unzip /home/koios/Downloads/a.zip -d /home/koios/Downloads/a", "會解開壓縮檔"),
-        ("unzip -q -n /home/koios/Downloads/a.zip -d /home/koios/Downloads", "會解開壓縮檔"),
         ("mkdir -p /home/koios/tmp/x", "會建立資料夾"),
     ],
 )
 def test_forceable_shapes(command, effect):
     v = fb.vet(command, has, said=f"幫我處理 {command}", home=HOME)
     assert v == fb.Forceable(command, effect, Argv(tuple(command.split()))), v
+
+
+@pytest.fixture
+def home(tmp_path):
+    """A home whose ~/Downloads exists and is empty, so extraction checks never walk the real one."""
+    (tmp_path / "home" / "Downloads").mkdir(parents=True)
+    return tmp_path / "home"
+
+
+@pytest.mark.parametrize(
+    ("command", "effect", "runs"),
+    [
+        ("tar -xzf {h}/Downloads/a.tar.gz -C {h}/Downloads", "會解開封存檔", "tar -k -xzf {h}/Downloads/a.tar.gz -C {h}/Downloads"),
+        ("tar -k -xzf {h}/Downloads/a.tar.gz -C {h}/Downloads", "會解開封存檔", "tar -k -xzf {h}/Downloads/a.tar.gz -C {h}/Downloads"),
+        ("unzip {h}/Downloads/a.zip -d {h}/Downloads/a", "會解開壓縮檔", "unzip -n {h}/Downloads/a.zip -d {h}/Downloads/a"),
+        ("unzip -q -n {h}/Downloads/a.zip -d {h}/Downloads", "會解開壓縮檔", "unzip -q -n {h}/Downloads/a.zip -d {h}/Downloads"),
+    ],
+)
+def test_extraction_always_runs_with_keep_old_files(home, command, effect, runs):
+    command, runs = command.format(h=home), runs.format(h=home)
+    v = fb.vet(command, has, said=f"幫我處理 {command}", home=home)
+    assert v == fb.Forceable(command, effect, Argv(tuple(runs.split()))), v
+
+
+def test_the_proposal_confirmation_and_copy_all_show_the_added_flag(home):
+    v = fb.vet("tar -xzf ~/Downloads/a.tar.gz -C ~/Downloads", has, said="解壓縮 ~/Downloads/a.tar.gz", home=home)
+    assert isinstance(v, fb.Forceable) and v.command.display() == f"tar -k -xzf {home}/Downloads/a.tar.gz -C {home}/Downloads"
+
+
+# third review: two archives can plant lnk -> victim/ and then write lnk/f; tar -k and unzip -n only stop overwriting
+@pytest.mark.parametrize("command", ["tar -xf {h}/Downloads/b.tar -C {h}/Downloads", "unzip {h}/Downloads/b.zip -d {h}/Downloads"])
+def test_extraction_into_a_directory_holding_a_symlink_is_refused(home, command):
+    (home / "Downloads" / "deep" / "er").mkdir(parents=True)
+    (home / "Downloads" / "deep" / "er" / "lnk").symlink_to(home / "victim")
+    command = command.format(h=home)
+    v = fb.vet(command, has, said=f"解壓縮 {command.split()[-3]}", home=home)
+    assert isinstance(v, fb.Shown) and "符號連結" in v.reason and "lnk" in v.reason, v
+
+
+def test_extraction_into_a_symlinked_destination_is_refused(home, tmp_path):
+    (tmp_path / "elsewhere").mkdir()
+    (home / "Downloads" / "a").symlink_to(tmp_path / "elsewhere")
+    command = f"unzip {home}/Downloads/a.zip -d {home}/Downloads/a"
+    v = fb.vet(command, has, said=f"解壓縮 {home}/Downloads/a.zip", home=home)
+    assert isinstance(v, fb.Shown) and "符號連結" in v.reason, v
+
+
+def test_a_destination_too_large_to_scan_is_refused(home, monkeypatch):
+    monkeypatch.setattr(fb, "SYMLINK_SCAN_LIMIT", 3)
+    for i in range(5):
+        (home / "Downloads" / f"f{i}").touch()
+    command = f"unzip {home}/Downloads/a.zip -d {home}/Downloads"
+    v = fb.vet(command, has, said=f"解壓縮 {home}/Downloads/a.zip", home=home)
+    assert isinstance(v, fb.Shown) and "沒有看完" in v.reason, v
 
 
 def test_conversions_are_forceable_when_the_input_really_is_that_format(media):
@@ -118,9 +169,9 @@ def test_conversions_are_forceable_when_the_input_really_is_that_format(media):
     assert fb.vet(command, has, said=f"縮小 {media}/a.mkv", home=HOME) == fb.Forceable(command, "會寫出轉好的影音檔", Argv(tuple(command.split())))
 
 
-def test_tilde_paths_are_expanded_before_the_checks(tmp_path):
-    v = fb.vet("tar -xzf ~/Downloads/a.tar.gz -C ~/Downloads", has, said="解壓縮 ~/Downloads/a.tar.gz", home=HOME)
-    assert isinstance(v, fb.Forceable) and v.command.args[-1] == "/home/koios/Downloads"
+def test_tilde_paths_are_expanded_before_the_checks(home):
+    v = fb.vet("tar -xzf ~/Downloads/a.tar.gz -C ~/Downloads", has, said="解壓縮 ~/Downloads/a.tar.gz", home=home)
+    assert isinstance(v, fb.Forceable) and v.command.args[-1] == f"{home}/Downloads"
 
 
 @pytest.mark.parametrize(
@@ -204,14 +255,14 @@ def test_a_conversion_never_overwrites_and_reads_only_real_media(media):
     assert v == fb.Shown(f"magick {media}/fake.png {media}/out.jpg", f"{media}/fake.png 的內容不是這個程式該處理的格式")
 
 
-def test_a_path_only_in_the_context_cannot_be_forced():
-    command = "tar -xzf /home/koios/Downloads/a.tar.gz -C /home/koios/Downloads"
-    planted = {"clipboard": "/home/koios/Downloads/a.tar.gz"}
-    v = fb.vet(command, has, said="解壓縮這個", context=planted, home=HOME)
-    assert v == fb.Shown(command, "/home/koios/Downloads/a.tar.gz 不是你在句子裡說的路徑（剪貼簿、選取、終端機裡的不算）")
-    assert isinstance(fb.vet(command, has, said="解壓縮 ~/Downloads/a.tar.gz", context=planted, home=HOME), fb.Forceable)
-    cwd = {"window.cwd": "/home/koios/Downloads"}
-    assert isinstance(fb.vet(command, has, said="解壓縮 ~/Downloads/a.tar.gz", context=cwd, home=HOME), fb.Forceable)
+def test_a_path_only_in_the_context_cannot_be_forced(home):
+    command = f"tar -xzf {home}/Downloads/a.tar.gz -C {home}/Downloads"
+    planted = {"clipboard": f"{home}/Downloads/a.tar.gz"}
+    v = fb.vet(command, has, said="解壓縮這個", context=planted, home=home)
+    assert v == fb.Shown(command, f"{home}/Downloads/a.tar.gz 不是你在句子裡說的路徑（剪貼簿、選取、終端機裡的不算）")
+    assert isinstance(fb.vet(command, has, said="解壓縮 ~/Downloads/a.tar.gz", context=planted, home=home), fb.Forceable)
+    cwd = {"window.cwd": f"{home}/Downloads"}
+    assert isinstance(fb.vet(command, has, said="解壓縮 ~/Downloads/a.tar.gz", context=cwd, home=home), fb.Forceable)
 
 
 @pytest.mark.parametrize("char", ["‮", "⁦", "​", "‍", "﻿", " ", " "])
@@ -265,14 +316,15 @@ def test_every_path_must_be_said_in_the_sentence(command, said, context):
 @pytest.mark.parametrize(
     ("command", "said"),
     [
-        ("tar -xzf /home/koios//Downloads/a.tar.gz -C /home/koios/Downloads", "解壓縮 ~/Downloads/a.tar.gz"),
-        ("tar -xzf /home/koios/Downloads/a.tar.gz -C /home/koios/Downloads/a", "解壓縮 ~/Downloads/./a.tar.gz。"),
-        ("unzip /home/koios/Downloads/a.zip -d /home/koios/Downloads/a", "解壓縮 /home/koios/Downloads/a.zip"),
-        ("mkdir /home/koios/Downloads/new", "建 ~/Downloads/x/../new"),
+        ("tar -xzf {h}//Downloads/a.tar.gz -C {h}/Downloads", "解壓縮 ~/Downloads/a.tar.gz"),
+        ("tar -xzf {h}/Downloads/a.tar.gz -C {h}/Downloads/a", "解壓縮 ~/Downloads/./a.tar.gz。"),
+        ("unzip {h}/Downloads/a.zip -d {h}/Downloads/a", "解壓縮 {h}/Downloads/a.zip"),
+        ("mkdir {h}/Downloads/new", "建 ~/Downloads/x/../new"),
     ],
 )
-def test_the_same_path_in_another_spelling_counts_as_said(command, said):
-    assert isinstance(fb.vet(command, has, said=said, home=HOME), fb.Forceable), command
+def test_the_same_path_in_another_spelling_counts_as_said(home, command, said):
+    command = command.format(h=home)
+    assert isinstance(fb.vet(command, has, said=said.format(h=home), home=home), fb.Forceable), command
 
 
 def test_nested_context_values_count_for_the_invented_check():

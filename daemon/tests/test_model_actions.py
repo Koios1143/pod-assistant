@@ -67,6 +67,19 @@ async def test_forceable_command_runs_only_after_the_second_confirmation_and_is_
     }
 
 
+async def test_extraction_shows_and_runs_the_keep_old_files_flag_pod_adds(tmp_path):
+    (tmp_path / "d").mkdir()
+    ex = FakeExecutor()
+    h = harness(tmp_path, FakeServer(propose(f"tar -xf {tmp_path}/d/a.tar -C {tmp_path}/d")), ex)
+    say = say_of(await h.query(f"解壓縮 {tmp_path}/d/a.tar"))
+    runs = f"tar -k -xf {tmp_path}/d/a.tar -C {tmp_path}/d"
+    assert texts(say)[-1].endswith(f"指令：{runs}")
+    confirm = say_of(await h.choose(say.turn, "force"))
+    assert texts(confirm)[0] == f"report:完整指令：{runs}"
+    await h.choose(say.turn, "confirm")
+    assert ex.calls == [runs.split()]
+
+
 async def test_cancelling_the_second_confirmation_runs_nothing(tmp_path):
     ex = FakeExecutor()
     h = harness(tmp_path, FakeServer(propose("nmcli radio wifi off")), ex)

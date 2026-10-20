@@ -340,7 +340,7 @@ class Unparsable:
 @dataclass(frozen=True)
 class Forceable:
     """FORCEABLE 上的寫入用法，路徑也都過關：使用者選「強制執行…」再確認一次才執行（§12）。
-    reason 是這個用法會做什麼（WriteShape.effect）；command 是要執行的 argv（開頭的 ~/ 已展開），確認時顯示的就是它。"""
+    reason 是這個用法會做什麼（WriteShape.effect）；command 是要執行的 argv（開頭的 ~/ 已展開，加上 Writes.adds），提案、確認、複製顯示的都是它。"""
 
     text: str
     reason: str
@@ -586,12 +586,14 @@ READ_ONLY: dict[str, Shape | Callable[[Sequence[str]], bool]] = {
 class Writes:
     """一個可以強制執行的用法會碰到的路徑。reads：讀的檔案；creates：新建的檔案（不能已經存在，強制執行不覆寫）；
     into：會寫進去的目錄（mkdir 建的、tar -C、unzip -d），底下的檔名由封存檔決定。
-    beside：creates、into 裡跟著讀的檔案走的路徑（封存檔所在的目錄、轉檔輸出在輸入旁邊且檔名以輸入的主檔名開頭），使用者不必另外說出來。"""
+    beside：creates、into 裡跟著讀的檔案走的路徑（封存檔所在的目錄、轉檔輸出在輸入旁邊且檔名以輸入的主檔名開頭），使用者不必另外說出來。
+    adds：Pod 一定加在程式名稱後面的選項（tar -k、unzip -n），確認時顯示的指令就含有它們。"""
 
     reads: tuple[str, ...] = ()
     creates: tuple[str, ...] = ()
     into: tuple[str, ...] = ()
     beside: tuple[str, ...] = ()
+    adds: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -682,19 +684,20 @@ def _switch(*shapes: tuple[str, ...]) -> Callable[[Sequence[str]], Writes | None
 def _tar(args: Sequence[str]) -> Writes | None:
     """`tar -x[zjJv]f 封存檔 -C 目錄`，只有解開。沒有任何長選項（--to-command、--checkpoint-action=exec、
     --use-compress-program 都會執行別的程式），沒有 -I、-T、-P。-C 一定要寫：不寫就解到 Pod 的工作目錄，那是情境給的。
-    不收 -c：打包能把整個家目錄、~/.config、瀏覽器設定檔包成一個 0644 的檔案（第三次安全檢視），打包請複製指令自己跑。"""
-    parsed = _options(args, _flag_set("x z j J v f C"), _flag_set("f C"))
+    不收 -c：打包能把整個家目錄、~/.config、瀏覽器設定檔包成一個 0644 的檔案（第三次安全檢視），打包請複製指令自己跑。
+    一定加 -k（--keep-old-files）：目的地已有的檔案不覆寫。"""
+    parsed = _options(args, _flag_set("x z j J v f C k"), _flag_set("f C"))
     if parsed is None:
         return None
     opts, positional = parsed
     archives, dirs = _values(opts, "-f"), _values(opts, "-C")
     if "-x" not in {f for f, _ in opts} or len(archives) != 1 or positional or len(dirs) != 1 or not _next_to(dirs[0], archives[0]):
         return None
-    return Writes(reads=(archives[0],), into=(dirs[0],), beside=(dirs[0],))
+    return Writes(reads=(archives[0],), into=(dirs[0],), beside=(dirs[0],), adds=() if "-k" in {f for f, _ in opts} else ("-k",))
 
 
 def _unzip(args: Sequence[str]) -> Writes | None:
-    """`unzip [-q] [-n] 檔案 -d 目錄`。不收 -o（不問就覆寫）；-d 一定要寫，理由同 tar -C。"""
+    """`unzip [-q] [-n] 檔案 -d 目錄`。不收 -o（不問就覆寫）；-d 一定要寫，理由同 tar -C。一定加 -n：已有的檔案不覆寫。"""
     parsed = _options(args, _flag_set("q n d"), _flag_set("d"))
     if parsed is None:
         return None
@@ -702,7 +705,7 @@ def _unzip(args: Sequence[str]) -> Writes | None:
     dirs = _values(opts, "-d")
     if len(positional) != 1 or len(dirs) != 1 or not _next_to(dirs[0], positional[0]):
         return None
-    return Writes(reads=(positional[0],), into=(dirs[0],), beside=(dirs[0],))
+    return Writes(reads=(positional[0],), into=(dirs[0],), beside=(dirs[0],), adds=() if "-n" in {f for f, _ in opts} else ("-n",))
 
 
 _IMAGE_EXT = (".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".tif", ".tiff", ".avif", ".heic")
@@ -847,6 +850,25 @@ class Given:
         return " ".join([self.said, *self.context])
 
 
+SYMLINK_SCAN_LIMIT = 20000
+
+
+def _symlink_inside(directory: str) -> str | None:
+    """目錄本身或底下（最多 SYMLINK_SCAN_LIMIT 個項目）的符號連結；看不完也當成有。兩個封存檔可以先種 lnk -> 別處，
+    再寫 lnk/f；tar -k、unzip -n 只擋覆寫，擋不了穿過既有的連結寫出新檔。"""
+    if os.path.islink(directory):
+        return directory
+    seen = 0
+    for root, dirs, files in os.walk(directory):
+        for name in (*dirs, *files):
+            seen += 1
+            if seen > SYMLINK_SCAN_LIMIT:
+                return f"{directory}（超過 {SYMLINK_SCAN_LIMIT} 個項目，沒有看完）"
+            if os.path.islink(os.path.join(root, name)):
+                return os.path.join(root, name)
+    return None
+
+
 def _force_refusal(shape: WriteShape, writes: Writes, given: Given, home: Path) -> str | None:
     """符合 FORCEABLE 用法的指令，還有哪個路徑讓它不能強制執行。"""
     said = _said_paths(given.said, home)
@@ -861,6 +883,9 @@ def _force_refusal(shape: WriteShape, writes: Writes, given: Given, home: Path) 
     for p in writes.creates:
         if os.path.lexists(p):
             return f"{p} 已經存在，強制執行不會覆寫檔案"
+    for p in writes.into:
+        if (link := _symlink_inside(p)) is not None:
+            return f"目的地裡有符號連結（{link}），寫入可能跟著它寫到別處"
     if shape.content is not None:
         for p in writes.reads:
             try:
@@ -1088,7 +1113,7 @@ def _allowed(text: str, tokens: list[str], words: list[str], given: Given, home:
         return Shown(text, f"{subject} 不在唯讀清單，也不在可以強制執行的清單上")
     if (refusal := _force_refusal(shape, writes, given, home)) is not None:
         return Shown(text, refusal)
-    return Forceable(text, shape.effect, argv)
+    return Forceable(text, shape.effect, Argv((name, *writes.adds, *args)))
 
 
 # 看不見的格式字元（Cf：雙向文字控制、零寬字元）與行、段落分隔字元：顯示的字和執行、貼上的字會不一樣

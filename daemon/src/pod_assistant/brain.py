@@ -489,13 +489,13 @@ class RouterBrain:
         explain = Explain(concept=MODEL_EXPLAIN + advice.explain) if advice.explain else None
         if vetted is None:
             return AwaitingChoice(turn, AnswerNote(explain)) if explain else Idle()
-        cmd = ModelCommand(q.text, q.context or {}, vetted.text if not isinstance(vetted, fb.Ready) else vetted.command.display(), explain)
+        cmd = ModelCommand(q.text, q.context or {}, vetted.command.display() if isinstance(vetted, fb.Ready | fb.Forceable) else vetted.text, explain)
         match vetted:
             case fb.Ready(command=argv):
                 reply.add("proposal", f"執行 {argv.display()}")
                 return AwaitingChoice(turn, ModelProposal(cmd, argv))
-            case fb.Forceable(text=text, reason=reason, command=argv):
-                reply.add("report", f"這個指令 Pod 不會直接執行（{reason}）；可以複製，或選「強制執行…」再確認一次。指令：{text}")
+            case fb.Forceable(reason=reason, command=argv):
+                reply.add("report", f"這個指令 Pod 不會直接執行（{reason}）；可以複製，或選「強制執行…」再確認一次。指令：{argv.display()}")
                 return AwaitingChoice(turn, ModelForceable(cmd, argv))
             case fb.Manual(text=text, root=True):
                 self._manual(reply, (Shell(text),))
