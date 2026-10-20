@@ -21,7 +21,7 @@ def test_valid_fixtures_are_clean(write, text):
 def test_shipped_recipes_have_no_errors():
     result = lint.lint_paths([REPO / "recipes"], reference_roots=[REPO / "recipes"])
     assert result.errors == []
-    assert result.files == 2
+    assert result.files == 3
 
 
 def test_toml_syntax_error_is_a_finding(write):

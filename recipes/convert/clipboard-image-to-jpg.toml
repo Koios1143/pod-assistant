@@ -1,0 +1,54 @@
+schema  = 1
+id      = "clipboard-image-to-jpg"
+kind    = "command"
+title   = "剪貼簿的圖片轉成 JPG"
+summary = "把剪貼簿裡的圖片（例如剛截的圖）轉成 JPEG，再放回剪貼簿"
+tags    = ["image", "convert", "clipboard", "jpg"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "把這個轉成 jpg",
+  "幫我把這個轉成 jpg",
+  "剪貼簿的圖片轉成 jpg",
+  "把剛剛截的圖轉 jpg",
+  "截圖轉成 jpeg",
+  "把複製的圖片改成 jpg 格式",
+  "convert the clipboard image to jpg",
+]
+keywords = ["jpg", "jpeg", "轉成 jpg", "wl-paste", "wl-copy", "magick"]
+negative = [
+  "svg 轉 png",
+  "jpg 轉 png",
+  "把這個資料夾的照片都轉成 jpg",
+]
+
+[requires]
+cmd = ["wl-paste", "wl-copy", "magick"]
+pkg = ["wl-clipboard", "imagemagick"]
+
+# 先確認剪貼簿裡有 PNG：沒有的話 wl-paste 失敗、magick 沒有輸入，不能讓 wl-copy 拿空的內容蓋掉剪貼簿。
+# 轉好的 JPEG 先寫到暫存檔，成功才交給 wl-copy。
+[run]
+shell = "wl-paste --list-types 2>/dev/null | grep -qx image/png || { echo '剪貼簿裡沒有 PNG 圖片：先截圖，或在圖片上按右鍵複製，再試一次。' >&2; exit 3; }; f=$(mktemp --suffix=.jpg) && wl-paste --type image/png | magick png:- -background white -flatten -quality 90 \"jpg:$f\" && wl-copy --type image/jpeg < \"$f\"; s=$?; rm -f \"$f\"; exit $s"
+
+[risk]
+level = "write"
+
+[explain]
+concept = """
+PNG 是無損壓縮：每個像素原樣保留，可以有透明。
+JPEG 是有損壓縮：丟掉人眼不容易看出的細節換取小很多的檔案，適合照片，不支援透明。
+所以轉換時透明的地方會鋪上白色，文字與線條的邊緣可能有一點雜點。"""
+args = { "--list-types" = "列出剪貼簿目前提供的格式，用來確認裡面有圖片", "-flatten" = "把圖層壓平；配合 -background white，透明處變白色", "-quality" = "JPEG 品質 1–100，越高越清楚、檔案越大", "--type" = "wl-paste 指定要拿的格式；wl-copy 標明放回去的格式" }
+alternatives = [
+  { tool = "magick 輸入檔 輸出.jpg", when = "圖片已經存成檔案時，直接轉檔就好，不用經過剪貼簿" },
+]
+see_also = ["man:wl-paste(1)", "man:magick(1)"]
+
+[after]
+say     = [{ tag = "report", text = "已把剪貼簿的圖片轉成 JPEG 放回剪貼簿，可以直接貼上。" }]
+on_fail = "say"
