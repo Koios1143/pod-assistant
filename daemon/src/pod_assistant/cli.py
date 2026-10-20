@@ -176,6 +176,10 @@ def cmd_eval_route(args: argparse.Namespace) -> int:
     overrides = {k: getattr(args, k) for k in fields if getattr(args, k) is not None}
     if args.imported_prior is not None:
         overrides["prior"] = index.TrustPrior(imported=args.imported_prior, draft=args.imported_prior)
+    if args.rescue is not None:
+        overrides["rescue"] = args.rescue
+    if args.rescue_c_floor is not None:
+        overrides["rescue_c_floor"] = args.rescue_c_floor
     if args.judge_k is not None:
         overrides["judge_k"] = args.judge_k
     th = replace(router.Thresholds(), **overrides)
@@ -419,6 +423,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--c-min", type=float)
     p.add_argument("--agree-boost", type=float)
     p.add_argument("--fused-t-min", type=float, help="有語意路時 FTS 的 NoMatch 門檻（rrf、hybrid）")
+    p.add_argument("--rescue", choices=["off", "top1", "top2"], help="hybrid：兩路互相佐證時不套用 NoMatch，交給判斷")
+    p.add_argument("--rescue-c-floor", type=float, help="rescue 要求的 cosine 第一名下限；--grid 時會掃")
     p.add_argument("--imported-prior", type=float, help="imported 與 draft 的分數倍數")
     p.add_argument("--quiet", action="store_true", help="不列逐句結果")
     p.add_argument("--root", action="append", default=[], help="改用這些 recipe 目錄當語料（可重複）")
