@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from . import actions, embed, index, lint
+from . import conversation as conv
 from . import fallback as fb
 from . import judge as judging
 from .actionlog import ActionRecord, JsonlLog, RoutingRecord, now
@@ -59,6 +60,7 @@ FROM_MODEL = "沒有現成的 recipe，以下是本地模型的回答，未經�
 MODEL_EXPLAIN = "（以下由本地模型撰寫，未經確認）"
 MODEL_RECIPE_ID = "model-fallback"
 CANCEL_WORDS = {"取消", "算了", "不用了", "cancel"}
+MODEL_KINDS: dict[fb.Kind, conv.Kind] = {"chat": "chat", "answer": "model-answer", "propose": "model-propose"}
 log = logging.getLogger("pod.brain")
 EVIDENCE_LINES = 5
 OUTPUT_LINES = 15
@@ -299,13 +301,15 @@ class RouterBrain:
         self.log = log
         self.th = thresholds
         self.state: TaskState = Idle()
+        self.conversation = conv.Conversation()
         self._turns = 0
         self._send: Send | None = None
 
 
     async def on_dismiss(self) -> None:
-        """The UI reopens at the input line, so a pending choice or slot question would misread the next query."""
+        """Esc：UI 下次叫出來從輸入列開始，等待中的選項或 slot 詢問會誤讀下一句；這次的對話也一起忘掉（§4.7）。"""
         self.state = Idle()
+        self.conversation = conv.Conversation()
 
     async def on_query(self, q: Query, send: Send) -> None:
         self._send = send
@@ -314,9 +318,11 @@ class RouterBrain:
         await send(State(pod="thinking"))
         reply = Reply()
         if isinstance(self.state, AwaitingSlot):
+            kind: conv.Kind = self.state.task.recipe.kind
             nxt = await self._fill(turn, reply, self.state, q.text)
         else:
-            nxt = await self._route(turn, reply, q)
+            nxt, kind = await self._route(turn, reply, q)
+        self.conversation = self.conversation.add(q.text, reply.segments, kind)
         await self._finish(turn, reply, nxt)
 
     async def on_choose(self, c: Choose, send: Send) -> None:
@@ -329,6 +335,7 @@ class RouterBrain:
         if nxt is None:
             await send(State(pod="idle"))
             return
+        self.conversation = self.conversation.extend_last(reply.segments)
         await self._finish(c.turn, reply, nxt)
 
     async def _finish(self, turn: str, reply: Reply, nxt: TaskState) -> None:
@@ -348,44 +355,46 @@ class RouterBrain:
         return await self.executor.run(cmd, cwd, timeout)
 
 
-    async def _route(self, turn: str, reply: Reply, q: Query) -> TaskState:
+    async def _route(self, turn: str, reply: Reply, q: Query) -> tuple[TaskState, conv.Kind]:
         """on_query 已經先送出 thinking，所以模型冷啟動（約 3 秒）時 Pod 看起來在想，不是當掉。"""
         ctx = q.context or {}
         fts = self.index.search(q.text, self.th.recall_k, self.th.prior)
         sem = await asyncio.to_thread(self.semantic.search, q.text, self.th.recall_k) if self.semantic else None
         stage1 = decide(Recall(fts, sem), self.th)
+        chatting = self.fallback is not None and conv.follows_chat(self.conversation.last_kind, isinstance(stage1, Direct))
         verdict = None
-        if isinstance(stage1, Clarify) and self.judge is not None:
+        if isinstance(stage1, Clarify) and self.judge is not None and not chatting:
             pool = [self.recipes[i] for i in stage1.pool]
             verdict = await self.judge.ask(q.text, ctx, pool)
-        final = judging.resolve(stage1, verdict)
+        final = NoMatch() if chatting else judging.resolve(stage1, verdict)
         judged: Values = {}
         dropped: dict[str, str] = {}
         if isinstance(final, Direct) and isinstance(verdict, judging.Verdict):
             judged, dropped = accept(self.recipes[final.recipe_id].slots, verdict.slots, base_dir(ctx), user_words(q.text, ctx))
         advice = vetted = None
         if isinstance(final, NoMatch) and self.fallback is not None:
-            advice = await self.fallback.ask(q.text, ctx, [self.recipes[i] for i, _ in rrf([fts, sem or []], self.th.rrf_k)[:3]])
+            refs = [] if chatting else [self.recipes[i] for i, _ in rrf([fts, sem or []], self.th.rrf_k)[:3]]
+            advice = await self.fallback.ask(q.text, ctx, refs, self.conversation.turns)
             if isinstance(advice, fb.Advice) and advice.command is not None:
                 vetted = _vet(advice.command, self.executor.has_command, " ".join([q.text, *(v for v in ctx.values() if isinstance(v, str))]))
-        self._record_routing(q, fts, sem, stage1, verdict, dropped, final, _fallback_json(advice, vetted))
+        self._record_routing(q, fts, sem, stage1, verdict, dropped, final, _fallback_json(advice, vetted), chatting)
         match final:
             case Direct(recipe_id=rid):
                 if isinstance(verdict, judging.Verdict):
                     reply.add("report", f"判斷你要的是「{self.recipes[rid].title}」。")
-                return await self._handle(turn, reply, self.recipes[rid], q, judged=judged)
+                return await self._handle(turn, reply, self.recipes[rid], q, judged=judged), self.recipes[rid].kind
             case Clarify(candidates=ids):
                 reply.add("query", "你是指哪一個？")
-                return AwaitingChoice(turn, ClarifyChoice(tuple(self.recipes[i] for i in ids), q))
+                return AwaitingChoice(turn, ClarifyChoice(tuple(self.recipes[i] for i in ids), q)), "clarify"
             case NoMatch():
                 if isinstance(advice, fb.Advice):
-                    return self._advise(turn, reply, q, advice, vetted)
+                    return self._advise(turn, reply, q, advice, vetted), MODEL_KINDS[advice.kind]
                 self._no_match(reply, model_failed=advice is not None)
-                return Idle()
+                return Idle(), "nomatch"
 
     def _record_routing(
         self, q: Query, fts: Ranked | None, sem: Ranked | None, stage1: Decision, verdict: judging.Verdict | judging.JudgeFailure | None,
-        dropped: Mapping[str, str], final: Decision, fallback: dict[str, Any] | None = None,
+        dropped: Mapping[str, str], final: Decision, fallback: dict[str, Any] | None = None, chatting: bool = False,
     ) -> None:
         """紀錄只是附帶的：寫不進去（磁碟、權限、值不能序列化）不能讓這一輪的回覆跟著失敗。"""
         if self.routing is None:
@@ -394,7 +403,8 @@ class RouterBrain:
             self.routing.append(
                 RoutingRecord(
                     ts=now(), query=_clip(q.text), fts=_top(fts) or [], sem=_top(sem), stage1=_decision_json(stage1),
-                    judge=_verdict_json(verdict, dropped), outcome=_decision_json(final), fallback=fallback,
+                    judge=_verdict_json(verdict, dropped), outcome=_decision_json(final) | ({"follows_chat": True} if chatting else {}),
+                    fallback=fallback,
                 )
             )
         except (OSError, TypeError, ValueError) as e:
