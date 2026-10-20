@@ -1,3 +1,6 @@
+import os
+import signal
+
 import pytest
 
 from pod_assistant.executor import Argv, ProcessExecutor, Shell
@@ -29,3 +32,13 @@ async def test_timeout_kills_the_process(tmp_path):
 async def test_an_argument_the_os_cannot_take_is_a_failed_result_not_an_exception(tmp_path):
     r = await ProcessExecutor().run(Argv(("ls", "a\x00b")), tmp_path)
     assert r.exit == 127 and not r.ok and "null" in r.stderr
+
+
+async def test_a_child_that_backgrounds_itself_does_not_hold_the_run(tmp_path):
+    """wl-copy forks to serve the clipboard and keeps stderr open; waiting on the pipes would hang until the timeout."""
+    pidfile = tmp_path / "bg.pid"
+    r = await ProcessExecutor().run(Shell(f"sleep 30 & echo $! > {pidfile}; echo done; echo note >&2"), tmp_path, timeout=5)
+    try:
+        assert (r.ok, r.stdout, r.stderr, r.timed_out) == (True, "done\n", "note\n", False)
+    finally:
+        os.kill(int(pidfile.read_text()), signal.SIGTERM)
