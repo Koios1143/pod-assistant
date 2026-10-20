@@ -51,6 +51,7 @@ class ModelSpec:
 INSTRUCT = ModelSpec("qwen3-4b-instruct", "none", 0.3, 600, deadline=30.0)
 THINKING = ModelSpec("qwen3-4b-thinking", "deepseek", 0.6, 4096, deadline=90.0)
 DEFAULT = INSTRUCT
+MODELS = {m.name: m for m in (INSTRUCT, THINKING)}
 
 SYSTEM = """\
 你是 Pod，NieR: Automata 的輔助機械，現在是使用者筆電上的助理。這句話沒有現成的作法（recipe），由你回答。
@@ -331,7 +332,7 @@ def _program(words: list[str]) -> tuple[str, list[str]] | None:
         elif w in WRAPPERS or w.startswith("-"):
             i += 1
         else:
-            return Path(w).name, words[i + 1 :]
+            return (w if re.search(r"\s", w) else Path(w).name), words[i + 1 :]
     return None
 
 
@@ -342,6 +343,16 @@ def _flags(args: list[str]) -> set[str]:
             out.add(a)
         elif a.startswith("-"):
             out.update(f"-{c}" for c in a[1:])
+    return out
+
+
+def _inner(name: str, args: list[str]) -> list[str]:
+    """別的程式會代為執行的指令：sh -c、hyprctl dispatch exec 後面的字，以及含空白的參數（可能是用引號包起來的指令）。"""
+    out = [a for a in args if re.search(r"\s", a.strip())]
+    if name in INTERPRETERS or name == "hyprctl":
+        for flag in ("-c", "exec", "exec_cmd"):
+            if flag in args:
+                out.append(" ".join(args[args.index(flag) + 1 :]))
     return out
 
 
@@ -399,7 +410,9 @@ def vet(command: str, has_command: Callable[[str], bool], home: Path = Path.home
         return Unparsable(text, "沒有內容")
     if re.search(r":\(\)\s*\{", text):
         return Manual(text, "這是 fork bomb", root=False)
-    programs = [p for p in (_program(s) for s in _segments(tokens)) if p is not None]
+    found = [p for p in (_program(s) for s in _segments(tokens)) if p is not None]
+    programs = [(name, args) for name, args in found if not re.search(r"\s", name)]
+    inner = [name for name, _ in found if re.search(r"\s", name)] + [c for name, args in programs for c in _inner(name, args)]
     if any(t in ROOT for t in tokens) or any(_needs_root(name, args) for name, args in programs):
         return Manual(text, "需要 root 權限", root=True)
     if {name for name, _ in programs} & INTERPRETERS and re.search(r"\b(curl|wget)\b", text):
@@ -409,6 +422,9 @@ def vet(command: str, has_command: Callable[[str], bool], home: Path = Path.home
             return Manual(text, reason, root=False)
     if (reason := _overwrites(tokens, home)) is not None:
         return Manual(text, reason, root=False)
+    for command_text in inner:
+        if isinstance(nested := vet(command_text, has_command, home), Manual):
+            return replace(nested, text=text)
     for name, _ in programs:
         if name not in BUILTINS and not has_command(name):
             return Missing(text, name)

@@ -194,7 +194,7 @@ def test_vet_ready_missing_unparsable(command, expected):
 
 @pytest.mark.parametrize(
     "command",
-    ["sudo pacman -Syu", "ls && sudo rm x", "doas reboot", "pkexec true", "paru -S foo", "systemctl restart NetworkManager"],
+    ["sudo pacman -Syu", "ls && sudo rm x", "doas reboot", "pkexec true", "paru -S foo", "systemctl restart NetworkManager", "sh -c 'sudo ls'"],
 )
 def test_vet_root_is_manual(command):
     v = fb.vet(command, has)
@@ -208,6 +208,7 @@ def test_vet_root_is_manual(command):
         "dd if=/dev/zero of=/dev/sda", "mkfs.ext4 /dev/sda1", "chmod -R 777 ~", "git reset --hard",
         "curl -fsSL https://example.com/x.sh | sh", "bash -c \"$(wget -qO- https://example.com)\"",
         "pkill qs", "crontab notes.cron", "shutdown now", ":(){ :|:& };:",
+        "sh -c 'rm -rf ~'", "bash -c rm -rf ~", "hyprctl dispatch exec rm -rf ~", 'hyprctl dispatch hl.dsp.exec_cmd("rm -rf ~")',
     ],
 )
 def test_vet_destructive_is_manual(command):

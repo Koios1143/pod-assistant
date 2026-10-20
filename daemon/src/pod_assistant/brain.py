@@ -729,7 +729,7 @@ class RouterBrain:
         reply.add("report", "這一步本來要交給本地模型解讀，必要時再向地堡請求支援；本地模型還沒有接上這個功能，地堡支援也還沒有實作。")
 
 
-def build(root: Path, thresholds: Thresholds = Thresholds(), enriched: bool = False) -> RouterBrain:
+def build(root: Path, thresholds: Thresholds = Thresholds(), enriched: bool = False, fallback_model: fb.ModelSpec | None = None) -> RouterBrain:
     """向量快取裡缺的 recipe 在背景補算；補完之前它們只能靠 FTS 找到。"""
     recipes = index.router_corpus(root, enriched=enriched)
     history = lint.private_data_dir(root) / "history"
@@ -740,8 +740,9 @@ def build(root: Path, thresholds: Thresholds = Thresholds(), enriched: bool = Fa
     if missing:
         leg.fill_in_background(recipes, cache)
     http_judge = judging.HttpJudge()
+    spec = fallback_model or fb.DEFAULT
     return RouterBrain(
         recipes, ProcessExecutor(), JsonlLog(history / "actions.jsonl"), thresholds, leg,
         judging.JudgeLeg(http_judge, deadline=http_judge.timeout), JsonlLog(history / "routing.jsonl"),
-        fb.FallbackLeg(fb.HttpModel(fb.DEFAULT), deadline=fb.DEFAULT.deadline),
+        fb.FallbackLeg(fb.HttpModel(spec), deadline=spec.deadline),
     )
