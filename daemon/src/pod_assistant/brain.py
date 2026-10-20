@@ -540,7 +540,7 @@ class RouterBrain:
         slot = st.task.recipe.slots[st.slot]
         if text.strip().lower() in CANCEL_WORDS or not isinstance(parse_value(slot, text, base_dir(st.task.context)), Invalid):
             return True
-        return could_be_answer(slot, text)
+        return could_be_answer(slot, text, base_dir(st.task.context))
 
     async def _fill(self, turn: str, reply: Reply, st: AwaitingSlot, text: str) -> TaskState:
         if text.strip().lower() in CANCEL_WORDS:

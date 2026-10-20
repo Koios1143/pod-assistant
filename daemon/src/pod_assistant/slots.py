@@ -122,19 +122,26 @@ _DIGIT = re.compile(r"[0-9０-９]")
 _CJK_NUMBER = re.compile(r"[零〇一二兩三四五六七八九十百千萬]+")  # 只有整句都是中文數字才算：「一個」「一下」不是數字
 
 
-def could_be_answer(slot: Slot, text: str) -> bool:
+def could_be_answer(slot: Slot, text: str, base: Path) -> bool:
     """等 slot 時收到的一句話，有沒有可能是這個 slot 的值（打錯的也算）。
 
-    只對「一眼就看得出不是」的型別說否：path 的回答裡沒有任何像路徑的詞（沒有 / . ~），
-    int／float 的回答裡沒有任何阿拉伯數字，也不是整句中文數字。其餘（enum、bool、string）一律當成回答，答錯就再問。"""
+    只對「一眼就看得出不是」的型別說否：path 的回答裡沒有任何像路徑的詞（沒有 / . ~），也沒有在 base 或家目錄底下存在的名字
+    （「Downloads」「桌面」），int／float 的回答裡沒有任何阿拉伯數字，也不是整句中文數字。其餘（enum、bool、string）一律當成回答，答錯就再問。"""
     tokens = [t.strip(_QUOTES) for t in _SPLIT.split(text) if t.strip(_QUOTES)]
     match slot:
         case PathSlot():
-            return any(_path_like(t) for t in tokens)
+            return any(_path_like(t) or _exists_under(t, (base, Path.home())) for t in tokens)
         case IntSlot() | FloatSlot():
             return _DIGIT.search(text) is not None or _CJK_NUMBER.fullmatch(text.strip()) is not None
         case _:
             return True
+
+
+def _exists_under(name: str, bases: Sequence[Path]) -> bool:
+    try:
+        return any((b / name).exists() for b in bases)
+    except OSError:  # 名稱太長之類
+        return False
 
 
 def from_sentence(slots: Mapping[str, Slot], text: str, context: Context) -> Values:

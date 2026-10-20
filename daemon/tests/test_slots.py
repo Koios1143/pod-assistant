@@ -18,5 +18,14 @@ from pod_assistant.slots import could_be_answer
         (StringSlot(type="string"), "完全無關的一句話", True),
     ],
 )
-def test_only_answers_that_cannot_be_the_value_escape(slot, text, expected):
-    assert could_be_answer(slot, text) is expected
+def test_only_answers_that_cannot_be_the_value_escape(slot, text, expected, tmp_path):
+    assert could_be_answer(slot, text, tmp_path) is expected
+
+
+def test_a_bare_name_that_exists_under_the_cwd_is_a_path_answer(tmp_path):
+    (tmp_path / "Downloads").mkdir()
+    (tmp_path / "桌面").mkdir()
+    slot = PathSlot(type="path", glob="*.svg")
+    assert could_be_answer(slot, "Downloads", tmp_path)
+    assert could_be_answer(slot, "桌面", tmp_path)
+    assert not could_be_answer(slot, "下載區", tmp_path)
