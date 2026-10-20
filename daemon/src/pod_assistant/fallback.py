@@ -1,8 +1,8 @@
 """沒有 recipe 符合時（NoMatch）改由本地模型回答：一次約束成 JSON 的呼叫，沒有工具、不會自己執行任何東西。
 
 - 輸出三種：chat（閒聊，Pod 的口吻）、answer（說明作法或是什麼）、propose（一行 shell 指令）
-- 模型的輸出是**不可信的輸入**：說的話一律經過 OpenCC s2twp；propose 的指令要先過 `vet`，
-  才會變成需要按「執行」的提案。vet 擋下的（root、會刪除或覆寫資料、程式沒裝）只顯示，不執行
+- 模型的輸出是**不可信的輸入**：說的話一律經過 OpenCC s2twp；propose 的指令要先過 `vet`：只有白名單上的
+  唯讀用法（ip addr show、nmcli device wifi list……）才會變成需要按「執行」的提案，以 argv 執行；其餘只顯示並說明理由
 - 指令本身不經過 s2twp：要執行的字串必須和顯示給使用者看的完全相同
 - 學習迴圈（「要記錄成 recipe 嗎」）之後接在 brain 處理 propose 執行成功的地方，這裡不做
 """
@@ -20,7 +20,7 @@ from typing import Any, Literal, Protocol
 
 from . import overlay
 from .enrich import taiwan_text
-from .executor import Argv, Command, Shell
+from .executor import Argv
 from .judge import JudgeError, Transport, context_lines, http_transport
 from .protocol import Segment
 from .recipe import RecipeBase
@@ -265,18 +265,21 @@ class FallbackLeg:
 
 
 # ---- 檢查模型提的指令 -------------------------------------------------------------
+#
+# 只有白名單（READ_ONLY）上的唯讀用法會變成可以執行的提案；其餘的分類只決定顯示時說什麼理由。
+# 黑名單補不完（反引號、find -exec、python -c、>> 寫進 ~/.ssh……，2026-10-20 的安全檢視），所以它們不決定能不能執行。
 
 
 @dataclass(frozen=True)
 class Ready:
-    """可以提案；一律要使用者按「執行」。"""
+    """白名單上的唯讀用法，以 argv 執行、不經 shell；一律要使用者按「執行」。"""
 
-    command: Command
+    command: Argv
 
 
 @dataclass(frozen=True)
 class Manual:
-    """只顯示完整指令，Pod 不執行。root：需要 root 權限；其餘是會刪除或覆寫資料的理由。"""
+    """只顯示完整指令並警告。root：需要 root 權限；其餘是會刪除資料、碰到私密資料之類的理由。"""
 
     text: str
     reason: str
@@ -311,12 +314,169 @@ class Unparsable:
     reason: str
 
 
-Vetted = Ready | Manual | Missing | Interactive | Invented | Unparsable
+@dataclass(frozen=True)
+class Shown:
+    """不在白名單上的其餘指令：只顯示，reason 是簡短的理由。"""
+
+    text: str
+    reason: str
+
+
+Vetted = Ready | Manual | Missing | Interactive | Invented | Unparsable | Shown
+
+
+def _anything(_: str) -> bool:
+    return True
+
+
+@dataclass(frozen=True)
+class Shape:
+    """一個唯讀程式允許的用法。
+
+    paths：開頭的位置參數（子命令）→ 後面還能接的位置參數要通過的檢查，None 是不能再接。
+    flags：允許的選項，None 是任何選項都可以（只給沒有寫入選項的程式）。valued：一定要帶值的選項，會吃掉下一個字；
+    帶選擇性值的（journalctl -n）不算，免得把 `-n --vacuum-size=1` 的後者當成值放過。
+    clusters：`-tl` 是不是 `-t -l`；ip 的 `-br` 是一個選項，不能拆成 `-b`（batch）`-r`。"""
+
+    paths: Mapping[tuple[str, ...], Callable[[str], bool] | None]
+    flags: frozenset[str] | None = frozenset()
+    valued: frozenset[str] = frozenset()
+    clusters: bool = True
+
+    def allows(self, args: Sequence[str]) -> bool:
+        positional: list[str] = []
+        i = 0
+        while i < len(args):
+            a = args[i]
+            i += 1
+            if not a.startswith("-") or a == "-" or re.fullmatch(r"-\d+", a):
+                positional.append(a)
+                continue
+            if self.flags is None:
+                continue
+            if a.startswith("--") or not self.clusters:
+                name, eq, _ = a.partition("=")
+                found = [(name, not eq)]
+            else:
+                found = []
+                for j, c in enumerate(a[1:], start=1):
+                    found.append((f"-{c}", j == len(a) - 1))
+                    if f"-{c}" in self.valued:
+                        break
+            for flag, value_follows in found:
+                if flag not in self.flags:
+                    return False
+                if flag in self.valued and value_follows and i < len(args) and not args[i].startswith("-"):
+                    i += 1
+        for path in sorted(self.paths, key=len, reverse=True):
+            if tuple(positional[: len(path)]) == path:
+                rest, accept = positional[len(path) :], self.paths[path]
+                return not rest or (accept is not None and all(map(accept, rest)))
+        return False
+
+
+ANY = Shape({(): _anything}, flags=None)
+_NONE = Shape({(): None})
+
+
+def _subcommands(names: Sequence[str], rest: Callable[[str], bool] | None = _anything) -> dict[tuple[str, ...], Callable[[str], bool] | None]:
+    return {(n,): rest for n in names}
+
+
+def _pacman(args: Sequence[str]) -> bool:
+    """只有查詢：-Q 的任何修飾；-S 只能是 -Ss／-Si／-Sl／-Sg（沒有 y、u，也不能單獨 -S 安裝）；-F 不能 -y。"""
+    if not args or not re.fullmatch(r"-[QSF][a-z]*", args[0]) or any(a.startswith("-") for a in args[1:]):
+        return False
+    op, mods = args[0][1], set(args[0][2:])
+    if op == "Q":
+        return mods <= set("cdegiklmnopqstu")
+    if op == "S":
+        return bool(mods & set("silg")) and mods <= set("silgq")
+    return mods <= set("lxq")
+
+
+_IP_OBJECTS = ("addr", "address", "a", "link", "l", "route", "r", "neigh")
+_JOURNAL_VALUED = frozenset({"-u", "--unit", "--user-unit", "-p", "--priority", "-S", "--since", "-U", "--until", "-o", "--output", "-g", "--grep", "-t", "--identifier"})
+_NMCLI_VALUED = frozenset({"-f", "--fields", "-g", "--get-values", "-c", "--colors", "-m", "--mode", "-e", "--escape", "--order", "--rescan"})
+_SYSTEMCTL_VALUED = frozenset({"-t", "--type", "--state", "-n", "--lines", "-o", "--output"})
+
+# 程式 → 允許的用法。只收查狀態的指令；沒有網路用戶端、直譯器、編輯器、會寫檔的程式，也還沒有 cat／head／find（私密檔案）。
+# 每個程式的寫入用法（ip link set、nmcli radio wifi off、systemctl disable、hyprctl dispatch、pacman -S…）都不在 paths／flags 裡。
+READ_ONLY: dict[str, Shape | Callable[[Sequence[str]], bool]] = {
+    # 沒有任何寫入的選項
+    "df": ANY, "du": ANY, "lsblk": ANY, "uname": ANY, "uptime": ANY, "lsusb": ANY, "lspci": ANY, "ps": ANY, "ls": ANY,
+    "whoami": _NONE,
+    "which": Shape({(): _anything}, frozenset({"-a"})),
+    # free -s／-c 會一直重複到逾時
+    "free": Shape({(): None}, frozenset({"-b", "-k", "-m", "-g", "-h", "-w", "-t", "-l", "-v", "--bytes", "--kibi", "--mebi", "--gibi", "--kilo", "--mega", "--giga", "--human", "--wide", "--total", "--lohi", "--si", "--committed"})),
+    # 位置參數只能是 +格式（date MMDDhhmm 是設定時間）；不收 -s／--set
+    "date": Shape({(): lambda w: w.startswith("+")}, frozenset({"-u", "--utc", "--universal", "-I", "--iso-8601", "-R", "--rfc-email", "--rfc-3339", "-d", "--date"}), frozenset({"-d", "--date"})),
+    # 不收 -s（設定上下限）、-c（讀別的設定檔）
+    "sensors": Shape({(): _anything}, frozenset({"-A", "--no-adapter", "-u", "-j", "-f", "--fahrenheit"})),
+    # 不收 --monitor（不會結束）
+    "upower": Shape({(): None}, frozenset({"-e", "--enumerate", "-d", "--dump", "-i", "--show-info", "-v", "--version", "-w", "--wakeups"}), frozenset({"-i", "--show-info"})),
+    "hostnamectl": Shape({(): None, ("status",): None}),
+    # 不收 -K（kill）、-D（寫檔）、-F（讀檔）、-E（不會結束）、-N（換 namespace）
+    "ss": Shape({(): _anything}, frozenset({
+        "-t", "-u", "-l", "-a", "-n", "-p", "-x", "-w", "-4", "-6", "-s", "-e", "-m", "-i", "-o", "-r", "-H",
+        "--tcp", "--udp", "--listening", "--all", "--numeric", "--processes", "--unix", "--raw", "--ipv4", "--ipv6",
+        "--summary", "--extended", "--memory", "--info", "--options", "--resolve", "--no-header",
+    })),
+    # 只有 show／list／ls（和 route get）；不收 -b／-batch、-force、-n／-netns
+    "ip": Shape(
+        {**_subcommands(_IP_OBJECTS, None), **{(o, v): _anything for o in _IP_OBJECTS for v in ("show", "list", "ls")}, ("route", "get"): _anything, ("r", "get"): _anything},
+        frozenset({"-4", "-6", "-j", "-json", "-p", "-pretty", "-br", "-brief", "-c", "-color", "-s", "-stats", "-statistics", "-d", "-details", "-o", "-oneline"}),
+        clusters=False,
+    ),
+    # 不收 -s／--show-secrets、-a（會問密碼）；radio 只能看，不能 on／off
+    "nmcli": Shape(
+        {
+            (): None, ("general",): None, ("general", "status"): None,
+            ("device",): None, ("device", "status"): None, ("device", "show"): _anything,
+            ("device", "wifi"): None, ("device", "wifi", "list"): _anything,
+            ("connection",): None, ("connection", "show"): _anything,
+            ("radio",): None, ("radio", "wifi"): None, ("radio", "wwan"): None, ("radio", "all"): None,
+        },
+        frozenset({"-t", "--terse", "-p", "--pretty", "--active"}) | _NMCLI_VALUED,
+        _NMCLI_VALUED,
+    ),
+    # 只有 status／is-*／list-*；--user 與系統層級都可以看（看不需要權限）
+    "systemctl": Shape(
+        {(): None, **_subcommands(("status", "is-active", "is-enabled", "is-failed", "list-units", "list-timers", "list-unit-files", "list-sockets"))},
+        frozenset({"--user", "--system", "--failed", "--no-pager", "-a", "--all", "-l", "--full", "-q", "--quiet", "--plain", "--no-legend"}) | _SYSTEMCTL_VALUED,
+        _SYSTEMCTL_VALUED,
+    ),
+    # 不收 -f（不會結束）、--vacuum-*／--rotate／--flush（會改 journal）
+    "journalctl": Shape(
+        {(): _anything},
+        frozenset({
+            "--user", "--system", "-b", "--boot", "-n", "--lines", "-e", "--pager-end", "-x", "--catalog", "-r", "--reverse",
+            "-k", "--dmesg", "-q", "--quiet", "-a", "--all", "-l", "--full", "--no-pager", "--no-hostname", "--list-boots",
+            "--disk-usage", "-m", "--merge", "--utc",
+        }) | _JOURNAL_VALUED,
+        _JOURNAL_VALUED,
+    ),
+    "pacman": _pacman,
+    # 只有查詢；dispatch、keyword、reload 都不在裡面
+    "hyprctl": Shape(
+        {**_subcommands(("clients", "activewindow", "activeworkspace", "workspaces", "devices", "version"), None), ("monitors",): lambda w: w == "all"},
+        frozenset({"-j"}),
+    ),
+    # 只看狀態；set-volume、set-default 不在裡面
+    "wpctl": Shape({("status",): None, ("inspect",): _anything, ("get-volume",): _anything}),
+    "rfkill": Shape({(): None, ("list",): _anything}, frozenset({"-n", "--noheadings", "-J", "--json", "-r", "--raw", "-o", "--output"}), frozenset({"-o", "--output"})),
+    # 只有查詢；-pm、-pl、-r 之類的設定都不在裡面，-l（不會結束）也不收。會叫醒獨顯
+    "nvidia-smi": Shape(
+        {(): None},
+        frozenset({"-q", "--query", "-L", "--list-gpus", "--query-gpu", "--format", "-i", "--id", "-d", "--display"}),
+        frozenset({"--query-gpu", "--format", "-i", "--id", "-d", "--display"}),
+    ),
+}
 
 ROOT = frozenset({"sudo", "doas", "pkexec", "su", "run0", "paru", "yay"})
-SHELL_SYNTAX = re.compile(r"[|&;<>()$`*?~{}\[\]\n\\]|^\s*\w+=")
+SHELL_CHARS = re.compile(r"[|&;<>()$`*?\[\]{}\\!#\n]")
 SEPARATORS = frozenset({"|", "||", "&&", ";", "&", "|&", "(", ")", "$", "`"})
-REDIRECTS = frozenset({">", ">|", "&>", ">&"})
+REDIRECTS = frozenset({">", ">>", ">|", "&>", "&>>", ">&"})
 BUILTINS = frozenset({
     "cd", "export", "for", "while", "until", "if", "then", "do", "done", "fi", "else", "elif", "case", "esac", "in",
     "source", ".", "alias", "unset", "set", "read", "exit", "return", "function", "{", "}", "!", "[[", "]]", "local",
@@ -328,6 +488,12 @@ INTERACTIVE = frozenset({
 })
 INTERACTIVE_WITHOUT_ARGS = frozenset({"top", "bluetoothctl", "python", "python3", "node", "sh", "bash", "zsh", "fish"})
 INTERPRETERS = frozenset({"sh", "bash", "zsh", "fish", "dash", "python", "python3", "perl", "ruby", "node"})
+SENSITIVE = re.compile(
+    r"\.ssh\b|\.gnupg|\.password-store|\.local/share/keyrings|\.netrc|\.pgpass|\.aws/|\.kube/config|\.docker/config"
+    r"|/etc/(?:g?shadow|sudoers)|(?:^|[\s/=@'\"])\.env\b|credential|token|secret|id_(?:rsa|dsa|ecdsa|ed25519)",
+    re.IGNORECASE,
+)
+SENSITIVE_LEAD = " \t/=@'\""
 _DELETES = "會刪除或覆寫資料"
 _STOPS = "會中斷正在執行的程式（也可能是使用者自己的桌面元件）"
 _POWER = "會關機或重新開機"
@@ -390,7 +556,7 @@ def _needs_root(program: str, args: list[str]) -> bool:
     return program == "systemctl" and "--user" not in args and bool(set(args) & SYSTEMCTL_CHANGES)
 
 
-def _destructive(program: str, args: list[str], home: Path) -> str | None:
+def _destructive(program: str, args: list[str]) -> str | None:
     flags = _flags(args)
     if program.startswith("mkfs") or program == "mke2fs":
         return f"{program} {_DELETES}"
@@ -398,28 +564,16 @@ def _destructive(program: str, args: list[str], home: Path) -> str | None:
         return f"{program} {DANGEROUS[program]}"
     if program in ("chmod", "chown", "chgrp") and flags & {"-R", "--recursive"}:
         return f"{program} -R 會一次改掉整個目錄樹的權限"
-    if program == "find" and ("-delete" in args or ("rm" in args and bool({"-exec", "-execdir", "-ok"} & set(args)))):
+    if program == "find" and "-delete" in args:
         return "find 會刪除找到的檔案"
+    if program == "find" and {"-exec", "-execdir", "-ok", "-okdir"} & set(args):
+        return "find 會對找到的每個檔案執行另一個指令"
     if program == "git" and (("reset" in args and "--hard" in args) or "clean" in args or ("push" in args and flags & {"-f", "--force"})):
         return "git 會丟掉未提交的修改或改寫遠端的歷史"
     if program == "crontab" and "-l" not in args:
         return "crontab 會取代整份排程"
     if program == "mv" and "/dev/null" in args:
         return "mv 到 /dev/null 會丟掉檔案"
-    if program == "tee" and "-a" not in flags and any(_exists(a, home) for a in args if not a.startswith("-")):
-        return "tee 會覆寫已經存在的檔案"
-    return None
-
-
-def _exists(word: str, home: Path) -> bool:
-    path = Path(str(home) + word[1:]) if word == "~" or word.startswith("~/") else Path(word)
-    return path.is_file()
-
-
-def _overwrites(tokens: list[str], home: Path) -> str | None:
-    for t, target in zip(tokens, tokens[1:]):
-        if t in REDIRECTS and _exists(target, home):
-            return f"> 會覆寫已經存在的 {target}"
     return None
 
 
@@ -429,7 +583,12 @@ IPV4 = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
 KNOWN_IPS = frozenset({"127.0.0.1", "0.0.0.0", "1.1.1.1", "8.8.8.8"})
 
 
+def _home_path(word: str, home: Path) -> Path:
+    return Path(str(home) + word[1:]) if word == "~" or word.startswith("~/") else Path(word)
+
+
 def _invented(words: list[str], given: str, home: Path) -> str | None:
+    """句子與情境（given）只決定這是不是模型自己填的值；能不能執行由白名單決定。"""
     for w in words:
         if (m := PLACEHOLDER.search(w)) is not None:
             return m[0]
@@ -438,28 +597,14 @@ def _invented(words: list[str], given: str, home: Path) -> str | None:
                 return m[0]
         path = w.split("=", 1)[-1]
         if path.startswith(("/", "~/")) and path not in given:
-            p = Path(str(home) + path[1:]) if path.startswith("~/") else Path(path)
+            p = _home_path(path, home)
             if not p.exists() and not p.parent.exists():
                 return path
     return None
 
 
-def vet(command: str, has_command: Callable[[str], bool], given: str = "", home: Path = Path.home()) -> Vetted:
-    """保守地分類：root 與會刪除或覆寫資料的只顯示；程式沒裝的、有模型自己填的值的變成說明；其餘一律要確認才執行。
-
-    given 是使用者的句子與情境的字串值：指令裡的網址、IP、不存在的路徑要逐字出現在這裡。"""
-    text = command.strip()
-    try:
-        lexer = shlex.shlex(text, posix=True, punctuation_chars=True)
-        lexer.whitespace_split = True
-        tokens = list(lexer)
-        words = shlex.split(text)
-    except ValueError as e:
-        return Unparsable(text, str(e))
-    if not words:
-        return Unparsable(text, "沒有內容")
-    if "\n" in text:
-        return Unparsable(text, "指令不只一行")
+def _label(text: str, tokens: list[str], words: list[str], has_command: Callable[[str], bool], given: str, home: Path) -> Vetted | None:
+    """不能執行時，顯示哪一種理由。檢查順序就是理由的優先順序：root、私密資料、破壞性、沒裝、模型自己填的、互動式。"""
     if re.search(r":\(\)\s*\{", text):
         return Manual(text, "這是 fork bomb", root=False)
     found = [p for p in (_program(s) for s in _segments(tokens)) if p is not None]
@@ -467,13 +612,13 @@ def vet(command: str, has_command: Callable[[str], bool], given: str = "", home:
     inner = [name for name, _ in found if re.search(r"\s", name)] + [c for name, args in programs for c in _inner(name, args)]
     if any(t in ROOT for t in tokens) or any(_needs_root(name, args) for name, args in programs):
         return Manual(text, "需要 root 權限", root=True)
+    if (m := SENSITIVE.search(text)) is not None:
+        return Manual(text, f"指令會碰到私密資料（{m[0].lstrip(SENSITIVE_LEAD)}）", root=False)
     if {name for name, _ in programs} & INTERPRETERS and re.search(r"\b(curl|wget)\b", text):
         return Manual(text, "這個指令會把網路上下載的內容直接交給直譯器執行", root=False)
     for name, args in programs:
-        if (reason := _destructive(name, args, home)) is not None:
+        if (reason := _destructive(name, args)) is not None:
             return Manual(text, reason, root=False)
-    if (reason := _overwrites(tokens, home)) is not None:
-        return Manual(text, reason, root=False)
     for command_text in inner:
         if isinstance(nested := vet(command_text, has_command, given, home), Manual):
             return replace(nested, text=text)
@@ -485,15 +630,58 @@ def vet(command: str, has_command: Callable[[str], bool], given: str = "", home:
     for name, args in programs:
         if name in INTERACTIVE or (name in INTERACTIVE_WITHOUT_ARGS and not args) or (name == "top" and "-b" not in args):
             return Interactive(text, name)
-    if SHELL_SYNTAX.search(text):
-        return Ready(Shell(text))
-    return Ready(Argv(tuple(words)))
+    return None
+
+
+def _plain_tilde(word: str) -> bool:
+    """只有開頭的 ~ 或 ~/ 由 Pod 自己展開；~user、中間的 ~ 都要 shell 才知道是什麼。"""
+    return "~" not in word[1:] and (not word.startswith("~") or word == "~" or word.startswith("~/"))
+
+
+def _allowed(text: str, tokens: list[str], words: list[str], home: Path) -> Ready | Shown:
+    """白名單：單純的 argv（沒有任何 shell 語法，只展開開頭的 ~/），程式在 READ_ONLY 裡，而且用法符合它的 Shape。"""
+    for t, target in zip(tokens, tokens[1:]):
+        if t in REDIRECTS:
+            return Shown(text, f"會寫入 {target}")
+    if SHELL_CHARS.search(text) or re.match(r"\w+=", words[0]) or not all(map(_plain_tilde, words)):
+        return Shown(text, "用到 shell 語法")
+    name, args = words[0], [str(_home_path(w, home)) if w.startswith("~") else w for w in words[1:]]
+    check = READ_ONLY.get(name)
+    if check is None:
+        return Shown(text, f"{name} 不在 Pod 會代為執行的唯讀指令清單上")
+    if not (check.allows(args) if isinstance(check, Shape) else check(args)):
+        return Shown(text, f"這種 {name} 的用法不在唯讀清單上")
+    return Ready(Argv((name, *args)))
+
+
+def vet(command: str, has_command: Callable[[str], bool], given: str = "", home: Path = Path.home()) -> Vetted:
+    """只有白名單上的唯讀用法是 Ready；其餘只顯示，附上理由（root、破壞性、沒裝、模型自己填的值……）。
+
+    given 是使用者的句子與情境的字串值，只用來判斷值是不是模型自己填的，不會讓指令變成可以執行。"""
+    text = command.strip()
+    if "\n" in text:
+        return Unparsable(text, "指令不只一行")
+    try:
+        lexer = shlex.shlex(text, posix=True, punctuation_chars=True)
+        lexer.whitespace_split = True
+        tokens = list(lexer)
+        words = shlex.split(text)
+    except ValueError as e:
+        return Unparsable(text, str(e))
+    if not words:
+        return Unparsable(text, "沒有內容")
+    try:
+        if (label := _label(text, tokens, words, has_command, given, home)) is not None:
+            return label
+    except OSError as e:
+        return Shown(text, f"沒辦法檢查指令裡的路徑（{e.strerror or type(e).__name__}）")
+    return _allowed(text, tokens, words, home)
 
 
 def vetted_json(v: Vetted) -> dict[str, Any]:
     match v:
-        case Ready(command=cmd):
-            return {"gate": "confirm", "shell": isinstance(cmd, Shell)}
+        case Ready():
+            return {"gate": "confirm"}
         case Manual(reason=reason, root=root):
             return {"gate": "manual", "root": root, "reason": reason}
         case Missing(program=program):
@@ -504,3 +692,5 @@ def vetted_json(v: Vetted) -> dict[str, Any]:
             return {"gate": "invented", "value": value}
         case Unparsable(reason=reason):
             return {"gate": "unparsable", "reason": reason}
+        case Shown(reason=reason):
+            return {"gate": "shown", "reason": reason}

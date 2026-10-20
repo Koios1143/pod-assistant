@@ -25,7 +25,7 @@ from . import fallback as fb
 from . import judge as judging
 from .actionlog import ActionRecord, JsonlLog, RoutingRecord, now
 from .actions import DEFAULT_RISK, Gate, display, explain_lines, gate
-from .executor import COLLECT_TIMEOUT, DEFAULT_TIMEOUT, Command, Executor, ProcessExecutor, Result, Shell
+from .executor import COLLECT_TIMEOUT, DEFAULT_TIMEOUT, Argv, Command, Executor, ProcessExecutor, Result, Shell
 from .playbook import case_holds, trim
 from .protocol import Choose, Option, Query, Say, Segment, ServerMessage, State
 from .recipe import (
@@ -112,11 +112,12 @@ class AnswerNote:
 
 @dataclass(frozen=True)
 class ModelProposal:
-    """NoMatch 時本地模型提的指令，已經通過 fallback.vet。沒有 recipe，所以不走 Proposal（slot、after、playbook 都沒有）。"""
+    """NoMatch 時本地模型提的指令，已經通過 fallback.vet（白名單上的唯讀用法，argv、不經 shell）。
+    沒有 recipe，所以不走 Proposal（slot、after、playbook 都沒有）。"""
 
     query: str
     context: Mapping[str, Any]
-    command: Command
+    command: Argv
     explain: Explain | None = None
     explained: bool = False
 
@@ -267,6 +268,15 @@ def _fallback_json(advice: fb.Advice | fb.FallbackFailure | None, vetted: fb.Vet
             }
 
 
+def _vet(command: str, has_command: Callable[[str], bool], given: str) -> fb.Vetted:
+    """vet 檢查的是模型的輸出（跨過系統邊界的資料）：它出錯也只能讓指令變成只顯示，不能讓這一輪失敗、少了路由紀錄。"""
+    try:
+        return fb.vet(command, has_command, given)
+    except Exception:
+        log.exception("vet failed on the model's command %r", command[:200])
+        return fb.Shown(command, "檢查指令時出錯")
+
+
 class RouterBrain:
     def __init__(
         self,
@@ -357,7 +367,7 @@ class RouterBrain:
         if isinstance(final, NoMatch) and self.fallback is not None:
             advice = await self.fallback.ask(q.text, ctx, [self.recipes[i] for i, _ in rrf([fts, sem or []], self.th.rrf_k)[:3]])
             if isinstance(advice, fb.Advice) and advice.command is not None:
-                vetted = fb.vet(advice.command, self.executor.has_command, " ".join([q.text, *(v for v in ctx.values() if isinstance(v, str))]))
+                vetted = _vet(advice.command, self.executor.has_command, " ".join([q.text, *(v for v in ctx.values() if isinstance(v, str))]))
         self._record_routing(q, fts, sem, stage1, verdict, dropped, final, _fallback_json(advice, vetted))
         match final:
             case Direct(recipe_id=rid):
@@ -421,6 +431,8 @@ class RouterBrain:
                 reply.add("report", f"指令裡的「{value}」是模型自己填的，句子與情境裡沒有，Pod 不會執行。指令僅供參考：{text}")
             case fb.Unparsable(text=text, reason=reason):
                 reply.add("alert", f"模型給的指令無法解析（{reason}），Pod 不會執行：{text}")
+            case fb.Shown(text=text, reason=reason):
+                reply.add("report", f"這個指令 Pod 不會代為執行（{reason}），可以自己複製到終端機確認後再跑。指令：{text}")
             case None:
                 pass
         return AwaitingChoice(turn, AnswerNote(explain)) if explain else Idle()
@@ -599,10 +611,10 @@ class RouterBrain:
         )
 
     async def _execute_model(self, reply: Reply, mp: ModelProposal) -> TaskState:
-        """不知道指令會改什麼，所以一律當 write 記進操作紀錄、trust 記 draft。"""
+        """vet 只放行白名單上的唯讀用法，所以 risk 記 read；trust 記 draft。"""
         cwd = base_dir(mp.context)
         result = await self._run(mp.command, cwd, DEFAULT_TIMEOUT)
-        self._log_action(MODEL_RECIPE_ID, "draft", mp.query, mp.command, cwd, result, "write", None)
+        self._log_action(MODEL_RECIPE_ID, "draft", mp.query, mp.command, cwd, result, "read", None)
         if not result.ok:
             self._failure(reply, "say", result)
             return Idle()
