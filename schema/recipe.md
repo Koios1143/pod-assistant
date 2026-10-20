@@ -682,7 +682,7 @@ user 訊息是句子、情境（同判斷，§3 的來源名稱，每個值截 2
 
   | 結果 | 條件 | Pod 的處理 |
   |---|---|---|
-  | Unparsable | 不只一行、shlex 解析失敗、空的 | 警告，顯示指令 |
+  | Unparsable | 不只一行、含控制字元（NUL、C0／C1，含 tab）、shlex 解析失敗、空的 | 警告，顯示指令 |
   | Manual（root） | 任何地方出現 sudo／doas／pkexec／su／run0，paru／yay，系統層級的 `systemctl start/stop/…` | 同 recipe 的 sudo：警告並顯示完整指令，請使用者自己執行 |
   | Manual（私密資料） | 上面第 3 點 | 警告「指令會碰到私密資料（.ssh）」並顯示完整指令 |
   | Manual（破壞性） | rm、dd、mkfs、shred、wipefs、fdisk 類、truncate、kill 類、關機類；`chmod/chown -R`；`find -delete`／`-exec`；`git reset --hard`／`clean`／`push -f`；`crontab`（不是 `-l`）；`mv … /dev/null`；`curl|wget` 交給直譯器；fork bomb；`sh -c '…'`、`hyprctl dispatch exec …`、含空白的參數裡面的指令 | 警告（說出理由）並顯示完整指令 |

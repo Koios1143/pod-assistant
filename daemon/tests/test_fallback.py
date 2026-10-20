@@ -95,6 +95,11 @@ async def test_model_segment_repeating_the_command_is_dropped(tmp_path):
     assert texts(say_of(await h.query("這裡有什麼"))) == [FROM_MODEL, "report:列出檔案。", "proposal:執行 ls -la"]
 
 
+@pytest.mark.parametrize("command", ["ls a\x00b", "ls a\x07b", "ls a\x1bb", "ls a\x7fb", "ls a\x85b", "ls\ta", "ls a\rb"])
+def test_vet_control_characters_are_unparsable(command):
+    assert isinstance(fb.vet(command, has), fb.Unparsable), command
+
+
 def test_multi_line_command_is_not_run():
     assert fb.vet("cat > x.sh << 'EOF'\necho hi\nEOF", has) == fb.Unparsable("cat > x.sh << 'EOF'\necho hi\nEOF", "指令不只一行")
 

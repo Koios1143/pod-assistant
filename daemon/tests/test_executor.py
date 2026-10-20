@@ -24,3 +24,8 @@ async def test_no_terminal_input_and_missing_command(tmp_path):
 async def test_timeout_kills_the_process(tmp_path):
     r = await ProcessExecutor().run(Shell("sleep 5"), tmp_path, timeout=0.2)
     assert r.timed_out and not r.ok
+
+
+async def test_an_argument_the_os_cannot_take_is_a_failed_result_not_an_exception(tmp_path):
+    r = await ProcessExecutor().run(Argv(("ls", "a\x00b")), tmp_path)
+    assert r.exit == 127 and not r.ok and "null" in r.stderr

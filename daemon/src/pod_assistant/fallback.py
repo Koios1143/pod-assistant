@@ -493,6 +493,7 @@ SENSITIVE = re.compile(
     r"|/etc/(?:g?shadow|sudoers)|(?:^|[\s/=@'\"])\.env\b|credential|token|secret|id_(?:rsa|dsa|ecdsa|ed25519)",
     re.IGNORECASE,
 )
+CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]")
 SENSITIVE_LEAD = " \t/=@'\""
 _DELETES = "會刪除或覆寫資料"
 _STOPS = "會中斷正在執行的程式（也可能是使用者自己的桌面元件）"
@@ -661,6 +662,8 @@ def vet(command: str, has_command: Callable[[str], bool], given: str = "", home:
     text = command.strip()
     if "\n" in text:
         return Unparsable(text, "指令不只一行")
+    if CONTROL.search(text):
+        return Unparsable(text, "指令含有控制字元")
     try:
         lexer = shlex.shlex(text, posix=True, punctuation_chars=True)
         lexer.whitespace_split = True
