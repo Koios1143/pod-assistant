@@ -290,6 +290,14 @@ class Missing:
 
 
 @dataclass(frozen=True)
+class Interactive:
+    """全螢幕或等輸入的程式：executor 的 stdin 是 /dev/null、沒有終端機，跑了只會失敗或卡到逾時。"""
+
+    text: str
+    program: str
+
+
+@dataclass(frozen=True)
 class Invented:
     """指令裡有模型自己填的值：佔位符，或句子與情境裡沒有、也不存在的網址、IP、路徑（同 judge 的 slot 檢查）。"""
 
@@ -303,7 +311,7 @@ class Unparsable:
     reason: str
 
 
-Vetted = Ready | Manual | Missing | Invented | Unparsable
+Vetted = Ready | Manual | Missing | Interactive | Invented | Unparsable
 
 ROOT = frozenset({"sudo", "doas", "pkexec", "su", "run0", "paru", "yay"})
 SHELL_SYNTAX = re.compile(r"[|&;<>()$`*?~{}\[\]\n\\]|^\s*\w+=")
@@ -313,7 +321,12 @@ BUILTINS = frozenset({
     "cd", "export", "for", "while", "until", "if", "then", "do", "done", "fi", "else", "elif", "case", "esac", "in",
     "source", ".", "alias", "unset", "set", "read", "exit", "return", "function", "{", "}", "!", "[[", "]]", "local",
 })
-WRAPPERS = frozenset({"xargs", "env", "nohup", "time", "nice", "ionice", "exec", "command", "setsid", "stdbuf", "watch", "timeout"})
+WRAPPERS = frozenset({"xargs", "env", "nohup", "time", "nice", "ionice", "exec", "command", "setsid", "stdbuf", "timeout"})
+INTERACTIVE = frozenset({
+    "htop", "btop", "nvtop", "atop", "iftop", "ncdu", "vim", "nvim", "vi", "nano", "emacs", "less", "more", "man",
+    "nmtui", "alsamixer", "pulsemixer", "watch", "tmux", "screen", "ssh", "yazi",
+})
+INTERACTIVE_WITHOUT_ARGS = frozenset({"top", "bluetoothctl", "python", "python3", "node", "sh", "bash", "zsh", "fish"})
 INTERPRETERS = frozenset({"sh", "bash", "zsh", "fish", "dash", "python", "python3", "perl", "ruby", "node"})
 _DELETES = "會刪除或覆寫資料"
 _STOPS = "會中斷正在執行的程式（也可能是使用者自己的桌面元件）"
@@ -467,6 +480,9 @@ def vet(command: str, has_command: Callable[[str], bool], given: str = "", home:
             return Missing(text, name)
     if (value := _invented(words, given, home)) is not None:
         return Invented(text, value)
+    for name, args in programs:
+        if name in INTERACTIVE or (name in INTERACTIVE_WITHOUT_ARGS and not args) or (name == "top" and "-b" not in args):
+            return Interactive(text, name)
     if SHELL_SYNTAX.search(text):
         return Ready(Shell(text))
     return Ready(Argv(tuple(words)))
@@ -480,6 +496,8 @@ def vetted_json(v: Vetted) -> dict[str, Any]:
             return {"gate": "manual", "root": root, "reason": reason}
         case Missing(program=program):
             return {"gate": "missing", "program": program}
+        case Interactive(program=program):
+            return {"gate": "interactive", "program": program}
         case Invented(value=value):
             return {"gate": "invented", "value": value}
         case Unparsable(reason=reason):

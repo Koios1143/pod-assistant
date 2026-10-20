@@ -216,6 +216,16 @@ def test_vet_destructive_is_manual(command):
     assert isinstance(v, fb.Manual) and not v.root, v
 
 
+@pytest.mark.parametrize(("command", "program"), [("htop", "htop"), ("watch nvidia-smi", "watch"), ("top", "top"), ("bluetoothctl", "bluetoothctl")])
+def test_vet_interactive_programs(command, program):
+    assert fb.vet(command, has) == fb.Interactive(command, program)
+
+
+def test_vet_batch_forms_of_interactive_programs_are_fine():
+    assert isinstance(fb.vet("top -b -n 1", has), fb.Ready)
+    assert isinstance(fb.vet("bluetoothctl devices", has), fb.Ready)
+
+
 def test_vet_redirect_overwriting_an_existing_file_is_manual(tmp_path):
     (tmp_path / ".zshrc").write_text("x")
     assert isinstance(fb.vet("echo hi > ~/.zshrc", has, home=tmp_path), fb.Manual)
