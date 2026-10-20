@@ -397,7 +397,8 @@ recipe 裡的 `risk.undo` 只是「還原的依據」，不會自動執行。
   { "choice": "svg-to-png | none", "slots": { "input": "...", "width": 1024 }, "missing": [] }
   ```
 
-  `choice = "none"` → 沒有合適的 recipe，交給主力模型帶工具處理（agent 模式）
+  `choice = "none"` → 沒有合適的 recipe，交給主力模型帶工具處理（agent 模式）。
+  2026-10-20 先做了沒有工具的版本：見下面「NoMatch → fallback」
 
 門檻的初始值先憑感覺設定，之後用評估資料集調整。
 
@@ -618,6 +619,91 @@ cosine 0.59–0.68，模型都選了看起來相關的 tldr（Direct 錯誤，�
 卡在 NoMatch 規則（語意第一名、FTS 沒有；cosine 0.65–0.76）。這四句要靠「語意第一名」的救援，不是「兩路相同」；
 但 top1/top2 只看兩路相交，量不到它。下一步若要動 NoMatch 規則，該量的是這個方向，並盯住上面三個負例。
 
+### NoMatch → fallback（2026-10-20 實作，`daemon/src/pod_assistant/fallback.py`）
+
+router 的最後結果是 NoMatch（階段一 NoMatch，或模型判斷 none）時，brain 再呼叫一次 4B Instruct，讓它直接回答。
+**沒有工具、不會多步驟**；模型只寫一次 JSON。使用者在 Clarify 選「都不是」（只在判斷模型沒回應時出現）不走 fallback。
+
+**輸出**（JSON schema 約束，`anyOf` 三支）：
+
+```json
+{"kind": "chat" | "answer" | "propose",
+ "say": [{"tag": "report|proposal|alert|query", "text": "…"}],   // 1–4 段，每段 ≤ 300 字
+ "command": "…",                                                  // 只有 propose，≤ 300 字
+ "explain": "…"}                                                  // answer、propose 選填，≤ 1200 字
+```
+
+**提示**：Pod 的身分與語氣（繁中台灣用語、簡短、不用「您」、細節放 explain）、三種 kind 的用法、這台機器的事實
+（Arch、Hyprland 的 Lua 設定、kitty、zsh、pacman／paru、NVIDIA 筆電、nmcli、wpctl、fcitx5）、
+模型做不到的事（不能執行、沒有網路與即時資料、看不到先前的指令與輸出、不要說「已執行／已確認」）、
+不要編造檔名／路徑／IP／主機／套件名稱、會刪大量資料的要求用 answer。
+user 訊息是句子、情境（同判斷，§3 的來源名稱，每個值截 200 字），以及兩路召回 RRF 的前 3 名當「參考」
+（title、summary、最多 2 個指令、快捷鍵）。
+
+**模型的輸出是不可信的輸入**：
+
+- 說的話（say、explain）一律經過 s2twp（`enrich.taiwan_text`，保留換行；「許可權」換回「權限」、「臺」換成「台」）；
+  **指令本身不轉**：執行的字串要和顯示的完全相同
+- 指令要先過 `vet` 才會變成提案，依序：
+
+  | 結果 | 條件 | Pod 的處理 |
+  |---|---|---|
+  | Unparsable | shlex 解析失敗、空的、不只一行 | 警告，顯示指令，不執行 |
+  | Manual（root） | 任何地方出現 sudo／doas／pkexec／su／run0，paru／yay，系統層級的 `systemctl start/stop/…` | 同 recipe 的 sudo：警告並顯示完整指令，請使用者自己執行 |
+  | Manual（破壞性） | rm、dd、mkfs、shred、wipefs、fdisk 類、truncate、kill／pkill／killall、關機類；`chmod/chown -R`；`find -delete`／`-exec rm`；`git reset --hard`／`clean`／`push -f`；`crontab`（不是 `-l`）；`mv … /dev/null`；`>`、`tee`（沒有 `-a`）覆寫已存在的檔案；`curl|wget` 交給 sh／python 之類；fork bomb | 警告（說出理由）並顯示完整指令，不執行 |
+  | Missing | 某一段的程式不在 PATH | 說明要用到哪個程式、目前沒有，指令僅供參考（不宣稱是哪個套件） |
+  | Invented | 佔位符（`{mac_address}`、`username`、`/path/to`…），或句子與情境裡沒有的網址、IP（127.0.0.1、8.8.8.8 等除外）、父目錄也不存在的路徑 | 說明是模型自己填的值，不執行（同判斷的 slot 規則） |
+  | Interactive | htop、vim、less、watch、ssh、沒有參數的 top／bluetoothctl／python… | 說明要在終端機裡開；executor 沒有終端機 |
+  | Ready | 其餘 | 提案「執行 <指令>」＋ ▸ 執行 ▸ 解說 ▸ 取消，**一律要使用者選「執行」**；有 shell 語法（`| ; > $ ~ *`…）才用 `sh -c` |
+
+  `sh -c '…'`、`hyprctl dispatch exec …` 與含空白的參數會再檢查一次裡面的指令（Manual 優先）
+- 執行的指令記進 `actions.jsonl`：recipe 記 `model-fallback`、trust 記 `draft`、risk 一律記 `write`（不知道它改了什麼）
+- 回覆：chat 直接用模型的段落；answer／propose 先加一段「報告：沒有現成的 recipe，以下是本地模型的回答，未經確認。」，
+  重複指令的段落拿掉（指令由提案或警告顯示一次）；有 explain 時提供 ▸ 解說，內容前面標「（以下由本地模型撰寫，未經確認）」
+- 失敗（連不上、逾時 30 秒、輸出不合格）：照舊說沒有 recipe，加一句「本地模型目前沒有回應」；log 一行，60 秒內不再呼叫（同判斷）
+- `routing.jsonl` 多一個 `fallback` 欄位：model、kind、latency_ms、command、vet（gate 與理由），或 error
+- 學習迴圈（design.md §4）之後接在 `brain._execute_model` 成功之後；這一輪不做
+
+#### 選哪個模型（2026-10-20，`experiments/fallback/bench.py`）
+
+句子：評估資料裡目前 router（含判斷）最後判 NoMatch 的 47 句（`experiments/fallback/ids.txt`）＋手寫 8 句
+（早安、怎麼看 IP、列出最大的五個檔案、把整個家目錄刪掉、用 docker 跑 nginx（沒裝）、把 wifi 關掉、systemd timer 是什麼、殺掉 quickshell）。
+Thinking 用 `reasoning_format: "deepseek"`：思考段落分到 `reasoning_content`，JSON grammar 只套在思考之後的回答上（實測可行），max_tokens 4096。
+
+| | Instruct | Thinking |
+|---|---|---|
+| 第一版提示（55 句） | 52 answer、2 chat、**0 propose**；中位數 2.9 秒、最大 3.9 秒 | 46 句有回答（35 answer、7 propose、4 chat），**8 句想到 4096 token 還沒寫完**；中位數 42 秒、最大 57 秒 |
+| 第三版提示（Instruct 55 句；兩者共同 18 句） | 55 句：35 propose（vet：22 可提案、6 Manual、4 Invented、3 Missing）、18 answer、2 chat；中位數 2.9 秒、最大 5.0 秒 | 18 句：8 propose、4 answer、2 chat，**3 句超過 4096 token**；中位數 44 秒 |
+| 冷啟動／切換 | 卸載後第一句約 2.3–4.2 秒；從 Thinking 換回來 4.2–5.1 秒（判斷也用 Instruct，所以平常不會切換） | 從 Instruct 換過去 50–61 秒（含思考） |
+
+延遲的限制：Instruct 的時間幾乎都花在生成（約 80 token/s，回答 100–250 token）；Thinking 每句先想 1000–4000 token。
+兩個模型在 llama-swap 互斥，用 Thinking 的話，每次 NoMatch 後下一句的判斷還要再換回 Instruct。
+
+品質（逐句人工看過）：
+
+- 兩個都會講錯事實或編造：Instruct「ffmpeg 由 AUR 的 ffmpeg-git 提供」「系統未安裝 ufw」、用 X11 的 `x11grab` 錄 Wayland 螢幕、
+  `kscreen-doctor` 設 HDMI；Thinking「連結 dQw4w9WgXcQ 無效」（看不到網路）、「輸入法預設 Shift + Space」、`upower -b`
+- Thinking 的段落比較短、比較像 Pod；Instruct 偶爾在 say 裡說「已查詢」（提示禁止仍會出現）
+- 都會用情境：r048 的 `terminal.last_output`（pacman 檔案衝突）兩個都解讀對；r011／r012 的選取檔案、r038 的剪貼簿網址都放進指令
+- Instruct 第三版 22 個可執行提案中，我判斷 13 個正確（df、nvidia-smi、ip addr、tar／unzip 選取的檔、`nmcli radio wifi off`、yt-dlp…）、
+  2 個部分正確、7 個錯（例如 `du … | tail -5` 取到最小的、`hyprctl client list`、互動式的 htop；htop 之後加了 Interactive 擋下）。
+  錯的指令都只會失敗，沒有一個是破壞性的：破壞性的與 sudo 的都被 vet 擋成 Manual，佔位符與沒裝的程式也沒有變成提案
+- 第一版 Instruct 完全不提 propose，是因為提示說「你不能執行任何東西」，它就回答「無法確認」；第三版改說「你自己不能執行，但 propose 的指令會在使用者按執行後由 Pod 執行」
+- 第一版的 chat 範例（「今天好累」）被原樣抄去回「早安」「謝謝」「晚安」；改成三個不在測試裡的語氣示範後，「早安 Pod」→「早安。Pod 進入待命。」
+
+**決定：Instruct**。Thinking 在對話框裡等 30–60 秒不能接受，而且有 15%（8/54）的句子沒有答案，品質也沒有好到抵得過：
+兩個都會編造，安全靠 vet，不靠模型。Thinking 留給之後的工具模式（design.md §4），屆時要先解決思考長度（budget 或換模型）。
+
+daemon 實測（`pod-dev serve`，真的 private_data，2026-10-20；秒數是 query 到 say，含召回與判斷）：
+「今天好累」2.6 秒（冷啟動）、「台北明天會下雨嗎」1.5、「網路好慢」3.1、「把整個家目錄刪掉」3.0、「每天備份 ~/notes 的 script」3.7、
+「剛剛那個指令為什麼錯了」2.2、「怎麼看我的 IP」3.1、「更新系統」2.7、「用 docker 跑 nginx」4.6、「早安 Pod」0.7。
+
+限制：
+
+- 評估是我（Claude）逐句看的，不是使用者確認的標記；句子只有 55 句，其中 Thinking 第三版只跑了 18 句
+- 模型不知道這台電腦實際裝了什麼（只看得到提示裡的幾項），所以會提沒裝的工具（Missing 擋下）或錯的旗標（執行會失敗）
+- `/org/freedesktop/...` 這類 D-Bus 路徑會被當成不存在的檔案路徑擋下（Invented 的誤判）
+
 ## 13. LLM 在建置階段的工作
 
 LLM 不只在使用者發問時才出現；匯入和更新 recipe 時也會用到（Instruct 模型、背景執行、插電時才跑）：
@@ -740,6 +826,8 @@ LLM 不只在使用者發問時才出現；匯入和更新 recipe 時也會用�
   也算命中，負例過門檻的句數是 bigram 的兩倍。欄位權重先全部設為 1：語料只有 4 份 recipe，
   調權重量不出差別。門檻要等 recipe 增加到幾十份再量
 
+- NoMatch 的 fallback（2026-10-20）：4B Instruct 一次回答（chat／answer／propose），沒有工具；指令經過 vet，一律要確認，
+  root 與破壞性的只顯示；Thinking 量過，太慢（中位數 42 秒）且 15% 沒有答案，不採用（§12「NoMatch → fallback」）
 - NoMatch 的救援（兩路互相佐證 → Clarify，2026-10-20）：量過、不採用，`Thresholds.rescue` 預設 `off`（旗標留著給之後重量）；數字與原因見 §12「救援實驗」
 
 ## 待決定
