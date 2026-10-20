@@ -130,7 +130,9 @@ router 判 NoMatch（階段一，或模型判斷 none）時，不再只說「沒
 - `chat`：閒聊，Pod 的口吻（「今天好累」→「報告：已確認使用者疲憊狀態。」），不加聲明
 - `answer`：說明作法或是什麼；先說一句「報告：沒有現成的 recipe，以下是本地模型的回答，未經確認。」，細節放「▸ 解說」，標明是模型寫的
 - `propose`：一行 shell 指令。模型的輸出是不可信的輸入，指令要先通過檢查（`vet`）才會變成提案，而且**一律要按「執行」**；
-  需要 root、會刪除或覆寫資料、程式沒裝、有模型自己填的值（佔位符、句子與情境裡沒有的網址／IP／不存在的路徑）的，都只顯示不執行。
+  只有**白名單**上的唯讀用法（`ip addr show`、`nmcli device wifi list`、`systemctl --user status …`、`pacman -Qi …`、`hyprctl monitors -j`…）
+  能執行，以 argv 執行、不經 shell，也不能碰到私密資料（`~/.ssh`、`.env`…）。其餘一律只顯示完整指令與理由（需要 root、
+  會刪除資料、程式沒裝、模型自己填的值、用到 shell 語法、不在清單上）。黑名單量過補不完（`schema/recipe.md` §12「為什麼是白名單」）。
   執行的指令記進 `actions.jsonl`，recipe 記 `model-fallback`、trust 記 `draft`
 
 **沒有工具、沒有多步驟**：模型看不到這台電腦的狀態，只能提「查詢用的指令」，看結果的是使用者。
