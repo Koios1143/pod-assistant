@@ -340,7 +340,7 @@ class Shape:
     clusters：`-tl` 是不是 `-t -l`；ip 的 `-br` 是一個選項，不能拆成 `-b`（batch）`-r`。"""
 
     paths: Mapping[tuple[str, ...], Callable[[str], bool] | None]
-    flags: frozenset[str] | None = frozenset()
+    flags: frozenset[str] = frozenset()
     valued: frozenset[str] = frozenset()
     clusters: bool = True
     checks: Mapping[str, Callable[[str], bool]] = field(default_factory=dict)
@@ -351,10 +351,8 @@ class Shape:
         while i < len(args):
             a = args[i]
             i += 1
-            if not a.startswith("-") or a == "-" or (re.fullmatch(r"-\d+", a) and a not in (self.flags or ())):
+            if not a.startswith("-") or a == "-" or (re.fullmatch(r"-\d+", a) and a not in self.flags):
                 positional.append(a)
-                continue
-            if self.flags is None:
                 continue
             found: list[tuple[str, str | None]] = []
             if a.startswith("--") or not self.clusters:
@@ -381,13 +379,24 @@ class Shape:
         return False
 
 
-ANY = Shape({(): _anything}, flags=None)
 _NONE = Shape({(): None})
 
 
 def _fullmatch(pattern: str) -> Callable[[str], bool]:
     regex = re.compile(pattern)
     return lambda value: regex.fullmatch(value) is not None
+
+
+def _flag_set(*groups: str) -> frozenset[str]:
+    """空白分隔的選項清單；短選項寫成 `a`（= -a），長選項寫成 `--all`。"""
+    return frozenset(w if w.startswith("--") else f"-{w}" for g in groups for w in g.split())
+
+
+_PS_FIELD = r"(?:pid|ppid|user|comm|%cpu|pcpu|%mem|pmem|rss|vsz|etime|stat|nice)"
+_FIELDS = _fullmatch(rf"{_PS_FIELD}(?:,{_PS_FIELD})*")
+_SORT = _fullmatch(rf"[+-]?{_PS_FIELD}(?:,[+-]?{_PS_FIELD})*")
+_PIDS = _fullmatch(r"\d+(?:,\d+)*")
+_COLUMNS = _fullmatch(r"\+?[A-Za-z0-9_:,-]+")
 
 
 def _subcommands(names: Sequence[str], rest: Callable[[str], bool] | None = _anything) -> dict[tuple[str, ...], Callable[[str], bool] | None]:
@@ -415,7 +424,40 @@ _SYSTEMCTL_VALUED = frozenset({"-t", "--type", "--state", "-n", "--lines", "-o",
 # 每個程式的寫入用法（ip link set、nmcli radio wifi off、systemctl disable、hyprctl dispatch、pacman -S…）都不在 paths／flags 裡。
 READ_ONLY: dict[str, Shape | Callable[[Sequence[str]], bool]] = {
     # 沒有任何寫入的選項
-    "df": ANY, "du": ANY, "lsblk": ANY, "uname": ANY, "uptime": ANY, "lsusb": ANY, "lspci": ANY, "ps": ANY, "ls": ANY,
+    # 每個程式都有明確的選項清單：任何選項都收的程式會被 --files0-from、ps e 這類用法拿來印出檔案或別的行程的環境變數
+    "df": Shape(
+        {(): _anything},
+        _flag_set("h H T a i l k m x t", "--human-readable --si --print-type --all --inodes --local --total --output --exclude-type --type"),
+        _flag_set("x t", "--output --exclude-type --type"),
+        checks={"-x": _fullmatch(r"\w+"), "-t": _fullmatch(r"\w+"), "--exclude-type": _fullmatch(r"\w+"), "--type": _fullmatch(r"\w+"), "--output": _fullmatch(r"[a-z_]+(?:,[a-z_]+)*")},
+    ),
+    "du": Shape(
+        {(): _anything},
+        _flag_set("h s a c x d k m", "--max-depth --apparent-size --summarize --human-readable --all --total --one-file-system --si"),
+        _flag_set("d", "--max-depth"),
+        checks={"-d": _fullmatch(r"\d+"), "--max-depth": _fullmatch(r"\d+")},
+    ),
+    "lsblk": Shape(
+        {(): _anything},
+        _flag_set("a b d f l m n o p r t J", "--all --bytes --nodeps --fs --list --perms --noheadings --output --paths --raw --tree --json"),
+        _flag_set("o", "--output"),
+        checks={"-o": _COLUMNS, "--output": _COLUMNS},
+    ),
+    "uname": Shape({(): None}, _flag_set("a s n r v m p i o", "--all --kernel-name --nodename --kernel-release --kernel-version --machine --processor --hardware-platform --operating-system")),
+    "uptime": Shape({(): None}, _flag_set("p s", "--pretty --since")),
+    "lsusb": Shape({(): None}, _flag_set("t v")),
+    "lspci": Shape({(): None}, _flag_set("k v n t D m")),
+    "ls": Shape(
+        {(): _anything},
+        _flag_set("a A l h d t r S F 1 i s n L g G o p k X U v c u", "--all --almost-all --human-readable --directory --reverse --classify --group-directories-first --color --dereference --size --inode"),
+    ),
+    # 只收 -e／-A、-o、-p 與 --sort，欄位限於不含命令列與環境變數的幾個；沒有 BSD 寫法（ps aux、ps e）、-f、args、cmd、environ
+    "ps": Shape(
+        {(): None},
+        _flag_set("e A o p", "--sort"),
+        _flag_set("o p", "--sort"),
+        checks={"-o": _FIELDS, "-p": _PIDS, "--sort": _SORT},
+    ),
     "whoami": _NONE,
     "which": Shape({(): _anything}, frozenset({"-a"})),
     # free -s／-c 會一直重複到逾時

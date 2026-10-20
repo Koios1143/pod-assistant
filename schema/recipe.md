@@ -658,7 +658,11 @@ user 訊息是句子、情境（同判斷，§3 的來源名稱，每個值截 2
 
   | 程式 | 允許 | 刻意不收 |
   |---|---|---|
-  | `df` `du` `lsblk` `uname` `uptime` `lsusb` `lspci` `ps` `ls` | 任何選項與參數（這些程式沒有寫入的選項） | |
+  | `df` | `-h -H -T -a -i -l -k -m -t TYPE -x TYPE --output=欄位`、路徑 | `-B`、`--files0-from` |
+  | `du` | `-h -s -a -c -x -k -m -d N --max-depth=N --apparent-size --summarize --human-readable`、路徑 | `--files0-from`（會在錯誤訊息裡印出任何檔案的內容）、`--exclude-from`、`-S` |
+  | `lsblk` | `-a -b -d -f -l -m -n -p -r -t -J -o 欄位` 與對應的長選項、裝置 | `-O` |
+  | `uname` `uptime` `lsusb` `lspci` `ls` | 常用的顯示選項（各自列在表裡），沒有選項的程式不收位置參數 | `ls -I／--hide／--time-style`、`lsusb -D`、`lspci -F` |
+  | `ps` | `-e`／`-A`、`-o 欄位`、`-p PID`、`--sort=[+-]欄位`；欄位只有 pid ppid user comm %cpu pcpu %mem pmem rss vsz etime stat nice | BSD 寫法（`ps aux`、`ps e`、`ps eww`：印出每個行程的環境變數）、`-f`、`args`／`cmd`／`command`／`environ` 欄位（別的行程的命令列與環境變數）、沒有位置參數 |
   | `whoami`、`which [-a]`、`hostnamectl [status]` | 只有這些形式 | `hostnamectl hostname X`（設定） |
   | `free` | 單位、`-h`、`-w`、`-t`… | `-s`、`-c`（重複到逾時） |
   | `date` | `-u`、`-I`、`-R`、`--rfc-3339`、`-d`，位置參數只能是 `+格式` | `-s`、`date MMDDhhmm`（設定時間） |

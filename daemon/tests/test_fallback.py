@@ -224,8 +224,8 @@ def has(name: str) -> bool:
     ("command", "expected"),
     [
         ("df -h", fb.Ready(Argv(("df", "-h")))),
-        ("ps aux --sort=-%cpu", fb.Ready(Argv(("ps", "aux", "--sort=-%cpu")))),
-        ("ps aux --sort=-%cpu | head", fb.Shown("ps aux --sort=-%cpu | head", "用到 shell 語法")),
+        ("ps -eo pid,comm,%cpu --sort=-%cpu", fb.Ready(Argv(("ps", "-eo", "pid,comm,%cpu", "--sort=-%cpu")))),
+        ("ps -eo pid --sort=-%cpu | head", fb.Shown("ps -eo pid --sort=-%cpu | head", "用到 shell 語法")),
         ("systemctl --user status pod-daemon", fb.Ready(Argv(("systemctl", "--user", "status", "pod-daemon")))),
         ("not-installed --flag", fb.Missing("not-installed --flag", "not-installed")),
         ("ls | not-installed", fb.Missing("ls | not-installed", "not-installed")),
@@ -331,6 +331,19 @@ def test_vet_expands_a_leading_tilde_itself_and_runs_argv(tmp_path):
         ("nvidia-smi -L", ("nvidia-smi", "-L")),
         ("nvidia-smi -i 0 -q", ("nvidia-smi", "-i", "0", "-q")),
         ("nvidia-smi --query-compute-apps=pid,used_memory --format=csv,noheader", ("nvidia-smi", "--query-compute-apps=pid,used_memory", "--format=csv,noheader")),
+        ("du -h --max-depth=1 /var", ("du", "-h", "--max-depth=1", "/var")),
+        ("du -sh -d 2 /var/log", ("du", "-sh", "-d", "2", "/var/log")),
+        ("df -hT /", ("df", "-hT", "/")),
+        ("ls -la /tmp", ("ls", "-la", "/tmp")),
+        ("lsblk -f", ("lsblk", "-f")),
+        ("lsblk -o NAME,SIZE,TYPE", ("lsblk", "-o", "NAME,SIZE,TYPE")),
+        ("uname -a", ("uname", "-a")),
+        ("uptime -p", ("uptime", "-p")),
+        ("lsusb -t", ("lsusb", "-t")),
+        ("lspci -k", ("lspci", "-k")),
+        ("ps -e", ("ps", "-e")),
+        ("ps -p 1,2 -o pid,user,comm,rss,etime", ("ps", "-p", "1,2", "-o", "pid,user,comm,rss,etime")),
+        ("ps -Ao pid,pmem --sort=+rss,-pid", ("ps", "-Ao", "pid,pmem", "--sort=+rss,-pid")),
         ("date +%F", ("date", "+%F")),
         ("wpctl status", ("wpctl", "status")),
     ],
@@ -361,6 +374,26 @@ def test_vet_allowlisted_read_only_commands_are_ready(command, argv):
 )
 def test_vet_write_forms_of_allowlisted_programs_are_not_ready(command):
     assert not isinstance(fb.vet(command, has), fb.Ready), command
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "du --files0-from=/proc/self/environ", "du --files0-from /etc/passwd", "du -S /var", "du --exclude-from=/etc/passwd /var", "du -d /etc/passwd /var",
+        "ps e", "ps eww", "ps auxeww", "ps aux", "ps -ef", "ps -eo args", "ps -eo pid,cmd", "ps -eo pid,command", "ps -eo pid,environ", "ps -eo pid,e",
+        "ps -o pid=PID", "ps -p 1 -o args", "ps --sort=-args", "ps --sort -args", "ps -e --format args", "ps -ww -e", "ps -e -f", "ps -p /proc/1", "ps 1",
+        "df -B1 /", "df --files0-from=x", "ls -I x", "ls --hide=x", "ls --time-style=+%s", "ls --block-size=1",
+        "lsblk -O", "lsblk -o /etc/passwd", "lspci -F /etc/passwd", "lsusb -D /dev/bus/usb/001/001", "lsusb -d 1:2", "uname --nope", "uptime -f x", "uptime x",
+    ],
+)
+def test_vet_programs_without_a_closed_option_list_are_not_ready(command):
+    assert not isinstance(fb.vet(command, has), fb.Ready), command
+
+
+def test_no_program_accepts_every_option():
+    for name, check in fb.READ_ONLY.items():
+        if isinstance(check, fb.Shape):
+            assert check.flags is not None, name
 
 
 # 2026-10-20 的安全檢視找到、舊的黑名單放過的指令：白名單下一個都不能是 Ready
