@@ -53,12 +53,13 @@ class ModelSpec:
     max_tokens: int
     deadline: float
     context: int  # 每個 slot 的 context（config/llama-swap.yaml 的 --ctx-size ÷ --parallel）
+    thinks: bool = False
 
 
 INSTRUCT = ModelSpec("qwen3-4b-instruct", "none", 0.3, 600, deadline=30.0, context=8192)
-THINKING = ModelSpec("qwen3-4b-thinking", "deepseek", 0.6, 4096, deadline=90.0, context=16384)
+THINKING = ModelSpec("qwen3-4b-thinking", "deepseek", 0.6, 4096, deadline=90.0, context=16384, thinks=True)
 HERMES = ModelSpec("hermes-3-8b", "none", 0.3, 600, deadline=30.0, context=8192)  # 工具模式的 A/B（2026-10-21）
-FABLE = ModelSpec("qwen35-9b-fable", "none", 0.3, 600, deadline=30.0, context=8192)  # 同上，Qwen3.5 9B 微調（--reasoning off）
+FABLE = ModelSpec("qwen35-9b-fable", "deepseek", 0.3, 600, deadline=30.0, context=8192)  # 同上，Qwen3.5 9B 微調（--reasoning off）
 DEFAULT = INSTRUCT
 MODELS = {m.name: m for m in (INSTRUCT, THINKING, HERMES, FABLE)}
 

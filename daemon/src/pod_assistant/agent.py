@@ -272,7 +272,7 @@ class Agent:
         if not self.config.classify:
             return "task"
         body = {
-            "model": self.spec.name, "temperature": 0.0, "max_tokens": 16, "reasoning_format": "none",
+            "model": self.spec.name, "temperature": 0.0, "max_tokens": 16, "reasoning_format": self.spec.reasoning_format,
             "messages": [
                 {"role": "system", "content": CLASSIFY_SYSTEM}, *history_messages(history, CLASSIFY_HISTORY),
                 {"role": "user", "content": user_content(query)},

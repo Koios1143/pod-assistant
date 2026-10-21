@@ -928,5 +928,5 @@ def build(
     # 工具的 search_recipes 用 brain 自己的召回，所以 fallback 在 brain 建好之後才接上。
     # thinking 模型不開工具模式：思考段落放不進工具輪的 step_tokens，時限也是照 instruct 定的
     toolbox = tools.Toolbox(brain.recall, brain.executor, sandbox=Sandbox.find())
-    brain.fallback = fb.FallbackLeg(fb.HttpModel(spec), deadline=spec.deadline, tools=agent.Agent(toolbox, spec) if fallback_tools and spec.reasoning_format == "none" else None)
+    brain.fallback = fb.FallbackLeg(fb.HttpModel(spec), deadline=spec.deadline, tools=agent.Agent(toolbox, spec) if fallback_tools and not spec.thinks else None)
     return brain
