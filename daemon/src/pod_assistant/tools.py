@@ -21,7 +21,7 @@ from typing import Any
 from . import overlay
 from .conversation import estimate_tokens
 from .executor import Argv, Command, Executor, Result
-from .fallback import CopyOnly, Ready, Warned, vet
+from .fallback import CopyOnly, Ready, Warned, program_names, vet
 from .recipe import RecipeBase
 from .sandbox import NOTE as SANDBOX_NOTE, Sandbox
 
@@ -39,6 +39,8 @@ TOOL_TIMEOUT = 10.0
 PACMAN_FIELDS = ("Name", "Version", "Description", "URL", "Provides", "Depends On", "Required By", "Install Reason", "Repository")
 # 在白名單上、唯讀，但不該由模型自己決定執行：nvidia-smi 會叫醒休眠中的獨顯
 AUTONOMOUS_EXCLUDED = {"nvidia-smi": "nvidia-smi 會叫醒休眠中的獨顯"}
+# 沙箱有自己的網路 namespace：這些在裡面看到的是沙箱的空網路，輸出看起來正常但不是這台電腦的（lsof -i :8080 什麼都沒有）
+NETWORK_VIEW = frozenset({"ip", "ss", "netstat", "lsof", "ifconfig", "iw", "arp", "route", "nstat"})
 
 
 @dataclass(frozen=True)
@@ -230,6 +232,11 @@ async def _run_readonly(box: Toolbox, command: str, asked: Asked) -> ToolResult:
             return ToolResult(f"{NOT_ALLOWED}；{AUTONOMOUS_EXCLUDED[argv.args[0]]}。需要的話用 propose 提給使用者。", False)
         case Ready(command=argv):
             result, note = await box._run(argv.args), ""
+        case Warned() if box.sandbox is not None and _sees_network(command):
+            return ToolResult(
+                f"{NOT_ALLOWED}：這個指令要在沙箱裡執行，沙箱看不到這台電腦的網路，結果會是錯的。"
+                "網路狀態請用不加管線的單一指令查，例如 ip addr、ss -tlnp、nmcli device。", False,
+            )
         case Warned(command=cmd) if box.sandbox is not None:
             result, note = await box._run_sandboxed(cmd), SANDBOX_NOTE
         case Warned(warnings=warnings):
@@ -246,6 +253,10 @@ async def _run_readonly(box: Toolbox, command: str, asked: Asked) -> ToolResult:
         if note:
             parts.append(note)
     return ToolResult("\n".join(parts), result.ok)
+
+
+def _sees_network(command: str) -> bool:
+    return "/proc/net" in command or "/proc/self/net" in command or not NETWORK_VIEW.isdisjoint(program_names(command))
 
 
 @dataclass(frozen=True)

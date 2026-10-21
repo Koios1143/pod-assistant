@@ -1164,6 +1164,27 @@ def vet(
     return Warned(a.command, a.warnings)
 
 
+def program_names(text: str) -> list[str]:
+    """一行指令會執行的程式名稱，包括 sh -c、xargs 這類代為執行的；無法解析時是空的。"""
+    try:
+        lexer = shlex.shlex(text, posix=True, punctuation_chars=True)
+        lexer.whitespace_split = True
+        tokens = list(lexer)
+    except ValueError:
+        return []
+    out: list[str] = []
+    for p in (_program(s) for s in _segments(tokens)):
+        if p is None:
+            continue
+        if re.search(r"\s", p.raw):
+            out += program_names(p.raw)
+            continue
+        out.append(p.name)
+        for inner in _inner(p.name, p.args)[0]:
+            out += program_names(inner)
+    return out
+
+
 def copyable(text: str) -> bool:
     """可以放進剪貼簿的指令：沒有控制字元（含換行）與看不見的字元（_invisible）。ESC 開頭的序列（\\e[201~）可以提前結束終端機的
     bracketed paste，讓後面的字被當成按鍵執行；換行在沒有 bracketed paste 的地方直接執行；雙向文字控制字元讓貼上的和顯示的不同。"""

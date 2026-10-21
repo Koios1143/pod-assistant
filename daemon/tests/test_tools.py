@@ -82,6 +82,13 @@ async def test_run_readonly_never_runs_copy_only_commands_even_with_a_sandbox(tm
     assert r.text.startswith(tools.NOT_ALLOWED) and ex.calls == []
 
 
+@pytest.mark.parametrize("command", ["lsof -i :8080", "ss -tlnp | grep 8080", "ip addr | grep inet", "cat /proc/net/tcp", "sh -c 'netstat -tln'"])
+async def test_run_readonly_does_not_show_the_sandbox_network_as_the_machine_network(tmp_path, command):
+    ex = FakeExecutor()
+    r = await call(box(tmp_path, ex, sandbox=Sandbox(FAKE_BWRAP, tmp_path)), "run_readonly", command=command)
+    assert r.text.startswith(tools.NOT_ALLOWED) and "網路" in r.text and ex.calls == []
+
+
 async def test_run_readonly_keeps_ready_commands_outside_the_sandbox(tmp_path):
     ex = FakeExecutor()
     await call(box(tmp_path, ex, sandbox=Sandbox(FAKE_BWRAP, tmp_path)), "run_readonly", command="hyprctl monitors")
