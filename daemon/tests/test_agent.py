@@ -230,10 +230,10 @@ async def test_no_check_when_the_page_was_already_read(tmp_path):
     assert len(script.of("final")) == 1
 
 
-async def test_named_programs():
-    advice = fb.Advice("propose", (fb.Segment(tag="report", text="用 `pactl` 或 wpctl，見 /usr/bin/foo 與 a.txt。"),), command="sudo envycontrol -s integrated")
-    names = agent.named_programs(advice)
-    assert names[0] == "envycontrol" and "pactl" in names and "wpctl" in names and "sudo" not in names and "foo" not in names
+async def test_named_programs_are_the_ones_written_as_commands():
+    say = (fb.Segment(tag="report", text="用 `sudo pactl set-sink-mute` 或 wpctl set-volume，也可以 brightnessctl -s；gzip 不用。"),)
+    advice = fb.Advice("propose", say, command="sudo envycontrol -s integrated", explain="nmcli --rescan yes 會掃描")
+    assert agent.named_programs(advice) == ["envycontrol", "pactl", "brightnessctl", "nmcli"]
 
 
 @pytest.mark.parametrize("text, answer", [
