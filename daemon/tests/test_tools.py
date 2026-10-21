@@ -1,0 +1,184 @@
+import json
+from pathlib import Path
+
+import pytest
+from test_brain import FakeExecutor
+
+from pod_assistant import tools
+from pod_assistant.executor import Result
+
+pytestmark = pytest.mark.asyncio
+
+ASKED = tools.Asked("怎麼做", {})
+
+
+def box(tmp_path: Path, executor: FakeExecutor | None = None, found=(), **kw) -> tools.Toolbox:
+    async def search(query, k):
+        return list(found)[:k]
+
+    roots = (tmp_path / "pages.zh_TW", tmp_path / "pages.en")
+    return tools.Toolbox(search, executor or FakeExecutor(), tldr_roots=roots, home=tmp_path, **kw)
+
+
+def page(tmp_path: Path, lang: str, platform: str, name: str, text: str) -> None:
+    path = tmp_path / f"pages.{lang}" / platform / f"{name}.md"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+async def call(b: tools.Toolbox, name: str, **args) -> tools.ToolResult:
+    return await b.call(name, json.dumps(args), ASKED)
+
+
+@pytest.mark.parametrize("command", [
+    "rm -rf ~", "ls ~/.ssh", "du -sh ~/* | sort -h", "nmcli radio wifi off", "sudo pacman -Syu", "hyprctl dispatch exit",
+    "cat /etc/passwd", "ls a\nrm b", "systemctl --user stop pod-daemon.service",
+])
+async def test_run_readonly_refuses_everything_that_is_not_ready(tmp_path, command):
+    ex = FakeExecutor()
+    r = await call(box(tmp_path, ex), "run_readonly", command=command)
+    assert r.text.startswith(tools.NOT_ALLOWED) and not r.ok
+    assert ex.calls == []
+
+
+async def test_run_readonly_runs_a_ready_command_as_argv_and_returns_its_output(tmp_path):
+    ex = FakeExecutor(outputs={"hyprctl": "Monitor eDP-1 (ID 0)\n"})
+    r = await call(box(tmp_path, ex), "run_readonly", command="hyprctl monitors")
+    assert ex.calls == [["hyprctl", "monitors"]]
+    assert r == tools.ToolResult("Monitor eDP-1 (ID 0)", True)
+
+
+async def test_run_readonly_does_not_wake_the_dgpu(tmp_path):
+    ex = FakeExecutor()
+    r = await call(box(tmp_path, ex), "run_readonly", command="nvidia-smi")
+    assert "獨顯" in r.text and not r.ok and ex.calls == []
+
+
+async def test_run_readonly_reports_a_failed_command(tmp_path):
+    ex = FakeExecutor(outputs={"systemctl": Result(3, "inactive\n", "Unit x not found.\n")})
+    r = await call(box(tmp_path, ex), "run_readonly", command="systemctl --user status x")
+    assert r.text == "exit 3\ninactive\nstderr：Unit x not found." and not r.ok
+
+
+@pytest.mark.parametrize("name", ["-Syu", "foo;rm", "../x", "a b", "", "Foo$"])
+async def test_pacman_info_rejects_names_that_are_not_package_names(tmp_path, name):
+    ex = FakeExecutor()
+    r = await call(box(tmp_path, ex), "pacman_info", pkg=name)
+    assert r.text.startswith("錯誤") and ex.calls == []
+
+
+QI = """Name            : envycontrol
+Version         : 3.5.2-2
+Description     : CLI tool for Nvidia Optimus graphics mode switching on Linux
+Architecture    : any
+Depends On      : python
+Install Date    : 2026-09-01
+"""
+
+
+async def test_pacman_info_keeps_a_few_fields_of_the_installed_package(tmp_path):
+    ex = FakeExecutor(outputs={"pacman": QI})
+    r = await call(box(tmp_path, ex), "pacman_info", pkg="envycontrol")
+    assert ex.calls == [["pacman", "-Qi", "envycontrol"]]
+    assert r.text == (
+        "已安裝：\nName：envycontrol\nVersion：3.5.2-2\nDescription：CLI tool for Nvidia Optimus graphics mode switching on Linux\nDepends On：python"
+    )
+
+
+async def test_pacman_info_falls_back_to_the_sync_database_then_says_it_is_nowhere(tmp_path):
+    def pacman(argv):
+        return Result(0, "Name : yt-dlp\nVersion : 1\n", "") if argv[1] == "-Si" else Result(1, "", "error: package not found")
+
+    ex = FakeExecutor(outputs={"pacman": pacman})
+    r = await call(box(tmp_path, ex), "pacman_info", pkg="yt-dlp")
+    assert ex.calls == [["pacman", "-Qi", "yt-dlp"], ["pacman", "-Si", "yt-dlp"]]
+    assert r.text.startswith("沒有安裝；官方套件庫裡有：\nName：yt-dlp")
+    gone = await call(box(tmp_path, FakeExecutor(outputs={"pacman": Result(1, "", "")})), "pacman_info", pkg="nothing")
+    assert "沒有安裝" in gone.text and not gone.ok
+
+
+async def test_tldr_prefers_the_zh_tw_page_and_reads_only_the_cache(tmp_path):
+    page(tmp_path, "en", "linux", "envycontrol", "# envycontrol\n\n- Switch GPU mode:\n\n`sudo envycontrol -s integrated`\n")
+    b = box(tmp_path)
+    assert (await call(b, "tldr", cmd="envycontrol")).text.startswith("# envycontrol")
+    page(tmp_path, "zh_TW", "common", "envycontrol", "# envycontrol\n\n- 切換顯示卡模式：")
+    assert (await call(b, "tldr", cmd="EnvyControl")).text == "# envycontrol\n\n- 切換顯示卡模式："
+    assert (await call(b, "tldr", cmd="git commit")).text == "本機的 tldr 快取裡沒有 git-commit 的頁面。"
+
+
+@pytest.mark.parametrize("cmd", ["../../etc/passwd", "/etc/passwd", "a/b", "..", "rm -rf /;", "x" * 70])
+async def test_tldr_only_takes_command_names(tmp_path, cmd):
+    (tmp_path / "secret.md").write_text("secret")
+    r = await call(box(tmp_path), "tldr", cmd=cmd)
+    assert r.text.startswith("錯誤") and "secret" not in r.text
+
+
+async def test_which_uses_the_executor(tmp_path):
+    b = box(tmp_path, FakeExecutor(missing=("docker",)))
+    assert (await call(b, "which", cmd="docker")).text == "docker：沒有安裝（PATH 上找不到）"
+    assert (await call(b, "which", cmd="sh")).text.startswith("sh：已安裝")
+    assert (await call(b, "which", cmd="sh; rm")).text.startswith("錯誤")
+
+
+async def test_search_packages_ranks_packages_matching_more_keywords_first(tmp_path):
+    lists = {
+        "nvidia": "local/envycontrol 3.5\n    CLI tool for Nvidia Optimus graphics mode switching\nlocal/cuda 13\n    NVIDIA's GPU toolkit\n",
+        "switching": "local/envycontrol 3.5\n    CLI tool for Nvidia Optimus graphics mode switching\n",
+    }
+    ex = FakeExecutor(outputs={"pacman": lambda argv: Result(0, lists.get(argv[-1], ""), "")})
+    r = await call(box(tmp_path, ex), "search_packages", keywords="nvidia switching")
+    assert ex.calls == [["pacman", "-Qs", "--", "nvidia"], ["pacman", "-Qs", "--", "switching"]]
+    assert r.text.splitlines()[:2] == ["envycontrol 3.5：CLI tool for Nvidia Optimus graphics mode switching", "cuda 13：NVIDIA's GPU toolkit"]
+    assert (await call(box(tmp_path), "search_packages", keywords="顯示卡")).text.startswith("錯誤")
+    assert (await call(box(tmp_path), "search_packages", keywords="-Syu")).text.startswith("錯誤")
+
+
+async def test_search_recipes_lists_titles_and_commands(tmp_path):
+    from test_brain import CURATED_READ, Harness, DIRECT
+
+    h = Harness(tmp_path, FakeExecutor(), DIRECT, texts=[CURATED_READ])
+    r = await call(box(tmp_path, found=h.brain.recipes.values()), "search_recipes", query="狀態")
+    assert r.text == "[1] demo-status：demo-status（demo-status）\n指令：statuser"
+    assert (await call(box(tmp_path), "search_recipes", query="x")).text == "沒有找到相關的 recipe。"
+
+
+@pytest.mark.parametrize("name, raw, expect", [
+    ("rm", '{"x": 1}', "錯誤：沒有 'rm' 這個工具"),
+    ("tldr", "not json", "錯誤：tldr 的參數不是 JSON"),
+    ("tldr", '["tar"]', "錯誤：tldr 需要字串參數 cmd"),
+    ("tldr", '{"cmd": 3}', "錯誤：tldr 需要字串參數 cmd"),
+    ("tldr", '{"command": "tar"}', "錯誤：tldr 需要字串參數 cmd"),
+])
+async def test_malformed_calls_become_error_text_for_the_model(tmp_path, name, raw, expect):
+    r = await box(tmp_path).call(name, raw, ASKED)
+    assert r.text.startswith(expect) and not r.ok
+
+
+async def test_a_tool_that_raises_does_not_raise(tmp_path):
+    async def broken(query, k):
+        raise RuntimeError("boom")
+
+    b = tools.Toolbox(broken, FakeExecutor(), home=tmp_path)
+    assert (await b.call("search_recipes", '{"query": "x"}', ASKED)) == tools.ToolResult("錯誤：search_recipes 執行失敗（RuntimeError）。", False)
+
+
+async def test_results_are_truncated_to_the_token_budget(tmp_path):
+    page(tmp_path, "en", "common", "big", "# big\n" + "x" * 5000)
+    r = await call(box(tmp_path, result_tokens=100), "tldr", cmd="big")
+    assert r.text.endswith("…（後面截掉了）") and len(r.text) < 400
+    page(tmp_path, "en", "common", "wide", "# 寬\n" + "字" * 500)
+    wide = await call(box(tmp_path, result_tokens=100), "tldr", cmd="wide")
+    assert len(wide.text) < 110
+
+
+async def test_every_tool_has_one_required_string_parameter():
+    for spec in tools.schemas():
+        params = spec["function"]["parameters"]
+        assert list(params["properties"]) == params["required"] and len(params["required"]) == 1
+
+
+async def test_has_page_needs_an_installed_program_and_a_cached_page(tmp_path):
+    page(tmp_path, "en", "linux", "envycontrol", "# envycontrol")
+    b = box(tmp_path, FakeExecutor(missing=("gone",)))
+    page(tmp_path, "en", "linux", "gone", "# gone")
+    assert b.has_page("envycontrol") and not b.has_page("gone") and not b.has_page("nopage") and not b.has_page("../x")
