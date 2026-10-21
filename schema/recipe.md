@@ -1053,6 +1053,14 @@ answer、寫到「指令是：」就結束，不是被截斷），demo 第 3 句
 中文裡混英文（「yt-dlp followed by the YouTube video」），不肯講笑話。原因比較可能是中文：Hermes 3 以英文為主，看不懂中文 system prompt
 裡什麼時候該 propose。沒有逐句評分（差距大到不需要）。下一個候選要中文與工具呼叫都好（Qwen3-8B、Qwen3-30B-A3B 的專家權重放 CPU、gpt-oss-20b）。
 
+**換模型：DavidAU 的 Qwen3.5-9B The-Defiant-Fable**（2026-10-21，MTP-IQ4_XS、6.8 GB VRAM、`--reasoning off --spec-type draft-mtp`；`out/fable-v1.jsonl`）。
+接法：關掉思考後 template 仍先放空的思考標記，請求要用 `reasoning_format: deepseek`（none 時 JSON schema 的 grammar 初始化失敗，HTTP 400），
+所以 `ModelSpec` 多了 `thinks`，工具模式改看它。**工具模式沒有量到**：在工具模式的長 system prompt 之下，它一次工具都不呼叫，
+`tool_choice: required` 也沒有被強制（直接寫 report／proposal）；同樣的工具、短的 system prompt 時會呼叫。所以工具模式的結果等於單次回答加 tldr 對照
+（中位數 10.2 秒）。單次呼叫可以和 Qwen3-4B 比：中位數 3.3 → 5.1 秒，propose 36 → 26；中文通順、會追問缺少的檔案、會講笑話，
+也有錯（`envycontrol --status` 不存在，正確是 `--query`；demo 第 3 句說沒有指令，和 Qwen3-4B 單次呼叫一樣）。
+要量它用工具的能力，得先讓工具輪的 system prompt 不含最後回答的格式（格式只在最後一步給），這會改到 Qwen3-4B 的提示，兩個都要重跑。
+
 **方向（2026-10-21 使用者決定）：沙箱用來初步判定，最後交給使用者確認。** 沙箱裡試跑一次（加上追蹤：試圖寫入的檔案、試圖連的 socket、送出的網路請求），
 沒有問題的指令再讓使用者確認、在沙箱外執行；試跑看到的行為變成確認畫面上具體的警告（「試跑時它想寫入 `~/Downloads/dataset/`（312 個檔案）、想連 Hyprland」），
 取代現在 vet 靜態推測的「Pod 不確定它會做什麼」。試跑**不當成沒人確認就在沙箱外執行的保證**：指令在沙箱裡和沙箱外可以走不同的路
