@@ -315,7 +315,9 @@ class FallbackLeg:
         try:
             advice = await asyncio.wait_for(self._ask(tools, query, context, references, history), deadline)
         except TimeoutError:
-            return self._failed(FallbackError(f"超過總時限 {deadline:g} 秒"))
+            reason = f"超過總時限 {deadline:g} 秒"
+            # 工具模式逾時多半是工具慢，不是模型不通：只回失敗，不讓接下來 retry_after 秒的閒聊也跟著沒有回答
+            return FallbackFailure(reason) if tools is not None else self._failed(FallbackError(reason))
         except FallbackError as e:
             return self._failed(e)
         if self._down_until is not None:

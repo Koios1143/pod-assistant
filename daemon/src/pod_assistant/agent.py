@@ -20,14 +20,14 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any, Literal
 
-from .conversation import Exchange, estimate_tokens, history_messages, user_content
+from .conversation import MESSAGE_OVERHEAD, Exchange, estimate_tokens, history_messages, user_content
 from .fallback import (
     CONTEXT_MARGIN, DEFAULT_URL, INSTRUCT, SYSTEM_TEMPLATE, Advice, FallbackError, ModelSpec, Route, ToolCall,
     parse_reply, reply_content, request_body,
 )
 from .judge import JudgeError, Transport, http_transport
 from .recipe import RecipeBase
-from .tools import Asked, Toolbox, ToolResult, schemas
+from .tools import Asked, Toolbox, ToolResult, page_name, schemas
 
 
 @dataclass(frozen=True)
@@ -35,16 +35,17 @@ class ToolConfig:
     """工具模式的上限，都是資料；`pod-dev serve --fallback-tools off` 整個關掉。
 
     step_tokens：工具輪的 max_tokens。一個工具呼叫約 25 token，模型常一次寫好幾個；它開始直接寫回答時，最多浪費這麼多就切到最後一步。
-    step_timeout：每一次 HTTP 呼叫的 socket 時限。tools_deadline：從第一個工具輪開始算，超過就不再開新的工具輪。
-    deadline：整個工具模式的總時限（FallbackLeg 用它取代單次呼叫的 deadline）。"""
+    step_timeout：工具輪每一次 HTTP 呼叫的 socket 時限。tools_deadline：從工具模式開始算，超過就不再開新的工具輪、
+    也不再執行這一輪還沒跑的工具，直接寫最後的回答。
+    deadline：整個工具模式的總時限（FallbackLeg 用它取代單次呼叫的 deadline）：tools_deadline ＋ 一個工具的時限 ＋ 最後一步。"""
 
     max_rounds: int = 4
     calls_per_round: int = 3
     step_tokens: int = 300
     step_timeout: float = 20.0
     tools_deadline: float = 25.0
-    deadline: float = 50.0
-    reserve_rounds: int = 2  # 聊天紀錄的預算先扣掉幾輪工具結果
+    deadline: float = 60.0
+    final_timeout: float = 30.0  # 分類與最後一步的 socket 時限（同 HttpModel）
     check_pages: int = 2  # 對照步驟最多拿幾個 tldr 頁面；0 是不對照
     classify: bool = True
     first_round: Literal["auto", "required"] = "required"  # 第一輪一定要呼叫工具：auto 時模型常常不查就憑記憶回答
@@ -76,6 +77,7 @@ CLASSIFY_HISTORY = 800
 
 
 REPEATED = ToolResult("同樣的呼叫前面已經做過，結果在上面。", False)
+OUT_OF_TIME = ToolResult("時間到了，這個呼叫沒有執行。依目前查到的回答。", False)
 
 
 NOT_PROGRAMS = frozenset({"sudo", "doas", "pkexec", "run0", "env", "sh", "bash", "zsh", "man", "tldr", "which"})
@@ -105,12 +107,13 @@ def _data(name: str, text: str) -> str:
 
 
 def _tldr_arg(args: str) -> str | None:
+    """tldr 呼叫讀的頁面名稱（和 Toolbox 一樣正規化：「git commit」→ git-commit）。"""
     try:
         value = json.loads(args)
-    except ValueError:
+    except (ValueError, RecursionError):
         return None
     cmd = value.get("cmd") if isinstance(value, dict) else None
-    return cmd if isinstance(cmd, str) else None
+    return page_name(cmd) if isinstance(cmd, str) else None
 
 
 def _post_json(post: Transport, body: dict[str, Any]) -> dict[str, Any]:
@@ -244,7 +247,7 @@ class Agent:
         return self.config.deadline
 
     def _post(self) -> Transport:
-        return self.transport or http_transport(self.base_url, self.config.step_timeout)
+        return self.transport or http_transport(self.base_url, self.config.final_timeout)
 
     def _step_post(self) -> Transport:
         return self.step_transport or self.transport or stream_transport(self.base_url, self.config.step_timeout)
@@ -276,10 +279,11 @@ class Agent:
     def messages(
         self, query: str, context: Mapping[str, Any], references: Sequence[RecipeBase], history: Sequence[Exchange],
     ) -> list[dict[str, Any]]:
-        """和單次呼叫同樣的訊息，system 換成工具模式的；聊天紀錄的預算多扣掉工具定義與 reserve_rounds 輪的工具結果。"""
+        """和單次呼叫同樣的訊息，system 換成工具模式的；聊天紀錄的預算多扣掉工具定義與第一輪的工具結果。"""
         msgs = request_body(self.spec, query, context, references, ())["messages"]
         current = msgs[-1]["content"]
-        reserve = self.config.reserve_rounds * (self.toolbox.result_tokens + self.config.step_tokens)
+        # 至少留得下第一輪（_fits_another_round 的條件），否則聊天紀錄長的時候一輪都不查，提示卻說查過了
+        reserve = self.config.step_tokens + self.config.calls_per_round * self.toolbox.result_tokens
         budget = (
             self.spec.context - self.spec.max_tokens - estimate_tokens(SYSTEM_TOOLS) - estimate_tokens(current)
             - estimate_tokens(json.dumps(schemas(), ensure_ascii=False)) - reserve - CONTEXT_MARGIN
@@ -308,7 +312,8 @@ class Agent:
         start = self.clock()
         msgs = self.messages(query, context, references, history)
         tool_defs = schemas()
-        used = sum(estimate_tokens(json.dumps(m, ensure_ascii=False)) for m in msgs) + estimate_tokens(json.dumps(tool_defs, ensure_ascii=False))
+        # 和 messages() 的預算同一種估法（history_messages 的每則 MESSAGE_OVERHEAD）
+        used = sum(estimate_tokens(m["content"]) + MESSAGE_OVERHEAD for m in msgs) + estimate_tokens(json.dumps(tool_defs, ensure_ascii=False))
         asked = Asked(query, context)
         trace: list[ToolCall] = []
         done: set[tuple[str, str]] = set()
@@ -328,7 +333,10 @@ class Agent:
                 fn = call["function"]
                 t0 = self.clock()
                 key = (fn["name"], fn["arguments"])
-                result = REPEATED if key in done else await self.toolbox.call(fn["name"], fn["arguments"], asked)
+                if t0 - start > self.config.tools_deadline:
+                    result = OUT_OF_TIME
+                else:
+                    result = REPEATED if key in done else await self.toolbox.call(fn["name"], fn["arguments"], asked)
                 done.add(key)
                 trace.append(ToolCall(fn["name"][:40], fn["arguments"][:200], len(result.text), (self.clock() - t0) * 1000, result.ok))
                 added.append({"role": "tool", "tool_call_id": call["id"], "content": _data(fn["name"][:40], result.text)})

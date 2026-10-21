@@ -70,7 +70,7 @@ def clip(text: str, budget: int) -> str:
     return text[:end] + note
 
 
-def _name(raw: str) -> str | None:
+def page_name(raw: str) -> str | None:
     """指令名稱：`git commit` 寫成 tldr 的 `git-commit`。"""
     name = "-".join(raw.strip().lower().split())
     return name if NAME.fullmatch(name) else None
@@ -94,7 +94,7 @@ class Toolbox:
             return ToolResult(f"錯誤：沒有 {name[:40]!r} 這個工具。可以用的有：{'、'.join(TOOLS)}。", False)
         try:
             args = json.loads(raw_args or "{}")
-        except ValueError:
+        except (ValueError, RecursionError):
             return ToolResult(f"錯誤：{name} 的參數不是 JSON。", False)
         value = args.get(tool.param) if isinstance(args, dict) else None
         if not isinstance(value, str) or not value.strip():
@@ -139,7 +139,7 @@ def _tldr_page(roots: Sequence[Path], name: str) -> str | None:
 
 
 async def _tldr(box: Toolbox, raw: str, asked: Asked) -> ToolResult:
-    name = _name(raw)
+    name = page_name(raw)
     if name is None:
         return ToolResult(f"錯誤：{raw[:40]!r} 不是指令名稱（tldr 只收指令名稱，例如 tar、git-commit）。", False)
     text = await asyncio.to_thread(_tldr_page, box.tldr_roots, name)

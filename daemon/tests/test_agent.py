@@ -270,3 +270,50 @@ async def test_the_routing_log_of_a_single_call_has_no_tool_fields(tmp_path):
     h = Harness(tmp_path, FakeExecutor(), DIRECT, fallback=fb.FallbackLeg(fb.HttpModel(transport=Script(finals=[CHAT]))))
     await h.query("今天好累")
     assert "tools" not in h.routing()[0]["fallback"]
+
+
+async def test_tools_left_in_a_round_are_skipped_after_the_tools_deadline(tmp_path):
+    now = [0.0]
+
+    def clock():
+        now[0] += 5.0
+        return now[0]
+
+    ex = FakeExecutor(outputs={"du": "1\t/x\n"})
+    script = Script(steps=[calls(*[("run_readonly", {"command": f"du -s /{d}"}) for d in "abc"])], finals=[ANSWER])
+    advice = await leg(tmp_path, script, agent.ToolConfig(tools_deadline=12.0), executor=ex, clock=clock).ask("哪個資料夾最大", {}, [])
+    assert len(ex.calls) < 3 and not advice.tools[-1].ok
+    assert "時間到了" in script.of("final")[0]["messages"][-1]["content"]
+
+
+async def test_a_tool_mode_timeout_does_not_silence_the_next_chat(tmp_path):
+    script = Script(steps=[calls(("which", {"cmd": "a"}))], finals=[ANSWER, CHAT], delay=0.2)
+    fallback = leg(tmp_path, script, agent.ToolConfig(deadline=0.3))
+    assert isinstance(await fallback.ask("怎麼做", {}, []), fb.FallbackFailure)
+    script.delay = 0.0
+    assert isinstance(await fallback.ask("哈哈", {}, [], allow_tools=False), fb.Advice)
+
+
+async def test_a_long_history_still_leaves_room_for_the_first_round(tmp_path):
+    from pod_assistant.conversation import Exchange
+    from pod_assistant.protocol import Segment
+
+    turns = tuple(Exchange("問" * 100, (Segment(tag="report", text="答" * 100),), "model-answer") for _ in range(60))
+    script = Script(steps=[calls(("which", {"cmd": "tar"}))], finals=[ANSWER])
+    advice = await fb.FallbackLeg(fb.HttpModel(transport=script), tools=agent.Agent(make_box(tmp_path), transport=script)).ask("怎麼做", {}, [], turns)
+    assert len(advice.tools) == 1
+
+
+async def test_deeply_nested_arguments_are_an_error_not_a_crash(tmp_path):
+    r = await make_box(tmp_path).call("tldr", "[" * 100000 + "]" * 100000, tools.Asked("", {}))
+    assert r.text.startswith("錯誤") and not r.ok
+
+
+async def test_the_thinking_model_does_not_use_tool_mode(tmp_path, monkeypatch):
+    from pod_assistant import brain
+
+    monkeypatch.setattr(brain.embed.SemanticLeg, "fill_in_background", lambda *a: None)
+    root = Path(__file__).resolve().parents[2]
+    assert brain.build(root, fallback_model=fb.THINKING).fallback.tools is None
+    assert brain.build(root, fallback_model=fb.INSTRUCT).fallback.tools is not None
+    assert brain.build(root, fallback_model=fb.INSTRUCT, fallback_tools=False).fallback.tools is None
