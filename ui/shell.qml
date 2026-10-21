@@ -180,7 +180,9 @@ Scope {
         switch (event + ":" + phase) {
         case "press:idle":
             if ((mode === "active" || mode === "docked") && !fly.running)
-                grab = { phase: "pressed", press: p, start: spots[mode] };
+                // Copy x/y: a stored QML point stays a live reference to spots[mode], so the start
+                // would follow the Pod and every move would add the whole drag distance again.
+                grab = { phase: "pressed", press: Qt.point(p.x, p.y), start: Qt.point(spots[mode].x, spots[mode].y) };
             break;
         case "move:pressed":
             if (Math.hypot(p.x - grab.press.x, p.y - grab.press.y) < dragThreshold) break;
