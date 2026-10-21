@@ -149,8 +149,9 @@ router 判 NoMatch（階段一，或模型判斷 none）時，不再只說「沒
 1. **分類**：一次很短的約束呼叫判斷 chat 或 task（約 0.1 秒）。chat 照舊走單次呼叫；閒聊的延續（§4.7）不分類
 2. **工具輪**（最多 4 輪，每輪最多 3 個呼叫，第一輪一定要呼叫工具）：OpenAI 相容的 `tools`，llama-server 開 `--jinja`。
    工具全部唯讀：`search_recipes`（階段一的召回）、`search_packages`（`pacman -Qs`，英文關鍵字）、`tldr`（本機快取，zh_TW 優先）、
-   `which`、`pacman_info`（`-Qi`，沒裝時 `-Si`）、`run_readonly`。**`run_readonly` 沒有人確認就執行，所以只收 `vet` 判 Ready 的指令**
-   （READ_ONLY 白名單、沒有任何警告），另外不收 nvidia-smi（會叫醒獨顯）；其餘回「不允許」，要做的事由模型用 propose 提給使用者
+   `which`、`pacman_info`（`-Qi`，沒裝時 `-Si`）、`run_readonly`。**`run_readonly` 沒有人確認就執行**：`vet` 判 Ready 的
+   （READ_ONLY 白名單、沒有任何警告）直接執行，nvidia-smi 除外（會叫醒獨顯）；其餘在 **bwrap 唯讀沙箱**裡執行（不能寫、沒有網路、
+   連不到 D-Bus 與 Hyprland，2026-10-21，`sandbox.py`）；CopyOnly 不執行。要改變系統的事由模型用 propose 提給使用者
 3. **最後一步**：不帶工具、用原本的 JSON schema 約束，輸出和單次呼叫相同（chat／answer／propose），所以 s2twp、vet、警告與確認都不變
 4. **對照**：回答寫成指令的程式（command 的程式、反引號裡的、後面接選項的）有裝、有 tldr 頁面、這次沒讀過時，
    把頁面給模型對照一次再回答。小模型找到程式之後常常不讀說明就憑記憶寫參數（「envycontrol --set 0」）

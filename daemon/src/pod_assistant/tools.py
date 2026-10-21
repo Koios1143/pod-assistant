@@ -23,7 +23,7 @@ from .conversation import estimate_tokens
 from .executor import Argv, Command, Executor, Result
 from .fallback import CopyOnly, Ready, Warned, program_names, vet
 from .recipe import RecipeBase
-from .sandbox import NOTE as SANDBOX_NOTE, Sandbox
+from .sandbox import NOTE as SANDBOX_NOTE, Sandbox, explains
 
 Search = Callable[[str, int], Awaitable[Sequence[RecipeBase]]]
 
@@ -243,12 +243,15 @@ async def _run_readonly(box: Toolbox, command: str, asked: Asked) -> ToolResult:
         case Ready(command=argv):
             result, note = await box._run(argv.args), ""
         case Warned() if box.sandbox is not None and (blind := _blind_spot(command)):
+            program, hidden = blind
             return ToolResult(
-                f"{NOT_ALLOWED}：這個指令要在沙箱裡執行，沙箱看不到這台電腦的{blind}，結果會是錯的。"
-                "請改用不加管線的單一指令（例如 ip addr、df -h、hyprctl clients、wpctl status、systemctl --user status 服務）。", False,
+                f"{NOT_ALLOWED}：{program} 這種用法不在白名單上，要在沙箱裡執行，但沙箱看不到這台電腦的{hidden}，結果會是錯的。"
+                f"可以改用 {program} 在白名單上的用法（例如 ip addr、df -h、hyprctl clients、wpctl status、systemctl --user status 服務），"
+                "或從 /sys、/proc 讀（例如 cat /sys/class/power_supply/BAT*/capacity）；都不行就照實說沒有查到，或用 propose 讓使用者執行。", False,
             )
         case Warned(command=cmd) if box.sandbox is not None:
-            result, note = await box._run_sandboxed(cmd), SANDBOX_NOTE
+            result = await box._run_sandboxed(cmd)
+            note = SANDBOX_NOTE if explains(result.stderr) else ""
         case Warned(warnings=warnings):
             return ToolResult(f"{NOT_ALLOWED}（{warnings[0]}）。要做的事請用 propose 提給使用者確認。", False)
         case CopyOnly(reason=reason):
@@ -265,10 +268,11 @@ async def _run_readonly(box: Toolbox, command: str, asked: Asked) -> ToolResult:
     return ToolResult("\n".join(parts), result.ok)
 
 
-def _blind_spot(command: str) -> str | None:
+def _blind_spot(command: str) -> tuple[str, str] | None:
+    """(程式, 沙箱看不到的東西)。"""
     if "/proc/net" in command or "/proc/self/net" in command:
-        return SANDBOX_BLIND["ss"]
-    return next((SANDBOX_BLIND[p] for p in program_names(command) if p in SANDBOX_BLIND), None)
+        return "/proc/net", SANDBOX_BLIND["ss"]
+    return next(((p, SANDBOX_BLIND[p]) for p in program_names(command) if p in SANDBOX_BLIND), None)
 
 
 @dataclass(frozen=True)

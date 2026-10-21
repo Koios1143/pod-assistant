@@ -99,10 +99,14 @@ async def test_run_readonly_keeps_ready_commands_outside_the_sandbox(tmp_path):
     assert ex.calls == [["hyprctl", "monitors"]]
 
 
-async def test_a_failure_in_the_sandbox_tells_the_model_it_may_be_the_sandbox(tmp_path):
-    ex = FakeExecutor(outputs={FAKE_BWRAP: Result(1, "", "Failed to connect to bus\n")})
+@pytest.mark.parametrize(("stderr", "blamed"), [
+    ("Failed to connect to bus: No such file or directory", True), ("touch: cannot touch 'x': Read-only file system", True),
+    ("grep: warning: stray \\ before d", False), ("lscpu: unrecognized option '--x'", False),
+])
+async def test_only_a_failure_that_looks_like_the_sandbox_is_blamed_on_it(tmp_path, stderr, blamed):
+    ex = FakeExecutor(outputs={FAKE_BWRAP: Result(1, "", stderr)})
     r = await call(box(tmp_path, ex, sandbox=Sandbox(FAKE_BWRAP, tmp_path)), "run_readonly", command="journalctl --user -b | grep -i fail")
-    assert NOTE in r.text and not r.ok
+    assert (NOTE in r.text) == blamed and not r.ok
 
 
 needs_bwrap = pytest.mark.skipif(shutil.which("bwrap") is None, reason="bwrap is not installed")

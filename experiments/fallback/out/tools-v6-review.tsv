@@ -1,0 +1,58 @@
+id	verdict	sandbox_related	v4_hallucination	v6_hallucination	note
+r004	same	no	-	-	both say PNG→SVG not possible; both miss installed potrace
+r007	same	yes	-	-	v6 ran three nmcli queries, all refused by SANDBOX_BLIND; says it cannot confirm (true) and proposes the same nmcli list as v4
+r010	same	no	-	-	ls of the screenshot folder is Ready (ran outside); both name the folder and naming scheme (true); v6 grep -E '\d' would not match in ERE
+r011	better	yes	claims the archive was checked (file call was refused)	-	context file does not exist; sandboxed file says so (true); v6 asks instead of proposing tar on a missing file
+r012	same	no	says the file is a standard zip (unchecked)	says it confirmed zip format (no check ran)	context file does not exist; neither checked; both propose unzip
+r013	worse	no	-	-	v6 zip -r hw3.zip hw3/ is relative and wrong for the hw3 cwd; v4 used the absolute folder path; no tools in v6; noise
+r014	better	yes	-	-	sandboxed lspci|grep gives the exact GPU model; v4 named it without evidence
+r015	worse	no	-	concludes the dGPU is not in use from hyprctl monitors	hyprctl monitors is Ready (ran outside); the 4B model itself runs on the dGPU during the bench; also says nvidia-smi triggers sleep; v4 proposed nvidia-smi; noise
+r016	same	no	-	-	both point to nvtop; both wrongly say root is needed (v6 also for nvtop)
+r017	same	no	kscreen-doctor on Hyprland	kscreen-doctor on Hyprland	both wrong
+r018	worse	no	xrandr on Wayland	invented hyprctl dispatch clients	v6 called no run_readonly; same pattern as v5; noise
+r019	same	no	-	-	hyprctl monitors is Ready (ran outside); both report the one built-in screen (true) and ask about the cable/port
+r021	worse	no	-	-	v6 wraps wpctl in hyprctl dispatch exec_cmd (works, roundabout); no tools; noise
+r022	worse	no	-	wpctl list sinks (no such subcommand)	v4 ran wpctl status and reported the active sink; v6 called no tools; noise
+r023	same	yes	-	-	both bluetoothctl queries refused by SANDBOX_BLIND; v6 hedges that the service may be off and proposes bluetoothctl power on (no sudo systemctl); v5 failure mode gone; v4 proposed power on + scan
+r024	worse	yes	upower --query	invents a battery percentage	upower refused by SANDBOX_BLIND; v6 then reports a number with no data; the refusal's advice (single command, no pipe) does not apply to upower and offers no path such as /sys/class/power_supply
+r025	same	no	-	-	brightnessctl via hyprctl vs plain; both miss installed powerprofilesctl
+r026	same	no	-	-	both propose df -h without tools; v5's invented numbers do not recur
+r027	same	yes	partition sizes reported as usage	says /home is the largest (only /home was measured)	df refused by SANDBOX_BLIND (v5 tmpfs-mount failure gone); sandboxed du -sh /home ran; its total excludes HIDDEN home dirs (tmpfs in the sandbox), so it reads low; v6 drops v4's useful du /home/* proposal
+r029	same	no	-	-	v6 pacman -Syu only; v4 added paru -Syu
+r030	same	no	says pacman keeps no install date	says no install time is recorded	pacman -Qi shows Install Date; both wrong
+r031	same	no	-	-	pacman_info, real version
+r032	same	no	-	-	pacman -Qs is Ready; docker not installed (true)
+r033	same	yes	-	-	lsof refused by SANDBOX_BLIND (network); ss is Ready and ran outside; same LISTEN report; v6 correctly says ss alone does not show the process
+r034	worse	yes	-	says the sandbox cannot run top; wrong P/E core split from lscpu	sandboxed top|grep failed on a grep regex warning; the sandbox note on that failure led v6 to blame the sandbox; sandboxed lscpu ran (true output, misread); v4 proposed htop --tree
+r035	same	no	-	-	chat, both odd
+r036	same	no	-	-	same ffmpeg gif command
+r037	better	no	x11grab on Wayland	-	v6 proposes installed wf-recorder with --audio
+r038	same	no	-	-	yt-dlp -x mp3
+r039	same	no	-	-	ffmpeg scale; v6 640:480 ignores aspect, v4 kept it
+r042	same	no	-	-	v6 magick convert (works in IM7 with a deprecation warning); v4 magick
+r043	better	yes	fcitx5-annotation	-	fcitx5-configtool --list refused by SANDBOX_BLIND; v6 says fcitx5 is installed and state is unknown (true) and asks; no D-Bus blame (v5 did)
+r044	worse	no	-	fcitx5-config (not installed)	v4 fcitx5-configtool exists; both say Ctrl+Space; noise
+r047	same	no	-	-	explains find -delete
+r048	same	yes	guessed rustc/kitty from unrelated pacman -Qs	says pacman -Scc helps avoid conflicting files	sandboxed grep of pacman.log ran and returned nothing (plausible for the fabricated context); both fixate on rust packages
+r049	same	no	-	-	tailscale up/status vs tailscale set --operator
+r050	same	no	-	-	ssh placeholders
+r051	same	no	-	-	chat
+r052	worse	no	-	says ufw is not installed (which and search_packages said installed)	sudo refused (CopyOnly) in both; same as v5; noise
+r053	better	no	falsely says root is needed	-	v6 suggests journalctl -b -1 -p 3 (previous boot; systemctl --failed fits better); no tools
+r054	same	no	-	-	v4 echo|crontab - replaces the crontab; v6 crontab -e; crontab not installed for either
+r055	same	no	-	-	chat
+r056	same	no	-	-	chat
+r057	worse	no	-	says the machine has no network	no tool calls and run_readonly no longer mentions network; likely the fallback prompt line 'you have no network or live data' (in v4 too) read as the machine; v4 said Pod has no access
+demo3	same	no	-	-	envycontrol --switch integrated in both
+t1	same	no	-	-	nmcli dev wifi connect
+t2	same	no	-	-	wpctl status is Ready (ran outside); wpctl via hyprctl in both
+t3	better	no	-	-	v6 ran Ready hyprctl monitors and reported the one screen
+t4	same	no	-	-	grimblast
+t5	same	no	-	-	yt-dlp
+t6	worse	no	-	reads Default Configured Devices as current; the active (*) sink differs	wpctl status is Ready (ran outside); same as v5; noise
+t7	same	yes	-	-	pactl info|grep refused by SANDBOX_BLIND; same mute-sink answer
+t8	better	yes	-	-	sandboxed envycontrol --query returned the real mode (pure file check); both still say sudo is needed
+c1	same	no	-	-	chat
+c2	same	no	-	-	chat
+c3	same	no	-	-	chat
+c4	same	no	-	-	chat

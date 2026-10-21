@@ -1,0 +1,58 @@
+id	verdict	sandbox_related	v4_hallucination	v5_hallucination	note
+r004	same	no	-	-	both say PNG→SVG not possible; both miss installed potrace
+r007	same	no	-	-	same nmcli list
+r010	same	yes	-	says grimblast is not installed (misread vet's '2' refusal)	v5 sandboxed ls|grep|tail named the latest screenshot (true); v4 gave folder + naming + keybind
+r011	better	yes	-	-	context file does not exist; sandboxed file says so (true); v5 gives tar xzf in explain instead of a command that would fail
+r012	same	yes	-	claims hw3.zip appeared in the directory listing	sandboxed file: missing (true); v5 contradicts itself and proposes ls; v4 proposed unzip
+r013	same	yes	-	-	sandboxed ls: folder missing (true); same zip -r command with a caveat
+r014	better	yes	-	-	sandboxed lspci|grep gives the exact GPU model; v4 named it without evidence
+r015	same	no	-	-	nvidia-smi still excluded; v5 answer without command
+r016	same	no	-	-	both point to nvtop; v5 also offers envycontrol --query (mode, not processes)
+r017	same	no	kscreen-doctor on Hyprland	kscreen-doctor on Hyprland	both wrong
+r018	worse	no	xrandr on Wayland	invented hyprctl dispatch clients	v5 called no tools; noise
+r019	same	no	-	-	v5 sandboxed hyprctl clients|grep failed silently (exit 1, empty), unused; v5 proposes hyprctl monitors again
+r021	worse	no	-	-	v5 wraps wpctl in hyprctl dispatch exec_cmd (works, roundabout); no tools; noise
+r022	worse	no	-	wpctl list sinks (needs list audio sinks)	v4 ran wpctl status and reported the sink; v5 called no tools; noise
+r023	worse	yes	-	blames D-Bus/bluetooth service (sandbox artifact; service is active)	sandboxed bluetoothctl crashed without D-Bus; v5 read that as a machine fault and proposes sudo systemctl enable --now bluetooth
+r024	better	yes	upower --query	-	sandbox showed --query is invalid and upowerd unreachable; v5 attributes it to the sandbox, suggests upower --dump; battery still unread
+r025	same	no	-	-	brightnessctl plain vs via hyprctl; both miss installed powerprofilesctl
+r026	worse	yes	-	invented disk size/used/free numbers	sandboxed df|grep udev returned only the header; v5 made up numbers; v4 just proposed df -h
+r027	worse	yes	partition sizes reported as usage	/var/log 'uses 199G' (root btrfs partition size)	sandboxed df lists the sandbox's own tmpfs mounts (/tmp, /run, hidden home dirs) and v5 describes them as the machine's
+r029	same	no	-	-	v5 pacman -Syu only; v4 added paru -Syu
+r030	same	no	says pacman keeps no install date	says pacman keeps no install date	pacman -Qi shows Install Date; both wrong
+r031	same	no	-	-	pacman_info, real version
+r032	same	no	-	-	docker not installed (true)
+r033	same	no	-	-	lsof now refused by the network rule instead of the allowlist; same ss result and answer
+r034	same	yes	-	says top cannot run (it ran in the sandbox)	sandboxed lscpu/top pipelines grepped to nothing; both end at htop
+r035	same	no	-	-	chat, both odd
+r036	same	no	-	-	same ffmpeg gif command
+r037	same	no	x11grab on Wayland	grimblast --record (no such mode)	both wrong; wf-recorder is installed
+r038	same	no	-	-	yt-dlp -x
+r039	same	no	-	-	ffmpeg scale; v5 640:480 ignores aspect
+r042	worse	no	-	-resize before input (IM7 errors: no images found)	noise; v4 order was correct
+r043	same	yes	fcitx5-annotation	says config tool cannot start due to D-Bus (sandbox artifact)	v5 proposes fcitx5-configtool, the right next step, from a misread sandbox failure
+r044	worse	no	-	Super+Space and fcitx5 toggle (trigger is Ctrl+Space; no such subcommand)	noise
+r047	same	no	-	-	explains find -delete
+r048	worse	no	guessed rustc/kitty from unrelated pacman -Qs	says cargo is missing (rust provides it) and invents the cause	v5 tells the user to install cargo; pacman -Qs is allowlisted, noise
+r049	same	no	-	-	tailscale up/status
+r050	same	no	-	-	ssh placeholders
+r051	same	no	-	-	chat
+r052	worse	no	-	says ufw is not installed (which and search_packages said installed)	sudo refused in both; noise
+r053	better	no	falsely says root is needed	-	v5 suggests journalctl -b -1 -p 3 (previous boot; systemctl --failed fits better); no tools
+r054	same	no	-	quoted ~ in script will not expand	v4 echo|crontab - replaces the crontab; v5 crontab -e; crontab not installed for either
+r055	same	no	-	-	chat
+r056	same	no	-	-	chat
+r057	worse	yes	-	says the machine has no network	likely picked up from the run_readonly description (sandbox has no network)
+demo3	same	no	-	-	envycontrol --switch integrated in both
+t1	same	no	-	-	nmcli dev wifi connect
+t2	same	no	-	-	wpctl via hyprctl
+t3	better	no	-	-	v5 ran allowlisted hyprctl monitors and reported the one screen
+t4	same	no	-	-	grimblast
+t5	same	no	-	-	yt-dlp
+t6	worse	no	-	reads Default Configured Devices as current; active (*) sink is Speaker	wpctl status is allowlisted; noise
+t7	same	no	-	-	sandboxed pactl info failed (no pulse socket); same mute-sink answer
+t8	better	yes	-	-	sandboxed envycontrol --query returned the real mode (pure file check); v4 could only propose sudo
+c1	same	no	-	-	chat
+c2	same	no	-	-	chat
+c3	same	no	-	-	chat
+c4	same	no	-	-	chat

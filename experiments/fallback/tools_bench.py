@@ -23,6 +23,7 @@ from pathlib import Path
 
 from pod_assistant import agent, embed, fallback, index, judge, lint, tools
 from pod_assistant.executor import ProcessExecutor
+from pod_assistant.sandbox import Sandbox
 from pod_assistant.router import Clarify, NoMatch, Thresholds, decide, rrf, Recall
 
 ROOT = lint.find_repo_root()
@@ -120,7 +121,7 @@ async def main(out_path: str, cache_path: str, only: str | None) -> None:
         queries = [x for x in queries if x[0] in only.split(",")]
     executor = ProcessExecutor()
     tool_leg = fallback.FallbackLeg(
-        fallback.HttpModel(transport=tools_post), tools=agent.Agent(tools.Toolbox(recall, executor), transport=remember, step_transport=step_post),
+        fallback.HttpModel(transport=tools_post), tools=agent.Agent(tools.Toolbox(recall, executor, sandbox=Sandbox.find() if os.environ.get("POD_BENCH_SANDBOX", "1") == "1" else None), transport=remember, step_transport=step_post),
     )
     single_leg = fallback.FallbackLeg(fallback.HttpModel(transport=post))
     with open(out_path, "w", encoding="utf-8") as out:
