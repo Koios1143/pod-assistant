@@ -299,9 +299,9 @@ QML 把 `eyeLight_material.emissiveFactor` 綁到同一個節點。
   - 位置一律夾在螢幕內（身體的框，待命時乘上 0.6）；換螢幕或解析度時讀取時重新夾
   - 狀態機：`shell.qml` 的 `drag()`，`idle → pressed → dragging`，放開或取消回 `idle`；`mode` 一變就取消，
     飛行中不開始拖曳。按住期間 `mask` 擴成整個視窗，拖太快滑出 Pod 也不會掉
-  - 保存：`ui/PodSpots.qml` 寫到 Quickshell 的 state 目錄（`Quickshell.statePath("spots.json")`，
-    `~/.local/state/quickshell/by-shell/<shell id>/`），重開 UI 後還在。只存拖過的位置，沒拖過的跟著預設走
-    （例如 active 的預設會跟著對話框的高度）。`PersistentProperties` 只撐過 reload、撐不過重開，所以沒用它
+  - 有效期間（2026-10-21 使用者決定）：拖過的位置只在這次叫出期間有效（active、待命、叫回來都沿用）；
+    Esc 退場後再叫出，兩個位置都回到預設（`send` 進 active 時，不是從待命回來就 `spots.reset()`）。
+    因此不再存檔（原本寫到 Quickshell 的 state 目錄）。沒拖過的跟著預設走（例如 active 的預設會跟著對話框的高度）
   - 回到預設：在 active 時**雙擊 Pod**，兩個位置都回到預設。待命時第一下就叫回來了，雙擊沒辦法只重設待命位置
     （要分辨單擊與雙擊就得讓叫回來慢 ~250 ms，不划算）。開發用：`ipc call pod resetPositions`、
     `debugMove <active|docked> <x> <y>`（和拖曳走同一個夾住與保存的路徑）、`spotsJson`

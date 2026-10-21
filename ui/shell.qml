@@ -41,7 +41,7 @@ Scope {
         mode = next;
         switch (next) {
         case "active":
-            if (prev === "docked") resume(); else start();
+            if (prev === "docked") resume(); else { spots.reset(); start(); }  // after Esc: default spots
             fly.to = 0; fly.restart();
             break;
         case "docked":
@@ -198,7 +198,6 @@ Scope {
         case "release:dragging":
         case "cancel:dragging":
             grab = null;
-            spots.save();
             break;
         case "cancel:pressed":
             grab = null;
@@ -218,11 +217,10 @@ Scope {
         function debugMove(mode: string, x: real, y: real): void {
             if (mode !== "active" && mode !== "docked") return;
             spots.move(mode, Qt.point(x, y));
-            spots.save();
         }
         function resetPositions(): void { spots.reset(); }
         function spotsJson(): string {
-            return JSON.stringify({ active: spots.active, docked: spots.docked, custom: spots.custom, file: Quickshell.statePath("spots.json") });
+            return JSON.stringify({ active: spots.active, docked: spots.docked, custom: spots.custom });
         }
     }
 
