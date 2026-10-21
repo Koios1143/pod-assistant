@@ -66,6 +66,9 @@ Scope {
     function setPodState(pod) {
         podState = pod;
         if (pod !== "idle" || !reading) animState = pod;
+        // A choice like 了解 ends the turn with `idle` and no `say` (protocol.md allows either);
+        // without this the dialog would sit on 「…」 and ignore Enter.
+        if (pod === "idle" && phase === "busy") startInput();
     }
 
     readonly property var current: segments[segIndex]
