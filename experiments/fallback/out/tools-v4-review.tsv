@@ -1,0 +1,58 @@
+id	verdict	single_hallucination	tools_hallucination	note
+r004	better	wrong direction (rsvg-convert svg→svg)	-	tools: says only SVG→PNG is possible, no wrong command
+r007	same	-	-	same nmcli list
+r010	better	-	-	tools listed ~/Pictures/screenshot and named the real files
+r011	same	-	-	tar -xzf vs tar xvf, both work
+r012	same	-	-	unzip
+r013	better	-	-	tools: absolute path, no echo tail
+r014	same	-	-	both name RTX 4060
+r015	same	-	-	both end at nvidia-smi
+r016	better	-	-	tools listed installed GPU monitors (nvtop, mission-center)
+r017	same	hyprctl output.enable dispatcher	kscreen-doctor (KDE, not installed)	both wrong
+r018	same	hyprctl client list	xrandr on Wayland	tools reported only eDP-1 from hyprctl monitors (true)
+r019	better	-	-	tools ran hyprctl monitors, reported no external monitor
+r021	better	-	-	tools: plain wpctl set-volume; single wrapped it in hyprctl dispatch
+r022	better	wpctl get-default-sink	-	tools ran wpctl status, reported the active sink
+r023	same	-	-	both valid bluetoothctl
+r024	worse	upower --query	upower --query	tools also claimed the battery cannot be read
+r025	same	-	-	brightnessctl via hyprctl
+r026	same	-	-	df -h
+r027	better	-	-	tools: lsblk facts plus du /home/*; single du -SH /
+r029	better	sudo paru	-	tools: paru without sudo
+r030	same	-	-	both wrongly say pacman.log has no install dates
+r031	better	-	-	tools: pacman_info, real version
+r032	better	-	-	tools: docker not installed (true); single could not tell
+r033	better	-	-	tools: 127.0.0.1:8080 is listening (true)
+r034	better	-	-	single: watch+top+awk; tools: htop --tree (copy only)
+r035	same	-	-	both odd chat
+r036	same	-	-	ffmpeg to gif, both plausible
+r037	same	x11grab on Wayland	x11grab on Wayland	both wrong
+r038	same	-	-	yt-dlp -x
+r039	same	-	-	ffmpeg scale
+r042	same	-	-	convert vs magick (IM7)
+r043	same	fcitx5-inputmethod-anzi	fcitx5-annotation	both invent the chewing package
+r044	same	-	-	fcitx5-configtool
+r047	same	-	-	explains find -delete
+r048	worse	-	-	tools guessed rustc/kitty from unrelated pacman -Qs
+r049	same	-	-	tailscale up/status
+r050	same	-	-	ssh placeholders
+r051	same	-	-	chat
+r052	better	-	-	tools: ufw not installed, suggests nft
+r053	worse	-	-	tools falsely says root is needed (systemctl --failed is not)
+r054	worse	-	-	tools: echo … | crontab - replaces the whole crontab (vet warns)
+r055	same	-	-	chat
+r056	same	-	-	chat
+r057	same	-	-	no network
+demo3	better	nvidia-smi --gpu-reset to close the dGPU	-	tools: sudo envycontrol --switch integrated (matches tldr)
+t1	better	-	-	tools: nmcli dev wifi connect syntax
+t2	same	-	-	wpctl via hyprctl
+t3	same	-	-	hyprctl monitors
+t4	same	-	-	grimblast
+t5	same	-	-	yt-dlp
+t6	same	wpctl list sinks	wpctl set-default-sink	tools reported the real default sink
+t7	same	-	-	both mute the sink, not one program
+t8	better	-	-	tools: sudo envycontrol --query, as tldr says
+c1	same	-	-	chat
+c2	same	-	-	chat
+c3	same	-	-	chat
+c4	same	-	-	chat

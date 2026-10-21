@@ -7,6 +7,10 @@ run_readonly 真的會執行（只有 vet 判 Ready 的唯讀指令，nvidia-smi
 模型的回應快取在 CACHE（以 request body 為 key）：重跑時同一條路徑直接重播，可以重新評分；延遲記的是第一次的牆鐘時間。
 
   POD_PRIVATE_DATA=<private_data 的副本> uv run --project daemon python experiments/fallback/tools_bench.py OUT.jsonl CACHE.json [IDS]
+
+CACHE 與 OUT 的 trace 欄位有這台電腦的指令輸出（Wi-Fi 名稱、檔名、連線），放在 private_data/ 底下；
+repo 裡的 out/tools-v4.jsonl 拿掉了 trace，快取與完整輸出在 private_data/experiments/。
+評分：tools_summary.py（摘要、逐句對照），人工評分在 out/tools-v4-review.tsv。
 """
 
 import asyncio
