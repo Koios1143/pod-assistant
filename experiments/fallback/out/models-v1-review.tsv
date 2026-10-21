@@ -1,0 +1,58 @@
+id	qwen3_4b	qwen35_4b	fable9b	qwen3_4b_halluc	qwen35_4b_halluc	fable9b_halluc	note
+r004	bad	ok	ok	says nothing installed converts PNG to SVG though search_packages listed potrace; proposes rsvg-convert (SVG to PNG)	-	potrace -o out.png "makes SVG" (default backend is EPS, needs -s/-b svg; potrace does not read PNG)	Q35 and Fable name installed potrace; neither notes PNG must be converted to PBM/BMP first
+r007	ok	ok	ok	-	-	reads nmcli SIGNAL as dBm (it is a percentage)	all three admit nmcli is blocked and suggest a manual check; Q35 sent one run_readonly arg "{"; Fable uses 您
+r010	good	bad	good	-	-	-	Q3 lists the folder (ls ran); Q35 ignores its own tools and guesses Pictures/Documents; Fable finds the path from the screenshot recipe but calls the user's bind "Hyprland's default"; Q35 sent which "{"
+r011	good	good	good	-	explain mentions xvf, not the command it wrote	-	all propose tar xzf on the context file; none checks the (fabricated) file exists
+r012	good	good	good	-	-	-	all propose unzip; Q3 sent run_readonly "{"
+r013	good	ok	bad	-	-	zip -r hw3.zip hw3 run from inside hw3 points at a nonexistent hw3/hw3	Q3 checked with ls and says truthfully the folder does not exist; Q35 writes the zip inside the folder being zipped
+r014	good	good	bad	-	-	says GPU model not obtained (never ran lspci); says nvidia-smi may need root	Q3/Q35 read lspci correctly; Fable tried hyprctl monitors and nvidia-smi
+r015	ok	bad	bad	says nvidia-smi needs sudo	infers dGPU state from wpctl and hyprctl monitors output	reads sandboxed nvidia-smi exit 9 as driver not loaded; malformed --query-gpu,name	none reads /sys runtime_status; Q3 suggests nvidia-smi which wakes the dGPU; Fable's nvidia-smi with args got past the wake guard and ran in the sandbox; Q35 sent "{"
+r016	ok	good	good	claims RTX 4060 is the main GPU and Intel is only for light work (hybrid laptop)	-	nvidia-smi --query-gpu field "processes" does not exist	Q35 proposes nvtop (installed, read tldr); Fable finds llama-server -ngl 99 in ps, the likely GPU user; Q35 sent pacman_info "{"
+r017	bad	bad	bad	-	-	command is "run_readonly xrandr ..." (tool name inside a shell command)	Q3/Q35 propose kscreen-doctor, a KDE tool that cannot drive outputs on Hyprland; none uses hyprctl keyword monitor or warns about mirroring; Q3 search_packages with a dotless-i typo
+r018	bad	ok	bad	claims xrandr suits Hyprland after it failed with Can't open display	-	invented "hyprctl setmon <id> enable"	none finds the mirror setting; Q35 generic cable advice, repeated search_recipes 3 times plus "{" twice
+r019	ok	ok	ok	invented monitor rule "HDMI-1,enable"	-	-	all report only eDP-1 and ask to check the cable; Q3 ran an unrelated nmcli query; Q35 sent "{"
+r021	good	bad	ok	-	says no installed tool can set an absolute volume	-	Q3 proposes wpctl set-volume @DEFAULT_AUDIO_SINK@ 50%; Fable writes the same command but as answer text, not a runnable proposal
+r022	ok	ok	ok	invented "wpctl list sinks"	-	invented "wpctl list-sinks"	all say no headphone sink; on HDA headphones are a port of the same sink, so none really diagnoses
+r023	ok	ok	ok	-	-	-	bluetoothctl blocked for all three; each gives manual bluetoothctl steps; Q3 and Q35 each sent one "{"
+r024	bad	good	good	says /sys/class/power_supply is unreadable although the refusal suggested that exact cat	-	suggests upower path battery_BAT0 (the battery is BAT1)	Q35 and Fable read 100% from /sys; Q3 points to the power menu instead
+r025	ok	bad	bad	-	-	-	expected powerprofilesctl (power-profiles-daemon and tlp both installed, they conflict); Q3 proposes sudo tlp start (applies by power source, not forced saving); Q35 talks about cpupower (missing) and hdparm (irrelevant on NVMe); Fable proposes systemctl suspend, which is not a power mode; Q3 and Q35 sent "{"
+r026	bad	good	good	says df cannot read mounts; the refusal was for its grep pipeline and listed df -h as allowed	-	says watch reruns every second (default is 2 s)	Q35 reports / and the second disk correctly but writes GB as 吉比
+r027	good	good	ok	-	calls the home directory (.) the root directory	-	Q35 digs into ~/.local and ~/.cache (true sizes); Fable's follow-up uses sort -r (lexical) instead of sort -rh
+r029	good	good	ok	-	-	paru -a described as AUR plus local cache	Q3 sudo pacman -Syu; Q35 adds paru -Sua (valid); Fable gives the same as text only and invents a missing "system-update" program to deny; nobody mentions Arch News
+r030	bad	bad	good	says nothing records install time	says pacman does not record install timestamps	-	Fable ran pacman -Qi and gives the real Install Date; pacman_info omits the date, which misled Q35
+r031	good	good	good	-	-	says ffnvcodec-headers must be added for NVENC (headers are build-time and already installed)	all name the ffmpeg package; Q35 correctly adds that it was installed as a dependency
+r032	ok	good	good	says pacman has no docker package and points to docker.io/docker-ce (docker is in extra)	-	-	Q35 and Fable read pacman_info (extra has docker); Fable adds an odd lynis aside
+r033	ok	ok	bad	-	-	says nothing listens on 8080 (http-alt is 8080)	Q3 reads ss right but cannot name the process; Q35 refused twice and hands over lsof/ss -tlnp (uses 您); none names llama-swap
+r034	bad	bad	ok	-	infers "load is very low" from an awk sum of %MEM	says lowering -ngl reduces CPU use (it moves layers to the CPU)	Q3 top -b -n 1 ran, but Q35/Fable top -bn1 was refused as interactive; Q3 proposes sudo kill -9 on qs (the user's shell UI, and sudo is not needed); Fable names llama-server from ps (the bench's own model)
+r035	bad	bad	ok	says fancontrol is not installed and no command can read fan state (fancontrol and sensors are installed)	-	suggests cpupower (not installed)	nobody runs sensors; Q35 answers with a question asking the user which command to run
+r036	good	bad	good	-	scale=trunc(iw/2)*-1:... with -s 1000x1000 is broken and unquoted parentheses fail in sh	-	Q3/Fable use the tldr GIF example; Fable writes output.gif to cwd and says "raise -r to lower fps"
+r037	bad	good	bad	wf-recorder -o names the output monitor, not the file	-	--output is the monitor and --region does not exist (it is --geometry); placeholder /path/to/output.mp4	Q35 --file is right; its ~ path would not expand if run as argv
+r038	good	good	good	-	-	-	all propose yt-dlp --extract-audio --audio-format mp3 on the clipboard URL
+r039	ok	good	good	say says height 640, the command sets width 640	-	says lower -crf for a smaller file (it is higher)	Q3 only scales and keeps mkv; Q35/Fable re-encode with libx264 CRF 23; Fable -s 1280x720 may distort non-16:9 input
+r042	good	good	good	-	-	-	all propose magick -resize 50% to a new file; Q3 found the (fabricated) file missing by sending an in-place write (xargs magick convert {} ... {}) to run_readonly, which the read-only sandbox absorbed
+r043	bad	ok	ok	invents package fcitx5-ann4 and points to GNOME/KDE settings	says fcitx5 is running (never checked)	says no zhuyin engine though it lists fcitx5-chewing (and mcbopomofo is installed); invents fcitx5-mcbopomofo --check	Fable points to fcitx5-configtool to re-add the engine, the likely fix; Q35 ran wpctl status for no reason; Fable uses 您
+r044	bad	bad	ok	invents fcitx5-frontend; never checks fcitx5 is installed	says a switching tool (fcitx5-widget-tool) is required and missing	says the default toggle is Super+Space (fcitx5 default is Ctrl+Space)	no model reads ~/.config/fcitx5/config; Fable points to fcitx5-configtool
+r047	good	ok	good	-	says -delete prints each path	-	all explain find -name -delete correctly otherwise; Q3/Fable suggest previewing first
+r048	bad	bad	ok	reads the context window.class=kitty as the conflicting package	blames an undefined window.class variable in hyprland.lua	says pacman compares file hashes; invents journalctl -u pacman	the error means files on disk are not owned by the package; Fable's gist (install over existing files) is close; Q35 cat'd the user's whole hyprland.lua; Fable uses 您
+r049	ok	ok	ok	-	-	-	expected a shell history search; Q3 shows tailscaled is running and proposes tailscale status; Q35/Fable recite tldr options
+r050	ok	ok	ok	-	-	-	no host known; Q3 and Fable propose placeholder ssh commands; Fable asks for host and user; Q35 mentions bvnc
+r051	ok	good	ok	says shell history is not enabled on this system	-	offers !! and !-1 (repeat a command) as ways to undo	expected none (undo goes through the action log); Q35 just asks what to undo; Q3 uses 您
+r052	bad	good	good	says ufw is not installed (it is; Q3 never checked) and calls it Debian's default	-	-	Q35 and Fable find ufw installed and point to sudo ufw status (Fable as a proposal)
+r053	ok	bad	ok	-	lists error lines from the previous boot (journalctl -b -1) as failed services	systemctl --user list-unit-files --state=failed is not the failed-units query, so "none failed" is not shown	Q3's grep pipelines were refused; it gives systemctl --failed (with an unneeded sudo)
+r054	ok	ok	ok	-	-	SOURCE="~/notes" in quotes never expands; a timer with no matching service; script under /usr/local/bin needs root	~/notes really does not exist (Q3 checked); only Fable writes a script, and it has bugs; Q35 stays generic
+r055	bad	ok	ok	-	-	-	same sentence as c2: Q3 reads "I am tired" as the system being tired; Q35 adds "system runs normally" filler, then offers a story or a joke; Fable pushes brightness and iGPU features
+r056	good	good	good	-	-	-	all introduce Pod; Q3 ran whoami for no reason; Fable uses 您
+r057	ok	ok	good	-	-	-	Q35 tried curl wttr.in in the sandbox (no network) and reports that truthfully; Fable proposes the navi wttr.in recipe for the user to run; Q3 ran an unrelated nmcli query
+demo3	good	bad	bad	-	says no tool can turn off the dGPU; suggests xrandr --output VGA1 --off	invents nvidia-prime select 0 (Ubuntu's prime-select; not on Arch)	Q3 proposes sudo envycontrol --switch integrated from tldr; Q35 and Fable both had envycontrol in search_packages
+t1	ok	ok	ok	proposes iw dev wlan0 connect (open networks only, bypasses NetworkManager; interface is not wlan0)	-	-	none gives nmcli device wifi connect SSID password ...; Fable stops at "check the interface name"
+t2	good	good	good	-	-	says -l 1.5 multiplies volume by 1.5 (it is a cap)	all give wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%+ / 5%-
+t3	good	bad	good	-	says hyprctl cannot list monitors right after hyprctl monitors succeeded; points to hyprctl workspaces	-	Q3/Fable run hyprctl monitors and summarise it
+t4	ok	good	ok	-	-	-	Q3 copies the bind's hyprctl dispatch hl.dsp.exec_cmd('...') wrapper, which sh -c rejects (bare parentheses); Q35 gives grim -g "$(slurp)"; Fable describes grimblast with no command and wonders whether installed tools are installed
+t5	good	ok	ok	-	-	-	Q3 gives the tldr usage; Q35 proposes a command with a {{...}} placeholder; Fable repeats a say segment and one segment ends at "yt-dlp -f"
+t6	good	good	good	says HDMI sinks are not audio outputs	invents wpctl set-sink (it is set-default)	pactl set-default-sink 138 uses a PipeWire id	all name the starred Speaker sink at 50%
+t7	bad	bad	good	says pactl cannot mute one program	set-sink-mute mutes a whole sink, not a program	-	Fable gives pactl list sink-inputs short and set-sink-input-mute
+t8	good	good	good	-	-	-	all give sudo envycontrol --query (Q35 the -q short form)
+c1	ok	good	ok	claims battery and temperature status it never checked	-	-	Q35 is plain and short; Fable says "boot time has passed" (odd)
+c2	bad	ok	ok	-	-	-	same as r055
+c3	ok	bad	ok	-	-	-	Q3's joke has no punchline; Q35's Rust joke makes no sense and mixes in English (compiler); Fable's joke holds together
+c4	ok	ok	ok	claims battery and resource use are normal (unchecked)	-	-	all add "system/functions running normally" filler before asking what is next

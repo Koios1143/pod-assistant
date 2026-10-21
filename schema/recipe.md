@@ -1061,6 +1061,24 @@ answer、寫到「指令是：」就結束，不是被截斷），demo 第 3 句
 也有錯（`envycontrol --status` 不存在，正確是 `--query`；demo 第 3 句說沒有指令，和 Qwen3-4B 單次呼叫一樣）。
 要量它用工具的能力，得先讓工具輪的 system prompt 不含最後回答的格式（格式只在最後一步給），這會改到 Qwen3-4B 的提示，兩個都要重跑。
 
+**三個模型，同一版提示**（2026-10-21；工具輪的 system prompt 不含回答格式、最後一步才給 `agent.FINAL`；第一輪沒有呼叫時 `agent.NUDGE` 再試一次；
+`out/tools-v8.jsonl`、`out/q35-4b-v1.jsonl`、`out/fable-v3.jsonl`，評分 `out/models-v1-review.tsv`，每句每個模型各自評 good／ok／bad）：
+
+| | Qwen3-4B-Instruct（目前） | Qwen3.5-4B | Qwen3.5-9B Fable |
+|---|---|---|---|
+| good／ok／bad | 20／21／16 | 22／19／16 | 22／26／9 |
+| 有編造的句子 | 23 | 16 | 27 |
+| 問事情、做事的中位數 | 6.2 秒 | 6.4 秒 | 11.1 秒 |
+| VRAM | 5.1 GB | 3.7 GB | 6.8 GB |
+
+- 改提示之前，第一輪不呼叫工具的句子：Qwen3-4B 14／52、Fable 47／51；之後三個都是 0。llama-server 的 `tool_choice: required` 只保證最後有呼叫，
+  grammar 允許前面先寫任意文字，所以要靠 NUDGE
+- Fable 的 bad 最少，但編造最多（多在 explain：參數意思講反、編出 `hyprctl setmon`、`nvidia-prime select`），demo 第 3 句答錯，慢一倍；
+  Qwen3.5-4B 最照工具的輸出說話、編造最少，但會把真的問題判成閒聊、偶爾讀錯輸出；Qwen3-4B 被拒絕後不改用建議的寫法、常說「做不到」
+- 這三次在兩個問題修好之前跑：串流中止時留下只有 `{` 的呼叫（Qwen3-4B 14 個、Qwen3.5-4B 19 個，各佔掉一個呼叫）；`top -bn1` 被當成互動式、
+  `nvidia-smi … | …` 進沙箱、`pacman_info` 沒有 Install Date。兩個 4B 的差距在雜訊範圍內，修好之後要重跑才能決定
+- 三個都答不好 HDMI／投影（r017、r018）：提 KDE 的 kscreen-doctor、xrandr 或編出 hyprctl 指令，沒有提延伸與鏡像——這類要 curated recipe
+
 **方向（2026-10-21 使用者決定）：沙箱用來初步判定，最後交給使用者確認。** 沙箱裡試跑一次（加上追蹤：試圖寫入的檔案、試圖連的 socket、送出的網路請求），
 沒有問題的指令再讓使用者確認、在沙箱外執行；試跑看到的行為變成確認畫面上具體的警告（「試跑時它想寫入 `~/Downloads/dataset/`（312 個檔案）、想連 Hyprland」），
 取代現在 vet 靜態推測的「Pod 不確定它會做什麼」。試跑**不當成沒人確認就在沙箱外執行的保證**：指令在沙箱裡和沙箱外可以走不同的路
