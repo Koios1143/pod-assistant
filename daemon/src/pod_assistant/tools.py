@@ -39,8 +39,18 @@ TOOL_TIMEOUT = 10.0
 PACMAN_FIELDS = ("Name", "Version", "Description", "URL", "Provides", "Depends On", "Required By", "Install Reason", "Repository")
 # 在白名單上、唯讀，但不該由模型自己決定執行：nvidia-smi 會叫醒休眠中的獨顯
 AUTONOMOUS_EXCLUDED = {"nvidia-smi": "nvidia-smi 會叫醒休眠中的獨顯"}
-# 沙箱有自己的網路 namespace：這些在裡面看到的是沙箱的空網路，輸出看起來正常但不是這台電腦的（lsof -i :8080 什麼都沒有）
-NETWORK_VIEW = frozenset({"ip", "ss", "netstat", "lsof", "ifconfig", "iw", "arp", "route", "nstat"})
+# 在沙箱裡看不到這台電腦的程式 → 看不到什麼。網路與掛載點：跑得起來，但看到的是沙箱自己的（lsof -i :8080 什麼都沒有、
+# df 列出沙箱的 tmpfs），輸出看起來正常、答案是錯的。服務：socket 被藏起來，一定失敗，模型會把失敗說成這台電腦的問題
+# （2026-10-21 v5 量測：bluetoothctl 在沙箱裡失敗 → 提案 sudo systemctl enable bluetooth）
+SANDBOX_BLIND = {
+    **dict.fromkeys(("ip", "ss", "netstat", "lsof", "ifconfig", "iw", "arp", "route", "nstat"), "網路"),
+    **dict.fromkeys(("df", "findmnt", "mount"), "掛載的磁碟"),
+    **dict.fromkeys((
+        "hyprctl", "wpctl", "pactl", "pw-cli", "pw-dump", "pw-link", "bluetoothctl", "busctl", "dbus-send", "gdbus", "systemctl",
+        "loginctl", "timedatectl", "hostnamectl", "resolvectl", "nmcli", "upower", "powerprofilesctl", "playerctl", "wl-paste",
+        "fcitx5-remote", "fcitx5-configtool",
+    ), "桌面與系統服務（D-Bus、Hyprland、音訊）"),
+}
 
 
 @dataclass(frozen=True)
@@ -232,10 +242,10 @@ async def _run_readonly(box: Toolbox, command: str, asked: Asked) -> ToolResult:
             return ToolResult(f"{NOT_ALLOWED}；{AUTONOMOUS_EXCLUDED[argv.args[0]]}。需要的話用 propose 提給使用者。", False)
         case Ready(command=argv):
             result, note = await box._run(argv.args), ""
-        case Warned() if box.sandbox is not None and _sees_network(command):
+        case Warned() if box.sandbox is not None and (blind := _blind_spot(command)):
             return ToolResult(
-                f"{NOT_ALLOWED}：這個指令要在沙箱裡執行，沙箱看不到這台電腦的網路，結果會是錯的。"
-                "網路狀態請用不加管線的單一指令查，例如 ip addr、ss -tlnp、nmcli device。", False,
+                f"{NOT_ALLOWED}：這個指令要在沙箱裡執行，沙箱看不到這台電腦的{blind}，結果會是錯的。"
+                "請改用不加管線的單一指令（例如 ip addr、df -h、hyprctl clients、wpctl status、systemctl --user status 服務）。", False,
             )
         case Warned(command=cmd) if box.sandbox is not None:
             result, note = await box._run_sandboxed(cmd), SANDBOX_NOTE
@@ -255,8 +265,10 @@ async def _run_readonly(box: Toolbox, command: str, asked: Asked) -> ToolResult:
     return ToolResult("\n".join(parts), result.ok)
 
 
-def _sees_network(command: str) -> bool:
-    return "/proc/net" in command or "/proc/self/net" in command or not NETWORK_VIEW.isdisjoint(program_names(command))
+def _blind_spot(command: str) -> str | None:
+    if "/proc/net" in command or "/proc/self/net" in command:
+        return SANDBOX_BLIND["ss"]
+    return next((SANDBOX_BLIND[p] for p in program_names(command) if p in SANDBOX_BLIND), None)
 
 
 @dataclass(frozen=True)
@@ -290,7 +302,7 @@ TOOLS: dict[str, Tool] = {
         Tool("pacman_info", "查一個 pacman 套件：有沒有安裝、版本、說明；沒裝時查官方套件庫。", "pkg", "套件名稱", _pacman_info),
         Tool(
             "run_readonly", "執行一行唯讀的查詢指令並回傳輸出（例如 hyprctl monitors、ip addr、pacman -Qs 關鍵字、systemctl --user status 服務）。"
-            "Pod 白名單上的直接執行；其餘在唯讀沙箱裡執行（不能寫檔、沒有網路、連不到 D-Bus 與 Hyprland）。",
+            "Pod 白名單上的直接執行；其餘在不能寫入的沙箱裡執行。",
             "command", "一行指令，可以用管線",
             _run_readonly,
         ),

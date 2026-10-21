@@ -1,5 +1,6 @@
 import asyncio
 import json
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -67,7 +68,7 @@ async def test_run_readonly_reports_a_failed_command(tmp_path):
 FAKE_BWRAP = "/fake/bwrap"
 
 
-@pytest.mark.parametrize("command", ["du -sh ~/* | sort -h", "hyprctl dispatch exit", "cat /etc/passwd", "systemctl --user stop pod-daemon.service"])
+@pytest.mark.parametrize("command", ["du -sh ~/* | sort -h", "rm -rf /tmp/pod-x", "cat /etc/passwd", "lscpu | grep -i model"])
 async def test_run_readonly_runs_what_is_not_ready_inside_the_sandbox(tmp_path, command):
     ex = FakeExecutor()
     await call(box(tmp_path, ex, sandbox=Sandbox(FAKE_BWRAP, tmp_path)), "run_readonly", command=command)
@@ -82,11 +83,14 @@ async def test_run_readonly_never_runs_copy_only_commands_even_with_a_sandbox(tm
     assert r.text.startswith(tools.NOT_ALLOWED) and ex.calls == []
 
 
-@pytest.mark.parametrize("command", ["lsof -i :8080", "ss -tlnp | grep 8080", "ip addr | grep inet", "cat /proc/net/tcp", "sh -c 'netstat -tln'"])
-async def test_run_readonly_does_not_show_the_sandbox_network_as_the_machine_network(tmp_path, command):
+@pytest.mark.parametrize(("command", "blind"), [
+    ("lsof -i :8080", "網路"), ("ss -tlnp | grep 8080", "網路"), ("cat /proc/net/tcp", "網路"), ("sh -c 'netstat -tln'", "網路"),
+    ("df -h | grep home", "磁碟"), ("hyprctl clients | grep firefox", "服務"), ("bluetoothctl devices", "服務"),
+])
+async def test_run_readonly_does_not_pass_off_the_sandbox_view_as_the_machine(tmp_path, command, blind):
     ex = FakeExecutor()
     r = await call(box(tmp_path, ex, sandbox=Sandbox(FAKE_BWRAP, tmp_path)), "run_readonly", command=command)
-    assert r.text.startswith(tools.NOT_ALLOWED) and "網路" in r.text and ex.calls == []
+    assert r.text.startswith(tools.NOT_ALLOWED) and blind in r.text and ex.calls == []
 
 
 async def test_run_readonly_keeps_ready_commands_outside_the_sandbox(tmp_path):
@@ -97,7 +101,7 @@ async def test_run_readonly_keeps_ready_commands_outside_the_sandbox(tmp_path):
 
 async def test_a_failure_in_the_sandbox_tells_the_model_it_may_be_the_sandbox(tmp_path):
     ex = FakeExecutor(outputs={FAKE_BWRAP: Result(1, "", "Failed to connect to bus\n")})
-    r = await call(box(tmp_path, ex, sandbox=Sandbox(FAKE_BWRAP, tmp_path)), "run_readonly", command="busctl --user list | head")
+    r = await call(box(tmp_path, ex, sandbox=Sandbox(FAKE_BWRAP, tmp_path)), "run_readonly", command="journalctl --user -b | grep -i fail")
     assert NOTE in r.text and not r.ok
 
 
@@ -125,6 +129,13 @@ async def test_the_sandbox_hides_secrets_sockets_and_the_network(tmp_path):
     (tmp_path / ".bash_history").write_text("SECRET", encoding="utf-8")
     r = await sandboxed(tmp_path, "cat ~/.ssh/id_ed25519 ~/.bash_history; ls -A /run; getent hosts example.com || echo offline")
     assert "SECRET" not in r.stdout and r.stdout.strip() == "offline"
+
+
+@needs_bwrap
+async def test_the_sandbox_cannot_reach_hidden_paths_through_host_proc_links(tmp_path):
+    pid = os.getpid()
+    r = await sandboxed(tmp_path, f"ls /proc/{pid}/root/run /proc/{pid}/cwd; readlink /proc/{pid}/fd/0 || echo denied")
+    assert r.stdout.strip() == "denied"
 
 
 @needs_bwrap

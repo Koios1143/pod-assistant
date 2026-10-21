@@ -11,7 +11,9 @@
 - 環境變數清空，只留 PATH、HOME、語系
 - HIDDEN 裡的家目錄路徑換成空的：讀得到其他檔案，但不該讓模型讀到金鑰、密碼庫、瀏覽器資料、shell 歷史
 
-擋不住的：讀取 HIDDEN 以外的檔案、CPU 與記憶體（只有 Executor 的逾時與輸出上限）、讀 PCI config 可能叫醒獨顯（lspci，未實測）。
+擋不住的：讀取 HIDDEN 以外的檔案、CPU 與記憶體（只有 Executor 的逾時與輸出上限）、
+`keyctl add … @s` 寫進呼叫者的 session keyring（只在記憶體；使用者的 @u 在另一個 user namespace，寫不到；要擋得加 seccomp）。
+讀 PCI config（lspci）可能叫醒休眠的獨顯，但工具模式期間 4B 模型就在獨顯上，它本來就醒著（schema/recipe.md §12「安全檢視」）。
 """
 
 import os
@@ -30,7 +32,7 @@ HIDDEN = (
 )
 KEPT_ENV = ("PATH", "LANG", "LANGUAGE", "LC_ALL", "LC_CTYPE", "LC_MESSAGES", "USER", "LOGNAME")
 # 給模型看：失敗可能是沙箱造成的，不代表這台電腦查不到（工具模式的模型被擋下後常說「查不到」）
-NOTE = "（這個指令在唯讀沙箱裡執行：不能寫檔、沒有網路、連不到 D-Bus、Hyprland、Wayland 與音訊服務；失敗可能是因為沙箱，不代表這台電腦查不到）"
+NOTE = "（這個指令在沙箱裡執行，沙箱連不到網路與桌面、系統服務；失敗可能是沙箱造成的，不代表這台電腦有問題或查不到）"
 
 
 @dataclass(frozen=True)
