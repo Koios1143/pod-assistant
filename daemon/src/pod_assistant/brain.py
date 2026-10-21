@@ -50,6 +50,7 @@ from .recipe import (
 )
 from .recipe import Say as RecipeSay
 from .router import Clarify, Decision, Direct, NoMatch, Ranked, Recall, Thresholds, decide, rrf
+from .sandbox import Sandbox
 from .slots import (
     Filled, Invalid, Need, Unfillable, Values, accept, apply_defaults, as_path, base_dir, complete, could_be_answer, parse_value, prefill, user_words,
 )
@@ -926,6 +927,6 @@ def build(
     )
     # 工具的 search_recipes 用 brain 自己的召回，所以 fallback 在 brain 建好之後才接上。
     # thinking 模型不開工具模式：思考段落放不進工具輪的 step_tokens，時限也是照 instruct 定的
-    toolbox = tools.Toolbox(brain.recall, brain.executor)
+    toolbox = tools.Toolbox(brain.recall, brain.executor, sandbox=Sandbox.find())
     brain.fallback = fb.FallbackLeg(fb.HttpModel(spec), deadline=spec.deadline, tools=agent.Agent(toolbox, spec) if fallback_tools and spec.reasoning_format == "none" else None)
     return brain

@@ -4,8 +4,9 @@
 - 每個工具只收一個字串參數，先檢查格式再用；結果是精簡的文字，截到 token 預算以內
 - `Toolbox.call` 從不丟例外：參數不是 JSON、沒有這個工具、參數不合格、子行程出錯，都變成給模型看的錯誤文字
 - 會產生子行程的只有 pacman_info 與 run_readonly，一律經過 Executor、以 argv 執行
-- run_readonly 沒有人確認就執行，所以只收 `fallback.vet` 判 Ready 的指令（READ_ONLY 白名單上、沒有任何警告），
-  再扣掉 AUTONOMOUS_EXCLUDED；其餘回「不允許」，要做的事由模型用 propose 提給使用者確認
+- run_readonly 沒有人確認就執行：`fallback.vet` 判 Ready 的（READ_ONLY 白名單上、沒有任何警告，再扣掉 AUTONOMOUS_EXCLUDED）
+  直接執行；判 Warned 的在唯讀沙箱裡執行（`sandbox.py`，沒有 bwrap 時回「不允許」）；CopyOnly 一律不執行。
+  要改變系統的事由模型用 propose 提給使用者確認
 """
 
 import asyncio
@@ -19,9 +20,10 @@ from typing import Any
 
 from . import overlay
 from .conversation import estimate_tokens
-from .executor import Argv, Executor, Result
+from .executor import Argv, Command, Executor, Result
 from .fallback import CopyOnly, Ready, Warned, vet
 from .recipe import RecipeBase
+from .sandbox import NOTE as SANDBOX_NOTE, Sandbox
 
 Search = Callable[[str, int], Awaitable[Sequence[RecipeBase]]]
 
@@ -79,7 +81,7 @@ def page_name(raw: str) -> str | None:
 class Toolbox:
     def __init__(
         self, search: Search, executor: Executor, tldr_roots: Sequence[Path] = TLDR_ROOTS, home: Path | None = None,
-        result_tokens: int = RESULT_TOKENS, timeout: float = TOOL_TIMEOUT,
+        result_tokens: int = RESULT_TOKENS, timeout: float = TOOL_TIMEOUT, sandbox: Sandbox | None = None,
     ) -> None:
         self.search = search
         self.executor = executor
@@ -87,6 +89,7 @@ class Toolbox:
         self.home = home or Path.home()
         self.result_tokens = result_tokens
         self.timeout = timeout
+        self.sandbox = sandbox
 
     async def call(self, name: str, raw_args: str, asked: Asked) -> ToolResult:
         tool = TOOLS.get(name)
@@ -111,6 +114,10 @@ class Toolbox:
 
     async def _run(self, argv: tuple[str, ...]) -> Result:
         return await self.executor.run(Argv(argv), self.home, self.timeout)
+
+    async def _run_sandboxed(self, cmd: Command) -> Result:
+        assert self.sandbox is not None
+        return await self.executor.run(self.sandbox.wrap(cmd), self.home, self.timeout)
 
 
 async def _search_recipes(box: Toolbox, query: str, asked: Asked) -> ToolResult:
@@ -213,7 +220,7 @@ async def _search_packages(box: Toolbox, raw: str, asked: Asked) -> ToolResult:
     return ToolResult("\n".join(found[:PACKAGES_SHOWN]) + more + NEXT_TLDR, True)
 
 
-NOT_ALLOWED = "不允許：run_readonly 只執行 Pod 白名單上的唯讀指令"
+NOT_ALLOWED = "不允許：run_readonly 只執行唯讀的查詢指令"
 
 
 async def _run_readonly(box: Toolbox, command: str, asked: Asked) -> ToolResult:
@@ -222,7 +229,9 @@ async def _run_readonly(box: Toolbox, command: str, asked: Asked) -> ToolResult:
         case Ready(command=argv) if argv.args[0] in AUTONOMOUS_EXCLUDED:
             return ToolResult(f"{NOT_ALLOWED}；{AUTONOMOUS_EXCLUDED[argv.args[0]]}。需要的話用 propose 提給使用者。", False)
         case Ready(command=argv):
-            result = await box._run(argv.args)
+            result, note = await box._run(argv.args), ""
+        case Warned(command=cmd) if box.sandbox is not None:
+            result, note = await box._run_sandboxed(cmd), SANDBOX_NOTE
         case Warned(warnings=warnings):
             return ToolResult(f"{NOT_ALLOWED}（{warnings[0]}）。要做的事請用 propose 提給使用者確認。", False)
         case CopyOnly(reason=reason):
@@ -234,6 +243,8 @@ async def _run_readonly(box: Toolbox, command: str, asked: Asked) -> ToolResult:
         parts.insert(0, f"exit {result.exit}")
         if result.stderr.strip():
             parts.append("stderr：" + result.stderr.strip()[-500:])
+        if note:
+            parts.append(note)
     return ToolResult("\n".join(parts), result.ok)
 
 
@@ -268,8 +279,8 @@ TOOLS: dict[str, Tool] = {
         Tool("pacman_info", "查一個 pacman 套件：有沒有安裝、版本、說明；沒裝時查官方套件庫。", "pkg", "套件名稱", _pacman_info),
         Tool(
             "run_readonly", "執行一行唯讀的查詢指令並回傳輸出（例如 hyprctl monitors、ip addr、pacman -Qs 關鍵字、systemctl --user status 服務）。"
-            "只收 Pod 白名單上的唯讀用法；其餘會回「不允許」。",
-            "command", "一行指令，不能有管線或重新導向",
+            "Pod 白名單上的直接執行；其餘在唯讀沙箱裡執行（不能寫檔、沒有網路、連不到 D-Bus 與 Hyprland）。",
+            "command", "一行指令，可以用管線",
             _run_readonly,
         ),
     )

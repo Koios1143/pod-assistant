@@ -1,11 +1,15 @@
+import asyncio
 import json
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
 from test_brain import FakeExecutor
 
 from pod_assistant import tools
-from pod_assistant.executor import Result
+from pod_assistant.executor import ProcessExecutor, Result, Shell
+from pod_assistant.sandbox import NOTE, Sandbox
 
 pytestmark = pytest.mark.asyncio
 
@@ -58,6 +62,73 @@ async def test_run_readonly_reports_a_failed_command(tmp_path):
     ex = FakeExecutor(outputs={"systemctl": Result(3, "inactive\n", "Unit x not found.\n")})
     r = await call(box(tmp_path, ex), "run_readonly", command="systemctl --user status x")
     assert r.text == "exit 3\ninactive\nstderr：Unit x not found." and not r.ok
+
+
+FAKE_BWRAP = "/fake/bwrap"
+
+
+@pytest.mark.parametrize("command", ["du -sh ~/* | sort -h", "hyprctl dispatch exit", "cat /etc/passwd", "systemctl --user stop pod-daemon.service"])
+async def test_run_readonly_runs_what_is_not_ready_inside_the_sandbox(tmp_path, command):
+    ex = FakeExecutor()
+    await call(box(tmp_path, ex, sandbox=Sandbox(FAKE_BWRAP, tmp_path)), "run_readonly", command=command)
+    [argv] = ex.calls
+    assert argv[0] == FAKE_BWRAP and "--unshare-all" in argv and argv[argv.index("--") + 1:][-1].endswith(command.split()[-1])
+
+
+@pytest.mark.parametrize("command", ["sudo pacman -Syu", "ls a\nrm b", "not-installed-tool --x", "vim ~/.bashrc"])
+async def test_run_readonly_never_runs_copy_only_commands_even_with_a_sandbox(tmp_path, command):
+    ex = FakeExecutor()
+    r = await call(box(tmp_path, ex, sandbox=Sandbox(FAKE_BWRAP, tmp_path)), "run_readonly", command=command)
+    assert r.text.startswith(tools.NOT_ALLOWED) and ex.calls == []
+
+
+async def test_run_readonly_keeps_ready_commands_outside_the_sandbox(tmp_path):
+    ex = FakeExecutor()
+    await call(box(tmp_path, ex, sandbox=Sandbox(FAKE_BWRAP, tmp_path)), "run_readonly", command="hyprctl monitors")
+    assert ex.calls == [["hyprctl", "monitors"]]
+
+
+async def test_a_failure_in_the_sandbox_tells_the_model_it_may_be_the_sandbox(tmp_path):
+    ex = FakeExecutor(outputs={FAKE_BWRAP: Result(1, "", "Failed to connect to bus\n")})
+    r = await call(box(tmp_path, ex, sandbox=Sandbox(FAKE_BWRAP, tmp_path)), "run_readonly", command="busctl --user list | head")
+    assert NOTE in r.text and not r.ok
+
+
+needs_bwrap = pytest.mark.skipif(shutil.which("bwrap") is None, reason="bwrap is not installed")
+
+
+async def sandboxed(home: Path, script: str) -> Result:
+    sandbox = Sandbox.find(home)
+    assert sandbox is not None
+    return await ProcessExecutor().run(sandbox.wrap(Shell(script)), home, 10.0)
+
+
+@needs_bwrap
+async def test_the_sandbox_cannot_write_anywhere_but_reads_files(tmp_path):
+    (tmp_path / "notes.txt").write_text("hello", encoding="utf-8")
+    r = await sandboxed(tmp_path, "cat ~/notes.txt; touch ~/new || rm ~/notes.txt || echo /var/log/x >/var/log/x || echo blocked")
+    assert r.stdout.startswith("hello") and "blocked" in r.stdout
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["notes.txt"]
+
+
+@needs_bwrap
+async def test_the_sandbox_hides_secrets_sockets_and_the_network(tmp_path):
+    (tmp_path / ".ssh").mkdir()
+    (tmp_path / ".ssh" / "id_ed25519").write_text("SECRET", encoding="utf-8")
+    (tmp_path / ".bash_history").write_text("SECRET", encoding="utf-8")
+    r = await sandboxed(tmp_path, "cat ~/.ssh/id_ed25519 ~/.bash_history; ls -A /run; getent hosts example.com || echo offline")
+    assert "SECRET" not in r.stdout and r.stdout.strip() == "offline"
+
+
+@needs_bwrap
+async def test_the_sandbox_sees_processes_but_cannot_signal_them(tmp_path):
+    sleeper = subprocess.Popen(["sleep", "30"])
+    try:
+        r = await sandboxed(tmp_path, f"ps -p {sleeper.pid} -o comm=; kill {sleeper.pid}")
+        await asyncio.sleep(0.1)
+        assert r.stdout.strip() == "sleep" and sleeper.poll() is None
+    finally:
+        sleeper.kill()
 
 
 @pytest.mark.parametrize("name", ["-Syu", "foo;rm", "../x", "a b", "", "Foo$"])
