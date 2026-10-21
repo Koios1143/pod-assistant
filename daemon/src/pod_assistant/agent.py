@@ -301,7 +301,7 @@ class Agent:
         reserve = self.config.step_tokens + self.config.calls_per_round * self.toolbox.result_tokens
         budget = (
             self.spec.context - self.spec.max_tokens - estimate_tokens(SYSTEM_TOOLS) - estimate_tokens(current)
-            - estimate_tokens(json.dumps(schemas(), ensure_ascii=False)) - reserve - CONTEXT_MARGIN
+            - estimate_tokens(json.dumps(schemas(), ensure_ascii=False)) - 2 * MESSAGE_OVERHEAD - reserve - CONTEXT_MARGIN
         )
         return [{"role": "system", "content": SYSTEM_TOOLS}, *history_messages(history, budget), {"role": "user", "content": current}]
 
