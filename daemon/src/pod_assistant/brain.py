@@ -20,7 +20,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
-from . import actions, embed, index, lint
+from . import actions, agent, embed, index, lint, tools
 from . import conversation as conv
 from . import fallback as fb
 from . import judge as judging
@@ -331,7 +331,11 @@ def _fallback_json(advice: fb.Advice | fb.FallbackFailure | None, vetted: fb.Vet
             return {
                 "model": advice.model, "kind": advice.kind, "latency_ms": round(advice.latency_ms),
                 "command": _clip(advice.command), "vet": fb.vetted_json(vetted) if vetted is not None else None,
-            }
+            } | ({"route": advice.route, "tools": [_tool_json(t) for t in advice.tools]} if advice.route is not None else {})
+
+
+def _tool_json(t: fb.ToolCall) -> dict[str, Any]:
+    return {"name": t.name, "args": t.args, "chars": t.chars, "latency_ms": round(t.latency_ms), "ok": t.ok}
 
 
 def _vet(command: str, has_command: Callable[[str], bool], said: str, context: Mapping[str, Any]) -> fb.Vetted:
@@ -369,6 +373,13 @@ class RouterBrain:
         self._turns = 0
         self._send: Send | None = None
 
+
+    async def recall(self, query: str, k: int) -> list[RecipeBase]:
+        """階段一的召回（FTS ＋ embedding，RRF 排序）的前 k 份，給工具模式的 search_recipes 用。
+        FTS 在事件迴圈上查（SQLite 連線只能在建立它的執行緒用），embedding 的 HTTP 呼叫放到執行緒。"""
+        fts = self.index.search(query, self.th.recall_k, self.th.prior)
+        sem = await asyncio.to_thread(self.semantic.search, query, self.th.recall_k) if self.semantic else None
+        return [self.recipes[i] for i, _ in rrf([fts, sem or []], self.th.rrf_k)[:k]]
 
     async def on_dismiss(self) -> None:
         """Esc：UI 下次叫出來從輸入列開始，等待中的選項或 slot 詢問會誤讀下一句；這次的對話也一起忘掉（§4.7）。"""
@@ -442,7 +453,7 @@ class RouterBrain:
         advice = vetted = None
         if isinstance(final, NoMatch) and self.fallback is not None:
             refs = [] if chatting else [self.recipes[i] for i, _ in rrf([fts, sem or []], self.th.rrf_k)[:3]]
-            advice = await self.fallback.ask(q.text, ctx, refs, self.conversation.turns)
+            advice = await self.fallback.ask(q.text, ctx, refs, self.conversation.turns, allow_tools=not chatting)
             if isinstance(advice, fb.Advice) and advice.command is not None:
                 vetted = _vet(advice.command, self.executor.has_command, q.text, ctx)
         self._record_routing(q, fts, sem, stage1, verdict, dropped, final, _fallback_json(advice, vetted), chatting)
@@ -894,8 +905,11 @@ class RouterBrain:
         reply.add("report", "這一步本來要交給本地模型解讀，必要時再向地堡請求支援；本地模型還沒有接上這個功能，地堡支援也還沒有實作。")
 
 
-def build(root: Path, thresholds: Thresholds = Thresholds(), enriched: bool = False, fallback_model: fb.ModelSpec | None = None) -> RouterBrain:
-    """向量快取裡缺的 recipe 在背景補算；補完之前它們只能靠 FTS 找到。"""
+def build(
+    root: Path, thresholds: Thresholds = Thresholds(), enriched: bool = False, fallback_model: fb.ModelSpec | None = None,
+    fallback_tools: bool = True,
+) -> RouterBrain:
+    """向量快取裡缺的 recipe 在背景補算；補完之前它們只能靠 FTS 找到。fallback_tools：NoMatch 時用工具模式（agent.py）。"""
     recipes = index.router_corpus(root, enriched=enriched)
     history = lint.private_data_dir(root) / "history"
     cache = embed.VectorCache(embed.cache_path(root))
@@ -906,8 +920,11 @@ def build(root: Path, thresholds: Thresholds = Thresholds(), enriched: bool = Fa
         leg.fill_in_background(recipes, cache)
     http_judge = judging.HttpJudge()
     spec = fallback_model or fb.DEFAULT
-    return RouterBrain(
+    brain = RouterBrain(
         recipes, ProcessExecutor(), JsonlLog(history / "actions.jsonl"), thresholds, leg,
         judging.JudgeLeg(http_judge, deadline=http_judge.timeout), JsonlLog(history / "routing.jsonl"),
-        fb.FallbackLeg(fb.HttpModel(spec), deadline=spec.deadline),
     )
+    # 工具的 search_recipes 用 brain 自己的召回，所以 fallback 在 brain 建好之後才接上
+    toolbox = tools.Toolbox(brain.recall, brain.executor)
+    brain.fallback = fb.FallbackLeg(fb.HttpModel(spec), deadline=spec.deadline, tools=agent.Agent(toolbox, spec) if fallback_tools else None)
+    return brain

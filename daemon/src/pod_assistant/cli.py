@@ -400,7 +400,10 @@ def cmd_serve(args: argparse.Namespace) -> int:
             return 2
         from . import fallback
 
-        brain = router_brain.build(root, enriched=args.enrich, fallback_model=fallback.MODELS[args.fallback_model] if args.fallback_model else None)
+        brain = router_brain.build(
+            root, enriched=args.enrich, fallback_model=fallback.MODELS[args.fallback_model] if args.fallback_model else None,
+            fallback_tools=args.fallback_tools == "on",
+        )
         print(f"已載入 {len(brain.recipes)} 份 recipe", file=sys.stderr)
     server.run(brain, Path(args.socket) if args.socket else None)
     return 0
@@ -497,6 +500,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--socket", help="預設為 $XDG_RUNTIME_DIR/pod/daemon.sock")
     p.add_argument("--enrich", action="store_true", help="套用 private_data/enrich/ 的 LLM 增補（§13；評估變差，預設不套用）")
     p.add_argument("--fallback-model", choices=["qwen3-4b-instruct", "qwen3-4b-thinking"], default=None, help="NoMatch 時回答的模型；預設見 fallback.DEFAULT")
+    p.add_argument("--fallback-tools", choices=["on", "off"], default="on", help="NoMatch 時讓模型先呼叫唯讀工具查資料再回答（工具模式，agent.py）")
     p.set_defaults(func=cmd_serve)
     return parser
 
