@@ -190,15 +190,25 @@ def stream_transport(base_url: str, timeout: float, max_calls: int = 3) -> Trans
                             fn = tc.get("function") or {}
                             slot["function"]["name"] += fn.get("name") or ""
                             slot["function"]["arguments"] += fn.get("arguments") or ""
-                    if (not calls and writes_an_answer(content)) or len(calls) + len(calls_in_text(content)) >= max_calls:
+                    complete = [i for i, c in calls.items() if _is_object(c["function"]["arguments"])]
+                    if (not calls and writes_an_answer(content)) or len(complete) + len(calls_in_text(content)) >= max_calls:
                         aborted = True
                         break
+            if aborted:  # 中止時正在寫的那個呼叫只有開頭（arguments 是「{」），丟掉（2026-10-21：Qwen3.5-4B 48 個）
+                calls = {i: calls[i] for i in complete}
         except (OSError, ValueError, http.client.HTTPException) as e:
             raise JudgeError(f"{base_url}: {e}") from e
         message = {"role": "assistant", "content": content, "tool_calls": [calls[i] for i in sorted(calls)]}
         return {"choices": [{"message": message, "finish_reason": finish}], "usage": usage, "_aborted": aborted}
 
     return post
+
+
+def _is_object(text: str) -> bool:
+    try:
+        return isinstance(json.loads(text), dict)
+    except (ValueError, RecursionError):
+        return False
 
 
 @dataclass(frozen=True)

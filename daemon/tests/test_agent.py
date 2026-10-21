@@ -394,6 +394,18 @@ async def test_the_streamed_step_assembles_tool_call_deltas(monkeypatch):
     assert call["function"] == {"name": "tldr", "arguments": '{"cmd": "tar"}'} and resp["choices"][0]["finish_reason"] == "tool_calls"
 
 
+async def test_a_call_still_being_written_when_the_stream_stops_is_dropped(monkeypatch):
+    def call(i, name, args):
+        return {"choices": [{"delta": {"tool_calls": [{"index": i, "id": f"c{i}", "function": {"name": name, "arguments": args}}]}}]}
+
+    chunks = deltas('{"name": "search_recipes", "arguments": {"query": "yt"}}\n') + [
+        call(0, "which", '{"cmd": "yt-dlp"}'), call(1, "which", "{"), call(1, "", '"cmd": "ffmpeg"}'), call(2, "tldr", "{"),
+    ]
+    monkeypatch.setattr(agent.urllib.request, "urlopen", lambda req, timeout: FakeStream(chunks))
+    resp = agent.stream_transport("http://x", 1.0, max_calls=3)({"messages": []})
+    assert resp["_aborted"] and [c["function"]["arguments"] for c in resp["choices"][0]["message"]["tool_calls"]] == ['{"cmd": "yt-dlp"}', '{"cmd": "ffmpeg"}']
+
+
 async def test_a_copied_tool_definition_is_not_a_call():
     copied = json.dumps(tools.schemas()[0], ensure_ascii=False) + "\n</tool_call>\n"
     assert agent.parse_step(content(copied), 3).calls == ()
