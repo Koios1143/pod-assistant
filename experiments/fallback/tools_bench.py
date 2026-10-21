@@ -12,6 +12,7 @@ run_readonly 真的會執行（只有 vet 判 Ready 的唯讀指令，nvidia-smi
 import asyncio
 import hashlib
 import json
+import os
 import sys
 import time
 from pathlib import Path
@@ -48,7 +49,12 @@ def caching(post, cache: dict, save, clock: Clock):
         start = time.perf_counter()
         key = hashlib.sha256(json.dumps(body, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
         if key not in cache:
-            cache[key] = post(body) | {"_wall_ms": (time.perf_counter() - start) * 1000}
+            try:
+                cache[key] = post(body) | {"_wall_ms": (time.perf_counter() - start) * 1000}
+            except Exception:
+                if dump := os.environ.get("BENCH_DUMP"):  # 失敗的 request body，除錯用
+                    Path(dump).write_text(json.dumps(body, ensure_ascii=False))
+                raise
             save()
         clock.live += time.perf_counter() - start
         clock.recorded += cache[key]["_wall_ms"] / 1000

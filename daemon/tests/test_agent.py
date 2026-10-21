@@ -169,6 +169,9 @@ async def test_bad_arguments_and_unknown_tools_become_error_results(tmp_path):
     assert [(t.name, t.ok) for t in advice.tools] == [("tldr", False), ("rm", False)]
     results = [m["content"] for m in script.of("final")[0]["messages"] if m["role"] == "tool"]
     assert "參數不是 JSON" in results[0] and "沒有 'rm' 這個工具" in results[1]
+    # llama-server 的 chat template 解析不了 arguments 時回 HTTP 500，所以送回去的是 {}
+    echoed = [c["function"]["arguments"] for c in script.of("final")[0]["messages"][-3]["tool_calls"]]
+    assert echoed == ["{}", '{"cmd": "-rf"}']
 
 
 async def test_calls_written_as_text_in_content_are_recovered(tmp_path):
