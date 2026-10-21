@@ -4,8 +4,8 @@ LLM 接上了階段二的判斷與 NoMatch 的 fallback。其餘 spec 要用 LLM
 - 階段一召回 → FTS ＋ embedding（語意路不通時只用 FTS）
 - 階段二判斷 → router.decide；規則沒把握（Clarify）時交給 4B Instruct（judge.py）選一個或判定 none，
   同時抽 slot。模型不通時才把前幾名列給使用者選
-- NoMatch → 本地模型直接回答（fallback.py）：閒聊、說明，或提一行指令（一律要確認才執行；有警告的先列出警告、再確認一次）；
-  還沒有工具與多步驟的 agent 模式。模型不通時照舊說沒有 recipe
+- NoMatch → 本地模型回答（fallback.py）：閒聊、說明，或提一行指令（一律要確認才執行；有警告的先列出警告、再確認一次）；
+  問事情、做事的先帶唯讀工具查（工具模式，agent.py、tools.py）。模型不通時照舊說沒有 recipe
 - 從句子抽 slot → slots.from_sentence 只做確定的抽取；模型判斷時一起抽的值經過 slots.accept 才採用；其餘用 ask
 - playbook 的 interpret → 略過；escalate → 列出裁切後的證據，說明本地模型與地堡還沒有接上
 - after.on_fail = escalate → 回報 exit code 與 stderr 的最後幾行

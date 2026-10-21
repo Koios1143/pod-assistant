@@ -1,4 +1,5 @@
-"""沒有 recipe 符合時（NoMatch）改由本地模型回答：一次約束成 JSON 的呼叫，沒有工具、不會自己執行任何東西。
+"""沒有 recipe 符合時（NoMatch）改由本地模型回答：一次約束成 JSON 的呼叫，不會自己執行任何東西。
+FallbackLeg 有 tools（agent.Agent）時，問事情、做事的句子先帶唯讀工具查，最後的輸出和這裡相同（design.md §4「工具模式」）。
 
 - 輸出三種：chat（閒聊，Pod 的口吻）、answer（說明作法或是什麼）、propose（一行 shell 指令）
 - 模型的輸出是**不可信的輸入**：說的話一律經過 OpenCC s2twp；propose 的指令要先過 `vet`：READ_ONLY 白名單上、沒有警告的唯讀用法
