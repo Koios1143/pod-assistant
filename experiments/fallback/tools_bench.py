@@ -6,7 +6,7 @@ run_readonly 真的會執行（只有 vet 判 Ready 的唯讀指令，nvidia-smi
 
 模型的回應快取在 CACHE（以 request body 為 key）：重跑時同一條路徑直接重播，可以重新評分；延遲記的是第一次的牆鐘時間。
 
-  POD_PRIVATE_DATA=<private_data 的副本> uv run --project daemon python experiments/fallback/tools_bench.py OUT.jsonl CACHE.json [IDS]
+  [POD_BENCH_MODEL=hermes-3-8b] [POD_BENCH_SANDBOX=0] POD_PRIVATE_DATA=<private_data 的副本> uv run --project daemon python experiments/fallback/tools_bench.py OUT.jsonl CACHE.json [IDS]
 
 CACHE 與 OUT 的 trace 欄位有這台電腦的指令輸出（Wi-Fi 名稱、檔名、連線），放在 private_data/ 底下；
 repo 裡的 out/tools-v4.jsonl 拿掉了 trace，快取與完整輸出在 private_data/experiments/。
@@ -120,10 +120,13 @@ async def main(out_path: str, cache_path: str, only: str | None) -> None:
     if only:
         queries = [x for x in queries if x[0] in only.split(",")]
     executor = ProcessExecutor()
+    spec = fallback.MODELS[os.environ.get("POD_BENCH_MODEL", fallback.DEFAULT.name)]
+    sandbox = Sandbox.find() if os.environ.get("POD_BENCH_SANDBOX", "1") == "1" else None
     tool_leg = fallback.FallbackLeg(
-        fallback.HttpModel(transport=tools_post), tools=agent.Agent(tools.Toolbox(recall, executor, sandbox=Sandbox.find() if os.environ.get("POD_BENCH_SANDBOX", "1") == "1" else None), transport=remember, step_transport=step_post),
+        fallback.HttpModel(spec, transport=tools_post), deadline=spec.deadline,
+        tools=agent.Agent(tools.Toolbox(recall, executor, sandbox=sandbox), spec, transport=remember, step_transport=step_post),
     )
-    single_leg = fallback.FallbackLeg(fallback.HttpModel(transport=post))
+    single_leg = fallback.FallbackLeg(fallback.HttpModel(spec, transport=post), deadline=spec.deadline)
     with open(out_path, "w", encoding="utf-8") as out:
         for qid, q, ctx in queries:
             refs = recall_now(q, 3)

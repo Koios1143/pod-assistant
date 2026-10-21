@@ -499,7 +499,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--fake", action="store_true", help="改用劇本式假大腦（UI 開發用）")
     p.add_argument("--socket", help="預設為 $XDG_RUNTIME_DIR/pod/daemon.sock")
     p.add_argument("--enrich", action="store_true", help="套用 private_data/enrich/ 的 LLM 增補（§13；評估變差，預設不套用）")
-    p.add_argument("--fallback-model", choices=["qwen3-4b-instruct", "qwen3-4b-thinking"], default=None, help="NoMatch 時回答的模型；預設見 fallback.DEFAULT")
+    p.add_argument("--fallback-model", choices=["qwen3-4b-instruct", "qwen3-4b-thinking", "hermes-3-8b"], default=None, help="NoMatch 時回答的模型；預設見 fallback.DEFAULT")
     p.add_argument("--fallback-tools", choices=["on", "off"], default="on", help="NoMatch 時讓模型先呼叫唯讀工具查資料再回答（工具模式，agent.py）")
     p.set_defaults(func=cmd_serve)
     return parser

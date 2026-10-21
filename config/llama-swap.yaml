@@ -62,6 +62,20 @@ models:
       --temp 0.6 --top-p 0.95 --top-k 20 --min-p 0
     ttl: 300
 
+  "hermes-3-8b":
+    name: "Hermes-3-Llama-3.1-8B Q4_K_M"
+    # Tried as the tool-mode model (2026-10-21): fine-tuned for function calling, unlike Qwen3-4B.
+    # The GGUF embeds a plain ChatML template without tools, so the tool_use template from the
+    # llama.cpp tree is needed; with it llama-server parses <tool_call> blocks (Hermes 2 Pro format).
+    # 2 slots of 8192 tokens like qwen3-4b-instruct. Llama 3.1 8B has 8 KV heads: the q8_0 cache for
+    # 16384 tokens is about 1 GB next to the 4.6 GB of weights.
+    cmd: |
+      ${llama-server} -ngl 99 -fa on
+      -hf NousResearch/Hermes-3-Llama-3.1-8B-GGUF:Q4_K_M
+      --jinja --chat-template-file ${env.HOME}/llama.cpp/models/templates/NousResearch-Hermes-3-Llama-3.1-8B-tool_use.jinja
+      --ctx-size 16384 --parallel 2 -ctk q8_0 -ctv q8_0 --cache-ram 0
+    ttl: 600
+
 routing:
   router:
     use: group
@@ -74,10 +88,11 @@ routing:
           exclusive: false
           members:
             - "qwen3-embedding"
-        # Only one 4B model at a time; both together would not fit in the 8 GB of VRAM with their KV caches.
+        # Only one chat model at a time; two together would not fit in the 8 GB of VRAM with their KV caches.
         "chat":
           swap: true
           exclusive: false
           members:
             - "qwen3-4b-instruct"
             - "qwen3-4b-thinking"
+            - "hermes-3-8b"
