@@ -110,6 +110,22 @@ async def test_tool_rounds_do_not_see_the_answer_format_until_the_last_step(tmp_
     assert script.of("step")[0]["messages"] == final[: len(script.of("step")[0]["messages"])]
 
 
+async def test_a_first_round_that_writes_an_answer_is_retried_once_with_a_nudge(tmp_path):
+    script = Script(steps=[content("report：截圖在 ~/Pictures。"), calls(("which", {"cmd": "grimblast"}))], finals=[ANSWER])
+    advice = await leg(tmp_path, script).ask("截圖存去哪了", {}, [])
+    steps = script.of("step")
+    assert [b["tool_choice"] for b in steps] == ["required", "required", "auto"]
+    assert steps[1]["messages"][-1] == {"role": "user", "content": agent.NUDGE}
+    assert [t.name for t in advice.tools] == ["which"]
+
+
+async def test_the_nudge_is_sent_only_once(tmp_path):
+    script = Script(steps=[content("report：不用查。"), content("report：真的不用查。")], finals=[ANSWER])
+    advice = await leg(tmp_path, script).ask("截圖存去哪了", {}, [])
+    assert len(script.of("step")) == 2 and advice.tools == ()
+    assert sum(m.get("content") == agent.NUDGE for m in script.of("final")[0]["messages"]) == 1
+
+
 async def test_the_first_round_must_call_a_tool_and_later_rounds_may_stop(tmp_path):
     script = Script(steps=[calls(("which", {"cmd": "tar"}))], finals=[ANSWER])
     await leg(tmp_path, script).ask("怎麼解壓縮", {}, [])

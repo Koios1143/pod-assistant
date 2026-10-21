@@ -91,6 +91,17 @@ models:
       --temp 0.7 --top-p 0.8 --top-k 20 --min-p 0
     ttl: 600
 
+  "qwen35-4b":
+    name: "Qwen3.5-4B Q4_K_M"
+    # Tried as the tool-mode model (2026-10-21). Same slots and KV cache as qwen3-4b-instruct for a fair
+    # comparison. Qwen3.5 thinks by default; --reasoning off (requests then need reasoning_format deepseek).
+    cmd: |
+      ${llama-server} -ngl 99 -fa on --no-mmproj
+      -hf unsloth/Qwen3.5-4B-GGUF:Q4_K_M
+      --jinja --reasoning off --ctx-size 32768 --parallel 4 -ctk q8_0 -ctv q8_0 --cache-ram 0
+      --temp 0.7 --top-p 0.8 --top-k 20 --min-p 0
+    ttl: 600
+
 routing:
   router:
     use: group
@@ -112,3 +123,4 @@ routing:
             - "qwen3-4b-thinking"
             - "hermes-3-8b"
             - "qwen35-9b-fable"
+            - "qwen35-4b"

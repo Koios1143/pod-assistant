@@ -60,8 +60,9 @@ INSTRUCT = ModelSpec("qwen3-4b-instruct", "none", 0.3, 600, deadline=30.0, conte
 THINKING = ModelSpec("qwen3-4b-thinking", "deepseek", 0.6, 4096, deadline=90.0, context=16384, thinks=True)
 HERMES = ModelSpec("hermes-3-8b", "none", 0.3, 600, deadline=30.0, context=8192)  # 工具模式的 A/B（2026-10-21）
 FABLE = ModelSpec("qwen35-9b-fable", "deepseek", 0.3, 600, deadline=30.0, context=8192)  # 同上，Qwen3.5 9B 微調（--reasoning off）
+QWEN35_4B = ModelSpec("qwen35-4b", "deepseek", 0.3, 600, deadline=30.0, context=8192)  # 同上（--reasoning off）
 DEFAULT = INSTRUCT
-MODELS = {m.name: m for m in (INSTRUCT, THINKING, HERMES, FABLE)}
+MODELS = {m.name: m for m in (INSTRUCT, THINKING, HERMES, FABLE, QWEN35_4B)}
 
 # 單次呼叫的 system prompt 由這些片段組成；工具模式的工具輪不放 ANSWER_FORMAT 與 RISK_RULE（agent.py：
 # 放在一起時，Qwen3.5 9B 直接照格式寫回答、一次工具都不呼叫，2026-10-21）
