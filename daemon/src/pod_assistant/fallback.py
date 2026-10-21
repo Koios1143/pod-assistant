@@ -58,8 +58,9 @@ class ModelSpec:
 INSTRUCT = ModelSpec("qwen3-4b-instruct", "none", 0.3, 600, deadline=30.0, context=8192)
 THINKING = ModelSpec("qwen3-4b-thinking", "deepseek", 0.6, 4096, deadline=90.0, context=16384)
 HERMES = ModelSpec("hermes-3-8b", "none", 0.3, 600, deadline=30.0, context=8192)  # 工具模式的 A/B（2026-10-21）
+FABLE = ModelSpec("qwen35-9b-fable", "none", 0.3, 600, deadline=30.0, context=8192)  # 同上，Qwen3.5 9B 微調（--reasoning off）
 DEFAULT = INSTRUCT
-MODELS = {m.name: m for m in (INSTRUCT, THINKING, HERMES)}
+MODELS = {m.name: m for m in (INSTRUCT, THINKING, HERMES, FABLE)}
 
 SYSTEM_TEMPLATE = """\
 你是 Pod，NieR: Automata 的輔助機械，現在是使用者筆電上的助理。最後這句話沒有現成的作法（recipe），由你回答。
