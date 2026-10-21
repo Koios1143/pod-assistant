@@ -86,6 +86,7 @@ async def test_run_readonly_never_runs_copy_only_commands_even_with_a_sandbox(tm
 @pytest.mark.parametrize(("command", "blind"), [
     ("lsof -i :8080", "網路"), ("ss -tlnp | grep 8080", "網路"), ("cat /proc/net/tcp", "網路"), ("sh -c 'netstat -tln'", "網路"),
     ("df -h | grep home", "磁碟"), ("hyprctl clients | grep firefox", "服務"), ("bluetoothctl devices", "服務"),
+    ("nvidia-smi --query-gpu=name --format=csv | head -1", "獨顯"),
 ])
 async def test_run_readonly_does_not_pass_off_the_sandbox_view_as_the_machine(tmp_path, command, blind):
     ex = FakeExecutor()
@@ -174,7 +175,7 @@ async def test_pacman_info_keeps_a_few_fields_of_the_installed_package(tmp_path)
     r = await call(box(tmp_path, ex), "pacman_info", pkg="envycontrol")
     assert ex.calls == [["pacman", "-Qi", "envycontrol"]]
     assert r.text == (
-        "已安裝：\nName：envycontrol\nVersion：3.5.2-2\nDescription：CLI tool for Nvidia Optimus graphics mode switching on Linux\nDepends On：python"
+        "已安裝：\nName：envycontrol\nVersion：3.5.2-2\nDescription：CLI tool for Nvidia Optimus graphics mode switching on Linux\nDepends On：python\nInstall Date：2026-09-01"
     )
 
 

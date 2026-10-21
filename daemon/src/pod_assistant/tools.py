@@ -36,7 +36,9 @@ QUERY_CHARS = 200
 COMMAND_CHARS = 300
 RESULT_TOKENS = 1000  # 估計的 token（conversation.estimate_tokens，約為實際的 1.4 倍）
 TOOL_TIMEOUT = 10.0
-PACMAN_FIELDS = ("Name", "Version", "Description", "URL", "Provides", "Depends On", "Required By", "Install Reason", "Repository")
+PACMAN_FIELDS = (
+    "Name", "Version", "Description", "URL", "Provides", "Depends On", "Required By", "Install Date", "Install Reason", "Repository",
+)
 # 在白名單上、唯讀，但不該由模型自己決定執行：nvidia-smi 會叫醒休眠中的獨顯
 AUTONOMOUS_EXCLUDED = {"nvidia-smi": "nvidia-smi 會叫醒休眠中的獨顯"}
 # 在沙箱裡看不到這台電腦的程式 → 看不到什麼。網路與掛載點：跑得起來，但看到的是沙箱自己的（lsof -i :8080 什麼都沒有、
@@ -50,6 +52,7 @@ SANDBOX_BLIND = {
         "loginctl", "timedatectl", "hostnamectl", "resolvectl", "nmcli", "upower", "powerprofilesctl", "playerctl", "wl-paste",
         "fcitx5-remote", "fcitx5-configtool",
     ), "桌面與系統服務（D-Bus、Hyprland、音訊）"),
+    "nvidia-smi": "獨顯（沙箱裡沒有 /dev/nvidia*；在沙箱外執行會叫醒休眠中的獨顯）",
 }
 
 

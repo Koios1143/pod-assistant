@@ -1113,7 +1113,7 @@ def _assess(text: str, has_command: Callable[[str], bool], given: Given, home: P
     for p in programs:
         # 沒有參數的 sh、python 從管線讀程式碼（curl … | sh）時不是互動式的
         bare = p.name in INTERACTIVE_WITHOUT_ARGS and not p.args and "|" not in tokens
-        if p.name in INTERACTIVE or bare or (p.name == "top" and "-b" not in p.args):
+        if p.name in INTERACTIVE or bare or (p.name == "top" and "-b" not in _flags(p.args)):  # -bn1 也是批次模式
             return Assessment(command, CopyOnly(text, "interactive", f"{p.name} 是互動式程式，要在終端機裡開"), tuple(warnings))
     return Assessment(command, None, tuple(warnings))
 
