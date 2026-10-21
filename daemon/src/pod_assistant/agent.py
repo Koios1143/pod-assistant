@@ -13,6 +13,7 @@
 import asyncio
 import http.client
 import json
+import logging
 import re
 import time
 import urllib.request
@@ -28,6 +29,8 @@ from .fallback import (
 from .judge import JudgeError, Transport, http_transport
 from .recipe import RecipeBase
 from .tools import Asked, Toolbox, ToolResult, page_name, schemas
+
+log = logging.getLogger("pod.agent")
 
 
 @dataclass(frozen=True)
@@ -184,11 +187,12 @@ class Step:
 
 
 def _function(item: Any) -> dict[str, Any] | None:
-    """`{"type": "function", "function": {...}}` 或 `{"name": …, "arguments": …}` 裡的 function。"""
+    """`{"type": "function", "function": {...}}` 或 `{"name": …, "arguments": …}` 裡的 function。沒有 arguments 的不算：
+    模型有時把工具的定義（name、description、parameters）原樣抄一遍（2026-10-21，情境裡有網址的句子）。"""
     if not isinstance(item, dict):
         return None
     fn = item.get("function", item)
-    return fn if isinstance(fn, dict) and "name" in fn else None
+    return fn if isinstance(fn, dict) and "name" in fn and "arguments" in fn else None
 
 
 def calls_in_text(content: str) -> list[dict[str, Any]]:
@@ -326,7 +330,13 @@ class Agent:
                 "reasoning_format": self.spec.reasoning_format, "messages": msgs, "tools": tool_defs,
                 "tool_choice": self.config.first_round if n == 0 else "auto",
             }
-            step = parse_step(await asyncio.to_thread(_post_json, step_post, body), self.config.calls_per_round)
+            try:
+                step = parse_step(await asyncio.to_thread(_post_json, step_post, body), self.config.calls_per_round)
+            except FallbackError as e:
+                # 工具輪失敗（2026-10-21 量測時 llama-server 回過一次 HTTP 500）不丟掉這一句：用已經查到的寫最後的回答；
+                # 伺服器真的不通時，最後一步也會失敗
+                log.warning("tool round failed, answering with what was found: %s", e)
+                break
             if not step.calls:
                 break
             added: list[dict[str, Any]] = [{"role": "assistant", "content": "", "tool_calls": list(step.calls)}]

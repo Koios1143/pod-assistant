@@ -362,3 +362,21 @@ async def test_the_streamed_step_assembles_tool_call_deltas(monkeypatch):
     resp = agent.stream_transport("http://x", 1.0)({"messages": []})
     [call] = agent.parse_step(resp, 3).calls
     assert call["function"] == {"name": "tldr", "arguments": '{"cmd": "tar"}'} and resp["choices"][0]["finish_reason"] == "tool_calls"
+
+
+async def test_a_copied_tool_definition_is_not_a_call():
+    copied = json.dumps(tools.schemas()[0], ensure_ascii=False) + "\n</tool_call>\n"
+    assert agent.parse_step(content(copied), 3).calls == ()
+
+
+async def test_a_failed_tool_round_still_answers(tmp_path):
+    class Flaky(Script):
+        def __call__(self, body):
+            if self.kind(body) == "step" and len(self.of("step")) == 1:
+                self.bodies.append(("step", body))
+                raise JudgeError("HTTP Error 500")
+            return super().__call__(body)
+
+    script = Flaky(steps=[calls(("which", {"cmd": "tar"}))], finals=[ANSWER])
+    advice = await leg(tmp_path, script).ask("怎麼做", {}, [])
+    assert isinstance(advice, fb.Advice) and [t.name for t in advice.tools] == ["which"]
