@@ -317,3 +317,48 @@ async def test_the_thinking_model_does_not_use_tool_mode(tmp_path, monkeypatch):
     assert brain.build(root, fallback_model=fb.THINKING).fallback.tools is None
     assert brain.build(root, fallback_model=fb.INSTRUCT).fallback.tools is not None
     assert brain.build(root, fallback_model=fb.INSTRUCT, fallback_tools=False).fallback.tools is None
+
+
+class FakeStream:
+    def __init__(self, chunks):
+        self.lines = [f"data: {json.dumps(c, ensure_ascii=False)}\n".encode() for c in chunks] + [b"data: [DONE]\n"]
+        self.read = 0
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def __iter__(self):
+        for line in self.lines:
+            self.read += 1
+            yield line
+
+
+def deltas(*pieces, **delta):
+    return [{"choices": [{"delta": {"content": p}, "finish_reason": None}]} for p in pieces] + ([{"choices": [{"delta": delta}]}] if delta else [])
+
+
+@pytest.mark.parametrize("pieces, calls_seen, stops_early", [
+    (['{"kind": "answer", ', '"say": [', '{"tag": "report"', "}]}"], 0, True),
+    (['{"name": "which", "arguments": {"cmd": "a"}}\n', '{"name": "which", "arguments": {"cmd": "b"}}\n', '{"name": "which", "arguments": {"cmd": "c"}}\n', '{"name": "tldr"'], 3, True),
+    (['{"name": "which", ', '"arguments": {"cmd": "a"}}\n'], 1, False),
+])
+async def test_the_streamed_step_stops_on_an_answer_or_enough_calls(monkeypatch, pieces, calls_seen, stops_early):
+    stream = FakeStream(deltas(*pieces) + [{"choices": [], "usage": {"prompt_tokens": 42}}])
+    monkeypatch.setattr(agent.urllib.request, "urlopen", lambda req, timeout: stream)
+    resp = agent.stream_transport("http://x", 1.0, max_calls=3)({"messages": []})
+    assert resp["_aborted"] is stops_early and stream.read < len(stream.lines) if stops_early else stream.read == len(stream.lines)
+    assert len(agent.parse_step(resp, 3).calls) == calls_seen
+
+
+async def test_the_streamed_step_assembles_tool_call_deltas(monkeypatch):
+    chunks = [
+        {"choices": [{"delta": {"tool_calls": [{"index": 0, "id": "a", "function": {"name": "tl", "arguments": '{"cmd"'}}]}}]},
+        {"choices": [{"delta": {"tool_calls": [{"index": 0, "function": {"name": "dr", "arguments": ': "tar"}'}}]}, "finish_reason": "tool_calls"}]},
+    ]
+    monkeypatch.setattr(agent.urllib.request, "urlopen", lambda req, timeout: FakeStream(chunks))
+    resp = agent.stream_transport("http://x", 1.0)({"messages": []})
+    [call] = agent.parse_step(resp, 3).calls
+    assert call["function"] == {"name": "tldr", "arguments": '{"cmd": "tar"}'} and resp["choices"][0]["finish_reason"] == "tool_calls"

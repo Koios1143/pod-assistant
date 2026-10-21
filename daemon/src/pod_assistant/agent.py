@@ -136,10 +136,11 @@ def writes_an_answer(content: str) -> bool:
     return len(head) >= ANSWER_SNIFF_CHARS and TOOL_CALL_START.match(head) is None
 
 
-def stream_transport(base_url: str, timeout: float) -> Transport:
+def stream_transport(base_url: str, timeout: float, max_calls: int = 3) -> Transport:
     """工具輪用的串流呼叫：收齊 content 與 tool_calls 的片段，組回和非串流相同的回應。模型開始直接寫回答時（writes_an_answer）
-    立刻關掉連線，llama-server 隨之停止生成，回應帶 `_aborted`。這一版 llama-server 串流時多半不解析工具呼叫，
-    呼叫的原文留在 content，交給 parse_step 撿回來（2026-10-21 實測）。"""
+    立刻關掉連線，llama-server 隨之停止生成，回應帶 `_aborted`。已經收到 max_calls 個完整的呼叫時也停：模型常常一直寫下去
+    （重複同樣的呼叫，寫到 step_tokens 為止；2026-10-21 實測工具輪的生成中位數就是 300 token 的上限），多的反正不會執行。
+    這一版 llama-server 串流時多半不解析工具呼叫，呼叫的原文留在 content，交給 parse_step 撿回來（2026-10-21 實測）。"""
 
     def post(body: dict[str, Any]) -> dict[str, Any]:
         body = body | {"stream": True, "stream_options": {"include_usage": True}}
@@ -163,7 +164,7 @@ def stream_transport(base_url: str, timeout: float) -> Transport:
                             fn = tc.get("function") or {}
                             slot["function"]["name"] += fn.get("name") or ""
                             slot["function"]["arguments"] += fn.get("arguments") or ""
-                    if not calls and writes_an_answer(content):
+                    if (not calls and writes_an_answer(content)) or len(calls) + len(calls_in_text(content)) >= max_calls:
                         aborted = True
                         break
         except (OSError, ValueError, http.client.HTTPException) as e:
@@ -250,7 +251,7 @@ class Agent:
         return self.transport or http_transport(self.base_url, self.config.final_timeout)
 
     def _step_post(self) -> Transport:
-        return self.step_transport or self.transport or stream_transport(self.base_url, self.config.step_timeout)
+        return self.step_transport or self.transport or stream_transport(self.base_url, self.config.step_timeout, self.config.calls_per_round)
 
     async def classify(self, query: str, history: Sequence[Exchange] = ()) -> Route:
         """分類失敗（輸出不合格）時當成 task：工具模式的最後一步也能回 chat，只是慢一點。連不上照樣丟 FallbackError。"""
