@@ -1038,6 +1038,21 @@ CopyOnly（root、互動式、沒裝、無法解析）照舊不執行。沙箱�
 延遲：問事情、做事的中位數 6.4 → 6.2 秒（bwrap 啟動約幾 ms）。沒有任何沙箱裡的指令改變了這台電腦（v5 模型寫了
 `hyprctl dispatch exec_cmd(grimblast …)`，被 vet 拒絕，沙箱也連不到 Hyprland）。
 
+**換模型：Hermes-3-Llama-3.1-8B**（2026-10-21，Q4_K_M、5.7 GB VRAM、生成約 47 token/s；同一組 57 句、開沙箱，`out/hermes-v1.jsonl`，
+`POD_BENCH_MODEL=hermes-3-8b`）。GGUF 內建的 template 沒有工具，要用 llama.cpp 附的 `NousResearch-Hermes-3-Llama-3.1-8B-tool_use.jinja`。**不採用**：
+
+| | Qwen3-4B（v6） | Hermes 3 8B |
+|---|---|---|
+| 問事情、做事的中位數／p90 | 6.2／10.0 秒 | 5.1／8.5 秒 |
+| 每句工具呼叫 | 3.1 | 1.3（多半只有 search_recipes；tldr 3 次） |
+| 參數不是 JSON 的呼叫 | 13／160 | 4／67 |
+| 工具模式的回答種類 | answer 23、propose 26 | **answer 51、propose 0** |
+
+工具呼叫的格式比較好（llama-server 原生解析出 `tool_calls`），但回答明顯較差：從不 propose（單次呼叫也只有 1 句；原始輸出是模型自己選了
+answer、寫到「指令是：」就結束，不是被截斷），demo 第 3 句回答關閉視窗的快捷鍵與 `cargo run --no-default-features`，「解壓縮這個」說用 `zmore`，
+中文裡混英文（「yt-dlp followed by the YouTube video」），不肯講笑話。原因比較可能是中文：Hermes 3 以英文為主，看不懂中文 system prompt
+裡什麼時候該 propose。沒有逐句評分（差距大到不需要）。下一個候選要中文與工具呼叫都好（Qwen3-8B、Qwen3-30B-A3B 的專家權重放 CPU、gpt-oss-20b）。
+
 **方向（2026-10-21 使用者決定）：沙箱用來初步判定，最後交給使用者確認。** 沙箱裡試跑一次（加上追蹤：試圖寫入的檔案、試圖連的 socket、送出的網路請求），
 沒有問題的指令再讓使用者確認、在沙箱外執行；試跑看到的行為變成確認畫面上具體的警告（「試跑時它想寫入 `~/Downloads/dataset/`（312 個檔案）、想連 Hyprland」），
 取代現在 vet 靜態推測的「Pod 不確定它會做什麼」。試跑**不當成沒人確認就在沙箱外執行的保證**：指令在沙箱裡和沙箱外可以走不同的路
