@@ -265,10 +265,11 @@ async def test_results_are_truncated_to_the_token_budget(tmp_path):
     assert len(wide.text) < 110
 
 
-async def test_every_tool_has_one_required_string_parameter():
-    for spec in tools.schemas():
-        params = spec["function"]["parameters"]
-        assert list(params["properties"]) == params["required"] and len(params["required"]) == 1
+async def test_every_tool_has_one_required_string_parameter_and_only_optional_string_ones_besides():
+    for t in tools.TOOLS.values():
+        params = t.schema()["function"]["parameters"]
+        assert params["required"] == [t.param] and list(params["properties"]) == [t.param, *(k for k, _ in t.optional)]
+        assert all(p["type"] == "string" for p in params["properties"].values())
 
 
 async def test_has_page_needs_an_installed_program_and_a_cached_page(tmp_path):

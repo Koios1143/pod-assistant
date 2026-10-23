@@ -407,7 +407,7 @@ async def test_a_call_still_being_written_when_the_stream_stops_is_dropped(monke
 
 
 async def test_a_copied_tool_definition_is_not_a_call():
-    copied = json.dumps(tools.schemas()[0], ensure_ascii=False) + "\n</tool_call>\n"
+    copied = json.dumps(tools.TOOLS["search_recipes"].schema(), ensure_ascii=False) + "\n</tool_call>\n"
     assert agent.parse_step(content(copied), 3).calls == ()
 
 

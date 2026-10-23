@@ -20,7 +20,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
-from . import actions, agent, embed, index, lint, tools
+from . import actions, agent, embed, index, lint, tools, wiki
 from . import conversation as conv
 from . import fallback as fb
 from . import judge as judging
@@ -927,6 +927,7 @@ def build(
     )
     # 工具的 search_recipes 用 brain 自己的召回，所以 fallback 在 brain 建好之後才接上。
     # thinking 模型不開工具模式：思考段落放不進工具輪的 step_tokens，時限也是照 instruct 定的
-    toolbox = tools.Toolbox(brain.recall, brain.executor, sandbox=Sandbox.find())
+    # Arch Wiki 的索引（`pod-dev wiki build`）不存在時，工具模式不提供 search_wiki／read_section
+    toolbox = tools.Toolbox(brain.recall, brain.executor, sandbox=Sandbox.find(), wiki_index=wiki.WikiIndex.open(root, embedder))
     brain.fallback = fb.FallbackLeg(fb.HttpModel(spec), deadline=spec.deadline, tools=agent.Agent(toolbox, spec) if fallback_tools and not spec.thinks else None)
     return brain

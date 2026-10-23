@@ -5,7 +5,7 @@ from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
 
-from . import embed, enrich, evalset, index, judge, label, lint, overlay, recall, route_eval, router
+from . import embed, enrich, evalset, index, judge, label, lint, overlay, recall, route_eval, router, wiki
 from .importers import emit, hyprland, navi, tldr
 from .recipe import recipe_json_schema
 
@@ -336,6 +336,37 @@ def cmd_index_build(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_wiki_build(args: argparse.Namespace) -> int:
+    import time
+
+    root = _require_root()
+    if root is None:
+        return 2
+    wiki_dir = Path(args.wiki_dir)
+    if not (wiki_dir / "index").is_file():
+        print(f"找不到 {wiki_dir}/index；請先安裝 arch-wiki-lite", file=sys.stderr)
+        return 1
+    sections = list(wiki.parse(wiki_dir))
+    pages = len({s.page for s in sections})
+    print(f"{pages} 頁、{len(sections)} 節", file=sys.stderr)
+
+    def progress(done: int, total: int) -> None:
+        print(f"\r  {done}/{total}", end="", file=sys.stderr, flush=True)
+
+    start = time.perf_counter()
+    try:
+        n = wiki.build(sections, embed.HttpEmbedder(args.url, args.model, timeout=300.0), root, args.batch, progress)
+    except embed.EmbedError as e:
+        print(f"\n無法取得 embedding：{e}", file=sys.stderr)
+        return 1
+    elapsed = time.perf_counter() - start
+    if n:
+        print(file=sys.stderr)
+    print(f"新算 {n} 節的向量，耗時 {elapsed:.1f} 秒；索引：{wiki.index_paths(root)[0].parent}")
+    print("daemon 要重新啟動才會用新的索引：systemctl --user restart pod-daemon.service")
+    return 0
+
+
 def cmd_enrich(args: argparse.Namespace) -> int:
     import time
 
@@ -482,6 +513,17 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--model", default=embed.DEFAULT_MODEL)
     p.add_argument("--batch", type=int, default=64)
     p.set_defaults(func=cmd_index_build)
+
+    wk = top.add_parser("wiki", help="離線 Arch Wiki 知識庫（arch-wiki-lite）").add_subparsers(dest="cmd", required=True)
+    p = wk.add_parser("build", help="切成章節、算 embedding，寫到 private_data/index/wiki*（可重複執行，只補沒算的）")
+    p.add_argument("--wiki-dir", default=str(wiki.WIKI_DIR))
+    p.add_argument(
+        "--url", default=embed.DEFAULT_URL,
+        help=f"OpenAI 相容的 embedding API，預設 {embed.DEFAULT_URL}（CPU 上約 6 小時；可在 dGPU 上另開一個 llama-server，約 5 分鐘）",
+    )
+    p.add_argument("--model", default=embed.DEFAULT_MODEL, help="寫進索引的模型名稱，daemon 查詢用的要相同")
+    p.add_argument("--batch", type=int, default=32)
+    p.set_defaults(func=cmd_wiki_build)
 
     p = top.add_parser("enrich", help="用本地 Instruct 模型替匯入的 recipe 補繁中 title、summary、examples、keywords（§13）")
     p.add_argument("--source", action="append", default=[], help="只做這個來源（private_data/recipes/ 底下的目錄名，例如 tldr；可重複）")
