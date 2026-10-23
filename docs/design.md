@@ -164,6 +164,11 @@ thinking 模型不開工具模式（思考段落放不進工具輪）。
 相同 36 句；編造的指令（沒裝的程式、不存在的參數）10 → 6。延遲：問事情、做事的中位數 3.3 → 6.4 秒、p90 4.8 → 9.1 秒；
 閒聊 1.3 → 1.4 秒。demo 第 3 步現在回答 `sudo envycontrol --switch integrated`（4.1–4.5 秒）。
 
+**Arch Wiki**（2026-10-24）：離線 Arch Wiki 當知識庫（不是 recipe），工具模式多了 `search_wiki`（頁面、章節、摘要）與
+`read_section`（整節內容）。會問 Pod 多半是因為不知道該用哪個工具，Wiki 補上 tldr 沒有的「目的 → 工具」、原理與故障排除。
+索引由 `pod-dev wiki build` 建在 `private_data/index/`；4B 會把讀到的第一個作法當答案（例如沒裝的 bbswitch），
+量測與限制見 `schema/recipe.md` §12「Arch Wiki 知識庫」。
+
 **沙箱的方向**（2026-10-21 使用者決定）：沙箱裡試跑、追蹤它試圖做的事，初步判定沒問題後交給使用者確認、在沙箱外執行；試跑看到的行為變成確認畫面上具體的警告。試跑不當成沒人確認就執行的保證（沙箱裡和沙箱外可以走不同的分支），細節見 `schema/recipe.md` §12「唯讀沙箱」。
 
 **之後**：成功執行後接學習迴圈（上一節），接點在 `brain.py` 的 `_execute_model` 成功之後；
@@ -362,7 +367,7 @@ Wayland 下 Pod 一拿到 focus，前景視窗就變成 Pod 自己。解法：**
 | 類型 | 來源 | 更新 |
 |---|---|---|
 | 機器事實 | fastfetch JSON、lspci、lsblk、`hyprctl monitors -j`、systemctl | 定期重收；不 migrate，換機器重收 |
-| 工具知識 | `pacman -Qi`、whatis/man、tldr-pages（部分 zh_TW）、arch-wiki-docs（離線 Arch Wiki） | 套件變動時 |
+| 工具知識 | `pacman -Qi`、whatis/man、tldr-pages（部分 zh_TW）、arch-wiki-lite（離線 Arch Wiki，`pod-dev wiki build`） | 套件變動時 |
 | 個人歷史 | Pod 的操作紀錄、問答、pacman.log、shell history | 持續累積 |
 
 ### init / update 流程

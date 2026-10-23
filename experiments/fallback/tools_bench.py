@@ -8,6 +8,9 @@ run_readonly 真的會執行（只有 vet 判 Ready 的唯讀指令，nvidia-smi
 
   [POD_BENCH_MODEL=hermes-3-8b] [POD_BENCH_SANDBOX=0] POD_PRIVATE_DATA=<private_data 的副本> uv run --project daemon python experiments/fallback/tools_bench.py OUT.jsonl CACHE.json [IDS]
 
+POD_BENCH_WIKI=1：工具模式多了 search_wiki／read_section（要先 `pod-dev wiki build`；索引在 private_data/index/，
+用副本時一起複製）。POD_BENCH_SINGLE=0：不跑單次呼叫。同一個 CACHE 重跑會重播，要量變異就每次用新的 CACHE。
+
 CACHE 與 OUT 的 trace 欄位有這台電腦的指令輸出（Wi-Fi 名稱、檔名、連線），放在 private_data/ 底下；
 repo 裡的 out/tools-v4.jsonl 拿掉了 trace，快取與完整輸出在 private_data/experiments/。
 評分：tools_summary.py（摘要、逐句對照），人工評分在 out/tools-v4-review.tsv。
@@ -21,7 +24,7 @@ import sys
 import time
 from pathlib import Path
 
-from pod_assistant import agent, embed, fallback, index, judge, lint, tools
+from pod_assistant import agent, embed, fallback, index, judge, lint, tools, wiki
 from pod_assistant.executor import ProcessExecutor
 from pod_assistant.sandbox import Sandbox
 from pod_assistant.router import Clarify, NoMatch, Thresholds, decide, rrf, Recall
@@ -37,6 +40,17 @@ HOWTO = [
     ("t6", "怎麼看現在的預設音訊輸出裝置"),
     ("t7", "pactl 怎麼把某個程式靜音"),
     ("t8", "envycontrol 怎麼查目前的模式"),
+]
+# 設定方法、故障排除：tldr 與作法庫沒有、Arch Wiki 有的題目（2026-10-24 加入 search_wiki 時）
+WIKI = [
+    ("w1", "藍牙耳機連得上但是沒有聲音"),
+    ("w2", "筆電怎麼設定比較省電"),
+    ("w3", "系統時間每次開機都不對"),
+    ("w4", "怎麼讓筆電蓋上螢幕的時候休眠"),
+    ("w5", "wifi 一直斷線怎麼辦"),
+    ("w6", "中文輸入法要怎麼裝"),
+    ("w7", "怎麼看硬碟健康狀態"),
+    ("w8", "怎麼完全關掉獨顯省電"),
 ]
 CHAT = [("c1", "早安 Pod"), ("c2", "今天好累"), ("c3", "跟我說一個笑話"), ("c4", "謝謝你")]
 
@@ -116,21 +130,25 @@ async def main(out_path: str, cache_path: str, only: str | None) -> None:
     async def recall(q: str, k: int):
         return recall_now(q, k)
 
-    queries = nomatch_queries(recipes, by_id, fts_index, sem_leg, post) + [(i, q, {}) for i, q in HOWTO + CHAT]
+    queries = nomatch_queries(recipes, by_id, fts_index, sem_leg, post) + [(i, q, {}) for i, q in HOWTO + WIKI + CHAT]
     if only:
         queries = [x for x in queries if x[0] in only.split(",")]
     executor = ProcessExecutor()
     spec = fallback.MODELS[os.environ.get("POD_BENCH_MODEL", fallback.DEFAULT.name)]
     sandbox = Sandbox.find() if os.environ.get("POD_BENCH_SANDBOX", "1") == "1" else None
+    wiki_index = wiki.WikiIndex.open(ROOT, embedder) if os.environ.get("POD_BENCH_WIKI") == "1" else None
+    if os.environ.get("POD_BENCH_WIKI") == "1" and wiki_index is None:
+        sys.exit("沒有 Arch Wiki 索引：先跑 pod-dev wiki build")
+    modes = ("tools",) if os.environ.get("POD_BENCH_SINGLE") == "0" else ("single", "tools")
     tool_leg = fallback.FallbackLeg(
         fallback.HttpModel(spec, transport=tools_post), deadline=spec.deadline,
-        tools=agent.Agent(tools.Toolbox(recall, executor, sandbox=sandbox), spec, transport=remember, step_transport=step_post),
+        tools=agent.Agent(tools.Toolbox(recall, executor, sandbox=sandbox, wiki_index=wiki_index), spec, transport=remember, step_transport=step_post),
     )
     single_leg = fallback.FallbackLeg(fallback.HttpModel(spec, transport=post), deadline=spec.deadline)
     with open(out_path, "w", encoding="utf-8") as out:
         for qid, q, ctx in queries:
             refs = recall_now(q, 3)
-            for mode, leg in (("single", single_leg), ("tools", tool_leg)):
+            for mode, leg in ((m, {"single": single_leg, "tools": tool_leg}[m]) for m in modes):
                 start, live, recorded = time.perf_counter(), clock.live, clock.recorded
                 last.clear()
                 a = await leg.ask(q, ctx, refs)

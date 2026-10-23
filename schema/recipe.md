@@ -1166,6 +1166,39 @@ search_recipes → search_packages（nvidia）→ tldr envycontrol，回答 `sud
 「下載 youtube 影片的指令怎麼用」5.3 秒（search_packages、which、tldr yt-dlp）；「怎麼看現在的預設音訊輸出裝置」4.5 秒
 （run_readonly `wpctl status`，直接報告目前的裝置與音量）；「今天好累」1.5 秒（分類成 chat）。
 
+#### Arch Wiki 知識庫（2026-10-24，`daemon/src/pod_assistant/wiki.py`）
+
+動機（使用者，2026-10-24）：會問 Pod 多半是因為**不常用、不知道該用哪個工具**。tldr 是「工具 → 用法」，要先知道工具名稱；
+Arch Wiki 是「目的 → 工具」，還有原理與故障排除。所以 Wiki 是**知識庫，不是 recipe**：不進 router，只給工具模式查。
+（同一天也看了 shell history：用得最多的指令使用者本來就會，不能拿使用頻率篩選 tldr；這是使用者指出的。）
+
+- 來源：`arch-wiki-lite`（純文字、約 20 MB），`pod-dev wiki build` 依每頁的目錄切成章節（內文沒有標題標記，
+  目錄列出的標題在內文裡依序出現的那一行就是標題；2179 頁全部對得上）。只收英文頁；跳過命名空間、消歧義頁，
+  以及別的廠商的硬體頁（廠商分類或導言有「PCI/USB ID」表；約 420 頁筆電、掌機型號，每頁好幾節「See …」，會佔滿結果），
+  這台的廠商（DMI，Acer）留著。結果 1668 頁、29265 節
+- 索引：FTS5（bigram，和 recipe 一樣）＋ embedding（同一個 Qwen3-Embedding），RRF，同一頁最多 2 節，只有一句「See …」的小節不列。
+  查詢加 Qwen3-Embedding 的 instruct 前綴（問句對說明文字是不對稱的比對；recipe 不加，embed.py）：不加時「關閉獨顯」前 4 名全無關，
+  加了是 Hybrid graphics › Fully power down discrete GPU。查詢約 80 ms（CPU）
+- 建置：CPU 上每秒約 1.7 節（約 6 小時），所以在 dGPU 上另開一個 llama-server（`-ngl 99`，port 8093）算，約 6 分鐘，
+  算完關掉；和 CPU 的向量 cosine 0.9997。向量快取在 `wiki-embeddings.sqlite`，wiki 更新後只補改過的章節
+- 工具：`search_wiki(query)` 回傳頁面、章節路徑與一行摘要；`read_section(page, section)` 回傳整節（含子章節）。
+  section 可以寫標題、路徑或編號，同名的章節（一頁有兩個 Troubleshooting）回候選要模型指定。
+  read_section 的長度依這一輪剩下的 context 決定（最多 2500 估計 token）：每一輪仍照一般工具預留，
+  若以「一輪裡有一次 read_section」預留，8192 的 slot 給聊天紀錄的空間變成負的。沒有建索引時這兩個工具不提供
+
+量測（`experiments/fallback/tools_bench.py`，`POD_BENCH_WIKI=1`；評估資料的 NoMatch 句＋作法題＋8 句設定／故障排除題，
+有無 wiki 各跑 3 次；評分是我逐句看的，不是使用者確認）：
+- 61 句問事情的句子裡 22–25 句會用 search_wiki，約一半接著 read_section；延遲中位數 6.7–8.0 → 7.2–7.9 秒，p90 約 12 → 10 秒
+- 第一版提示（「Wiki 是一般作法，程式要確認有裝」）：好壞參半。變好：w2 省電（Intel EPP）、t1 連 wifi、r023 藍牙。
+  變差：demo 第 3 句 envycontrol 2/3 → 0/3（改答沒裝的 bbswitch：Wiki 的 Fully power down discrete GPU 先列 bbswitch，
+  search_packages 的結果裡明明有 envycontrol「Nvidia Optimus graphics mode switching」）；w4 蓋上螢幕休眠編出 logind 的設定、
+  甚至寫成 `HandleLidSwitch=ignore`；w1、r022 沒聲音原本用 run_readonly 看到「輸出裝置音量 0」，改照 Wiki 用 PulseAudio 的 pacmd
+- 第二版提示（和狀態有關的先 run_readonly；Wiki 常先列舊方法，沒裝的不要當答案）：只重跑用過 wiki 的 15 句各 3 次。
+  w1、r022 回到看狀態、用 wpctl；w4 2/3 寫對 `HandleLidSwitch=suspend`；demo 第 3 句與 w8 仍然 3/3 答 bbswitch（which 過、知道沒裝，照寫）；
+  r018 編了一個驅動版本號，r035 提議直接寫 sysfs 的風扇 PWM
+- 結論：搜尋找得到對的章節，問題在 4B 怎麼取捨——它把讀到的第一個作法當答案，提示擋不住。
+  比提示可靠的作法是結構上的檢查（像 tldr 的對照步驟）：最後的回答用了沒裝的程式時，把「沒有裝」與這台有裝的相關套件交給模型再寫一次
+
 #### 加入 clipboard-image-to-jpg 之後的評估（2026-10-20）
 
 `pod-dev eval route --judge --accept eval/router-accept.json`（private_data 的副本，加算這份 recipe 的向量）：只有規則 26 → 33、加上模型判斷 **18 → 27**。變化的句子：

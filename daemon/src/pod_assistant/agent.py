@@ -70,7 +70,9 @@ TOOL_RULES = """\
 # tool_choice required 也沒有被強制（2026-10-21）。「查完了」只在第一輪之後：寫成「不需要查時回查完了」時，Qwen3.5 9B 第一輪就回查完了。格式在最後一步接在工具結果後面給（FINAL），前面的訊息不變，prompt cache 照用
 WIKI_RULE = """\
 - 問設定方法、原理、故障排除（例如藍牙耳機連不上、怎麼省電、怎麼關掉獨顯），或不知道該用哪個程式時，用 search_wiki 查 Arch Wiki，
-  再用 read_section 讀最相關的章節；Wiki 寫的是一般的作法，用到的程式這台不一定有裝，要用 which 或 pacman_info 確認
+  再用 read_section 讀最相關的章節。Wiki 寫的是各種電腦的一般作法，常常先列舊的方法：
+  和這台目前狀態有關的問題（沒聲音、螢幕、網路），先用 run_readonly 看這台的狀態；
+  Wiki 提到的程式要用 which 確認有沒有裝，有裝的優先，沒裝的不要當成答案（例如這台的音訊是 PipeWire 就不要用 PulseAudio 的作法）
 """
 
 
