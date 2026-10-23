@@ -387,12 +387,20 @@ class WikiIndex:
         if not rows:
             return None
         secs = [(rid, p, h, n, tuple(json.loads(ps)), tuple(json.loads(cs)), b) for rid, p, h, n, ps, cs, b in rows]
-        want = " › ".join(part.strip() for part in re.split(r"›|/|>", section) if part.strip()).casefold()
-        if not want:
+        if not section.strip():
             match = [s for s in secs if not s[2]]
         else:
-            match = [s for s in secs if s[3] == want] or [s for s in secs if _section_path(s[4], s[2]).casefold() == want]
-            match = match or [s for s in secs if s[2] and (" › " + _section_path(s[4], s[2]).casefold()).endswith(" › " + want)]
+            # 標題本身可能有「/」（「Headset via Bluez5/PulseAudio」）：先只認「›」，找不到才把「/」「>」也當成分隔
+            match = []
+            for seps in (r"›", r"›|/|>"):
+                want = " › ".join(p.strip() for p in re.split(seps, section) if p.strip()).casefold()
+                paths = [(s, _section_path(s[4], s[2]).casefold()) for s in secs if s[2]]
+                match = (
+                    [s for s, _ in paths if s[3] == want] or [s for s, path in paths if path == want]
+                    or [s for s, path in paths if (" › " + path).endswith(" › " + want)]
+                )
+                if match:
+                    break
         if not match:
             return None
         if len(match) > 1:

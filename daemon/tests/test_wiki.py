@@ -28,7 +28,7 @@ def page_lines(title: str, entries: list[tuple[str, str]], body: list[str], cate
 HEADSET = page_lines(
     "Bluetooth headset",
     [("1", "Headset via PipeWire"), ("1.1", "Troubleshooting"), ("2", "Headset via Bluez5"), ("2.1", "Configuration via CLI"),
-     ("2.2", "Troubleshooting"), ("2.2.1", "Pairing works, but connecting does not")],
+     ("2.2", "Troubleshooting"), ("2.2.1", "Pairing works, but connecting does not"), ("2.2.2", "Bad sound / Static noise")],
     [
         "Related articles", "@@bBluetooth@@w", "There are three Bluetooth audio systems.", "",
         "Headset via PipeWire", "@@bPipeWire@@w acts as a drop-in replacement for PulseAudio.",
@@ -37,6 +37,7 @@ HEADSET = page_lines(
         "Configuration via CLI", "@@bStart@@w bluetooth.service.", "$ bluetoothctl", "  [bluetooth]# power on",
         "Troubleshooting", "Many users report frustration with A2DP.",
         "Pairing works, but connecting does not", "Restart PulseAudio and try again.",
+        "Bad sound / Static noise", "Check the codec.",
     ],
     ["Sound", "Bluetooth"],
 )
@@ -78,7 +79,7 @@ def test_sections_follow_the_table_of_contents(wiki_dir):
     cli = s["Bluetooth headset", "2.1"]
     assert cli.heading == "Configuration via CLI" and cli.parents == ("Headset via Bluez5",)
     assert cli.body == "Start bluetooth.service.\n$ bluetoothctl\n  [bluetooth]# power on"  # 連結標記拿掉、縮排留著
-    assert s["Bluetooth headset", "2.2"].children == ("Pairing works, but connecting does not",)
+    assert s["Bluetooth headset", "2.2"].children == ("Pairing works, but connecting does not", "Bad sound / Static noise")
     assert s["Bluetooth headset", "2.2.1"].path == "Bluetooth headset › Headset via Bluez5 › Troubleshooting › Pairing works, but connecting does not"
     assert "Category" not in s["Bluetooth headset", "2.2.1"].body and "Category" not in s["Hybrid graphics", "1"].body
 
@@ -152,6 +153,11 @@ def test_a_heading_used_twice_is_ambiguous_until_the_path_is_given(built):
     assert e.value.candidates == ["Headset via PipeWire › Troubleshooting", "Headset via Bluez5 › Troubleshooting"]
     assert built.read("Bluetooth headset", "Headset via Bluez5 / Troubleshooting").text.startswith("Many users")
     assert built.read("Bluetooth headset", "shooting") is None  # 只比對完整的標題
+
+
+def test_a_heading_with_a_slash_is_read_as_written(built):
+    assert built.read("Bluetooth headset", "Bad sound / Static noise").text == "Check the codec."
+    assert built.read("Bluetooth headset", "Troubleshooting › Bad sound / Static noise").text == "Check the codec."
 
 
 def test_missing_page_or_section_is_none(built):
