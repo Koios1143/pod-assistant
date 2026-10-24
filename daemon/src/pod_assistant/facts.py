@@ -87,7 +87,9 @@ class Facts:
         if self.display or self.compositor:
             out.append(f"顯示：{self.display or '不明'}，{self.compositor or '不明的 compositor'}" + ("（Xwayland 有在跑，X11 程式可以用）" if self.xwayland else ""))
         if self.audio:
-            out.append(f"音訊：{self.audio}" + (f"（{'、'.join(self.audio_extras)}）" if self.audio_extras else ""))
+            # 只寫「PipeWire」時模型會說 pactl 不能用（2026-10-24 bench 的 t7，3/3），所以寫出 pipewire-pulse 代表什麼
+            extras = {"pipewire-pulse": "pipewire-pulse（PulseAudio 的指令 pactl、pavucontrol 照樣能用）", "wireplumber": "wireplumber（wpctl）"}
+            out.append(f"音訊：{self.audio}" + (f"；{'、'.join(extras.get(e, e) for e in self.audio_extras)}" if self.audio_extras else ""))
         if self.network:
             out.append("網路：" + "、".join(self.network))
         if self.gpus:

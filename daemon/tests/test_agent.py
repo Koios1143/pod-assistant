@@ -495,3 +495,11 @@ async def test_installed_programs_are_not_checked(tmp_path):
     script = Script(steps=[calls(("which", {"cmd": "envycontrol"}))], finals=[CHECKED, CHECKED])
     advice = await local_leg(tmp_path, script).ask("關閉獨顯的程式是什麼", {}, [])
     assert "missing(check)" not in [t.name for t in advice.tools]
+
+
+async def test_the_missing_check_runs_when_only_a_reply_still_fits(tmp_path):
+    # 讀過 Wiki 之後 context 不夠再一輪工具（_fits_another_round 不成立），但放得下一則提示與新的回答（2026-10-24 bench 裡沒跑過的原因）
+    script = Script(steps=[calls(("which", {"cmd": "bbswitch"}), prompt_tokens=5000)], finals=[BBSWITCH, CHECKED, CHECKED])
+    a = local_leg(tmp_path, script).tools
+    advice = await local_leg(tmp_path, script).ask("關閉獨顯的程式是什麼", {}, [])
+    assert not a._fits_another_round(5000) and "missing(check)" in [t.name for t in advice.tools]

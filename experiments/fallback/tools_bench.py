@@ -52,6 +52,15 @@ WIKI = [
     ("w7", "怎麼看硬碟健康狀態"),
     ("w8", "怎麼完全關掉獨顯省電"),
 ]
+# 知識性問題（2026-10-24 加入 local／knowledge 分類時）：答案不取決於這台，Arch Wiki 可以是答案的來源
+KNOWLEDGE = [
+    ("k1", "A2DP 是什麼"),
+    ("k2", "PipeWire 跟 PulseAudio 差在哪"),
+    ("k3", "Wayland 和 X11 有什麼不同"),
+    ("k4", "GRUB 跟 systemd-boot 有什麼差別"),
+    ("k5", "swap 是做什麼用的"),
+    ("k6", "envycontrol 是什麼"),
+]
 CHAT = [("c1", "早安 Pod"), ("c2", "今天好累"), ("c3", "跟我說一個笑話"), ("c4", "謝謝你")]
 
 
@@ -130,7 +139,7 @@ async def main(out_path: str, cache_path: str, only: str | None) -> None:
     async def recall(q: str, k: int):
         return recall_now(q, k)
 
-    queries = nomatch_queries(recipes, by_id, fts_index, sem_leg, post) + [(i, q, {}) for i, q in HOWTO + WIKI + CHAT]
+    queries = nomatch_queries(recipes, by_id, fts_index, sem_leg, post) + [(i, q, {}) for i, q in HOWTO + WIKI + KNOWLEDGE + CHAT]
     if only:
         queries = [x for x in queries if x[0] in only.split(",")]
     executor = ProcessExecutor()

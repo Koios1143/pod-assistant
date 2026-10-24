@@ -472,13 +472,18 @@ class Agent:
             w for w in named_programs(advice)
             if not known(w) and (w in head or w in repo or re.search(rf"(?<![\w-]){re.escape(w)}(?![\w-])", seen))
         ][:3]
-        if not missing or not self._fits_another_round(used + estimate_tokens(content)):
+        if not missing:
             return advice, content
         t0 = self.clock()
         related = await asyncio.to_thread(self.toolbox.packages.related_to_text, query, facts, missing) if self.toolbox.packages else []
-        trace.append(ToolCall("missing(check)", json.dumps({"missing": missing}), 0, (self.clock() - t0) * 1000, True))
         listed = "這台有裝、可能相關：" + "；".join(f"{r.name}（{r.description}）" for r in related) + "。" if related else "這台沒有找到相關的已安裝套件。"
-        msgs += [{"role": "assistant", "content": content}, {"role": "user", "content": MISSING.format(names="、".join(missing), related=listed)}]
+        check = MISSING.format(names="、".join(missing), related=listed)
+        # 只要放得下上一個回答、這則提示與新的回答；不用「再一輪工具」的條件（2026-10-24：讀過 Wiki 後 used 約 3200，那個條件不成立，
+        # 這個檢查在 bench 裡一次都沒跑）
+        if used + estimate_tokens(content) + estimate_tokens(check) + 2 * MESSAGE_OVERHEAD + self._final_need() > self.spec.context:
+            return advice, content
+        trace.append(ToolCall("missing(check)", json.dumps({"missing": missing}), 0, (self.clock() - t0) * 1000, True))
+        msgs += [{"role": "assistant", "content": content}, {"role": "user", "content": check}]
         content = reply_content(await asyncio.to_thread(_post_json, post, final | {"messages": msgs}), self.spec)
         return parse_reply(content), content
 
