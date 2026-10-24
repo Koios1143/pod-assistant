@@ -155,6 +155,8 @@ RELATED_K = 3
 # 2026-10-24 量的：章節對自己裝的套件說明的 cosine 集中在 0.4–0.75，對的那個常在前三（Using bbswitch → envycontrol 0.57 第一、
 # Fully power down discrete GPU → envycontrol 0.52 第三、Screen capture › Wayland → wf-recorder 0.73、grim 0.70）
 RELATED_FLOOR = 0.5
+PACKAGE_INSTRUCT = "Instruct: Given a question, retrieve installed software packages that can do it\nQuery: {}"
+HAVE_DESCRIBED = 4  # 「這台有裝」附上套件說明的個數
 
 
 def package_text(name: str, description: str) -> str:
@@ -204,8 +206,10 @@ class PackageVectors:
         return out
 
     def related_to_text(self, text: str, facts: Facts, exclude: Sequence[str] = ()) -> list[Related]:
+        """text 是使用者的問句。2026-10-24 量 10 句：不加 instruct 時「關閉獨顯的程式是什麼」前幾名是 wlogout、swayosd、nwg-displays
+        （模型照著改答 nwg-displays），加了之後 envycontrol 第一；其餘 9 句一樣好或更好。"""
         try:
-            vec = self.embedder.embed([text])[0]
+            vec = self.embedder.embed([PACKAGE_INSTRUCT.format(text)])[0]
         except embed.EmbedError:
             return []
         return self.related(vec, facts, exclude)
@@ -230,7 +234,12 @@ def note(
     missing = [p for p in programs if p not in have]
     shown_have = [p for p in have if p not in COMMON_COMMANDS]
     if shown_have:
-        lines.append("- 這節提到、這台有裝：" + "、".join(shown_have))
+        # 附上這台的套件說明：Wiki 講的可能是同名的另一個程式（2026-10-24：Wiki 的 envycontrol 是 alsa-tools 裡的音效卡工具，
+        # 這台裝的是 NVIDIA Optimus 切換工具，模型照 Wiki 說這台沒裝）
+        described = [p for p in shown_have if p in facts.packages][:HAVE_DESCRIBED]
+        lines.append("- 這節提到、這台有裝：" + "、".join(
+            f"{p}（這台的套件說明：{facts.packages[p].description}）" if p in described else p for p in shown_have
+        ))
     if missing:
         lines.append("- 這節提到、這台沒裝：" + "、".join(f"{p}（AUR）" if p in aur else p for p in missing) + "（要用就得先安裝）")
     shown = [r for r in related if r.name not in have]

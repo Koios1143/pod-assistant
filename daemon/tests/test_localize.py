@@ -70,7 +70,7 @@ def test_note_marks_what_is_missing_what_is_installed_and_what_differs():
     assert text.splitlines() == [
         "本機對照（Pod 依 15:00:00 查的本機狀態比對，不是 Wiki 寫的）：",
         "- 和這台不同：寫的是 PulseAudio，這台是 PipeWire",
-        "- 這節提到、這台有裝：envycontrol",  # cat 到處都有，不列
+        "- 這節提到、這台有裝：envycontrol（這台的套件說明：CLI tool for Nvidia Optimus graphics mode switching）",  # cat 到處都有，不列
         "- 這節提到、這台沒裝：bbswitch、light（AUR）（要用就得先安裝）",
         "- 已略過和這台不符的小節：Using acpi_call",
     ]  # envycontrol 這節已經提到，不再列成「可能相關」

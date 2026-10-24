@@ -303,7 +303,7 @@ async def test_a_conflicting_section_is_not_given_to_local_questions(tmp_path, s
 async def test_read_section_ends_with_the_local_comparison(tmp_path, built):
     r = await ask(local_box(tmp_path, built), "read_section", "local", page="Bluetooth headset", section="Headset via Bluez5")
     assert r.ok and "本機對照（Pod 依 15:00:00 查的本機狀態比對，不是 Wiki 寫的）：" in r.text
-    assert r.text.endswith("- 這節提到、這台有裝：bluetoothctl、bluez-utils")  # 「$ bluetoothctl」「Install bluez-utils.」（句點不算）
+    assert r.text.endswith("- 這節提到、這台有裝：bluetoothctl、bluez-utils（這台的套件說明：Development and debugging utilities for the bluetooth protocol stack）")  # 「$ bluetoothctl」「Install bluez-utils.」（句點不算）
 
 
 @pytest.mark.asyncio
