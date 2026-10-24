@@ -233,3 +233,101 @@ async def test_read_section_uses_the_room_it_is_given_up_to_its_own_limit(tmp_pa
     assert 5 < tools.estimate_tokens(floor.text) <= 10
     lead = await box(tmp_path, built, result_tokens=10, section_tokens=200).call("read_section", json.dumps({"page": "Bluetooth headset"}), ASKED, room=62)
     assert "（後面截掉了）" in lead.text and lead.text.endswith("子章節：Headset via PipeWire；Headset via Bluez5")  # 清單不會被截掉
+
+
+# ── 本機對照（localize.py） ─────────────────────────────────────────────────────
+
+from datetime import datetime  # noqa: E402
+
+from pod_assistant.facts import Facts, Gpu, Package  # noqa: E402
+
+PIPEWIRE = Facts(
+    checked_at=datetime(2026, 10, 24, 15, 0, 0), audio="PipeWire", compositor="Hyprland", display="Wayland", boot="GRUB", cpu="Intel",
+    gpus=(Gpu("Intel", "active", True), Gpu("NVIDIA", "suspended", False)),
+    packages={"bluez-utils": Package("bluez-utils", "Development and debugging utilities for the bluetooth protocol stack", True)},
+)
+
+
+class FakeCollector:
+    class db:
+        @staticmethod
+        def repo_names():
+            return frozenset({"bluez-utils", "pavucontrol"})
+
+    def collect(self):
+        return PIPEWIRE
+
+
+def local_box(tmp_path, built) -> tools.Toolbox:
+    return box(tmp_path, built, collector=FakeCollector())
+
+
+async def ask(b, name, route, **args):
+    return await b.call(name, json.dumps(args), tools.Asked("藍牙耳機沒聲音", {}, route))
+
+
+@pytest.fixture
+def stacked(wiki_dir, tmp_path, monkeypatch) -> wiki.WikiIndex:
+    """多一頁 PulseAudio，和這台（PipeWire）衝突。"""
+    lines = page_lines("PulseAudio", [("1", "Bluetooth")], ["PulseAudio is a sound server.", "Bluetooth", "Load module-bluetooth-discover."], ["Sound"])
+    index_file = wiki_dir / "index"
+    index_file.write_text(index_file.read_text() + "en/PulseAudio 00000008\n", encoding="utf-8")
+    with gzip.open(wiki_dir / "arch-wiki.txt.gz", "at", encoding="utf-8") as f:
+        f.writelines(f"00000008:{line}\n" for line in lines)
+    monkeypatch.setenv("POD_PRIVATE_DATA", str(tmp_path / "private"))
+    secs = list(wiki.parse(wiki_dir, vendor="Acer"))
+    wiki.build(secs, FakeEmbedder(), tmp_path, repo_names=frozenset({"bluez-utils"}))
+    return wiki.WikiIndex.open(tmp_path, FakeEmbedder())
+
+
+@pytest.mark.asyncio
+async def test_local_questions_do_not_get_sections_about_another_stack(tmp_path, stacked):
+    b = local_box(tmp_path, stacked)
+    local = await ask(b, "search_wiki", "local", query="bluetooth sound server module")
+    assert "page: PulseAudio" not in local.text and "已略過" in local.text
+    knowledge = await ask(b, "search_wiki", "knowledge", query="bluetooth sound server module")
+    assert "page: PulseAudio" in knowledge.text and "已略過" not in knowledge.text
+
+
+@pytest.mark.asyncio
+async def test_a_conflicting_section_is_not_given_to_local_questions(tmp_path, stacked):
+    b = local_box(tmp_path, stacked)
+    local = await ask(b, "read_section", "local", page="PulseAudio", section="Bluetooth")
+    assert not local.ok and "寫的是 PulseAudio，這台是 PipeWire" in local.text and "module-bluetooth-discover" not in local.text
+    knowledge = await ask(b, "read_section", "knowledge", page="PulseAudio", section="Bluetooth")
+    assert knowledge.ok and "module-bluetooth-discover" in knowledge.text
+    assert "- 和這台不同：寫的是 PulseAudio，這台是 PipeWire" in knowledge.text
+
+
+@pytest.mark.asyncio
+async def test_read_section_ends_with_the_local_comparison(tmp_path, built):
+    r = await ask(local_box(tmp_path, built), "read_section", "local", page="Bluetooth headset", section="Headset via Bluez5")
+    assert r.ok and "本機對照（Pod 依 15:00:00 查的本機狀態比對，不是 Wiki 寫的）：" in r.text
+    assert r.text.endswith("- 這節提到、這台有裝：bluetoothctl、bluez-utils")  # 「$ bluetoothctl」「Install bluez-utils.」（句點不算）
+
+
+@pytest.mark.asyncio
+async def test_local_questions_skip_conflicting_subsections_and_say_so(tmp_path, wiki_dir, monkeypatch):
+    lines = page_lines(
+        "Audio", [("1", "Setup"), ("1.1", "Using PipeWire"), ("1.2", "Using PulseAudio")],
+        ["Audio overview.", "Setup", "Pick a sound server.", "Using PipeWire", "Install pipewire-pulse.", "Using PulseAudio", "Edit default.pa."],
+        ["Sound"],
+    )
+    (wiki_dir / "index").write_text("en/Audio 00000001\n", encoding="utf-8")
+    with gzip.open(wiki_dir / "arch-wiki.txt.gz", "wt", encoding="utf-8") as f:
+        f.writelines(f"00000001:{line}\n" for line in lines)
+    monkeypatch.setenv("POD_PRIVATE_DATA", str(tmp_path / "private"))
+    wiki.build(list(wiki.parse(wiki_dir, vendor="Acer")), FakeEmbedder(), tmp_path)
+    b = local_box(tmp_path, wiki.WikiIndex.open(tmp_path, FakeEmbedder()))
+    local = await ask(b, "read_section", "local", page="Audio", section="Setup")
+    assert "Install pipewire-pulse." in local.text and "default.pa" not in local.text
+    assert "- 已略過和這台不符的小節：Setup › Using PulseAudio" in local.text
+    assert "default.pa" in (await ask(b, "read_section", "knowledge", page="Audio", section="Setup")).text
+
+
+def test_program_links_keep_packages_and_rare_words_but_not_pages_or_common_words():
+    secs = [
+        wiki.Section("Kernel", "", "", (), (), "The kernel."),
+        wiki.Section("A", "", "", (), (), "install " * 60 + "bbswitch", ("bbswitch", "kernel", "install", "acpi_call")),
+    ]
+    assert wiki.program_links(secs, frozenset({"acpi_call"}))[1] == ("bbswitch", "acpi_call")

@@ -9,7 +9,7 @@ run_readonly 真的會執行（只有 vet 判 Ready 的唯讀指令，nvidia-smi
   [POD_BENCH_MODEL=hermes-3-8b] [POD_BENCH_SANDBOX=0] POD_PRIVATE_DATA=<private_data 的副本> uv run --project daemon python experiments/fallback/tools_bench.py OUT.jsonl CACHE.json [IDS]
 
 POD_BENCH_WIKI=1：工具模式多了 search_wiki／read_section（要先 `pod-dev wiki build`；索引在 private_data/index/，
-用副本時一起複製）。POD_BENCH_SINGLE=0：不跑單次呼叫。同一個 CACHE 重跑會重播，要量變異就每次用新的 CACHE。
+用副本時一起複製）。POD_BENCH_FACTS=1：再加上本機事實、三類分類（local／knowledge）、Wiki 的本機對照與沒裝的程式的檢查（和 daemon 一樣）。POD_BENCH_SINGLE=0：不跑單次呼叫。同一個 CACHE 重跑會重播，要量變異就每次用新的 CACHE。
 
 CACHE 與 OUT 的 trace 欄位有這台電腦的指令輸出（Wi-Fi 名稱、檔名、連線），放在 private_data/ 底下；
 repo 裡的 out/tools-v4.jsonl 拿掉了 trace，快取與完整輸出在 private_data/experiments/。
@@ -24,7 +24,7 @@ import sys
 import time
 from pathlib import Path
 
-from pod_assistant import agent, embed, fallback, index, judge, lint, tools, wiki
+from pod_assistant import agent, embed, facts, fallback, index, judge, lint, localize, tools, wiki
 from pod_assistant.executor import ProcessExecutor
 from pod_assistant.sandbox import Sandbox
 from pod_assistant.router import Clarify, NoMatch, Thresholds, decide, rrf, Recall
@@ -139,10 +139,14 @@ async def main(out_path: str, cache_path: str, only: str | None) -> None:
     wiki_index = wiki.WikiIndex.open(ROOT, embedder) if os.environ.get("POD_BENCH_WIKI") == "1" else None
     if os.environ.get("POD_BENCH_WIKI") == "1" and wiki_index is None:
         sys.exit("沒有 Arch Wiki 索引：先跑 pod-dev wiki build")
+    local = (
+        {"collector": facts.Collector(), "packages": localize.PackageVectors(embedder, embed.VectorCache(embed.cache_path(ROOT)))}
+        if os.environ.get("POD_BENCH_FACTS") == "1" else {}
+    )
     modes = ("tools",) if os.environ.get("POD_BENCH_SINGLE") == "0" else ("single", "tools")
     tool_leg = fallback.FallbackLeg(
         fallback.HttpModel(spec, transport=tools_post), deadline=spec.deadline,
-        tools=agent.Agent(tools.Toolbox(recall, executor, sandbox=sandbox, wiki_index=wiki_index), spec, transport=remember, step_transport=step_post),
+        tools=agent.Agent(tools.Toolbox(recall, executor, sandbox=sandbox, wiki_index=wiki_index, **local), spec, transport=remember, step_transport=step_post),
     )
     single_leg = fallback.FallbackLeg(fallback.HttpModel(spec, transport=post), deadline=spec.deadline)
     with open(out_path, "w", encoding="utf-8") as out:

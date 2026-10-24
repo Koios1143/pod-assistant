@@ -94,6 +94,9 @@ kind 選一種：
 SITUATION = """\
 前面的訊息（如果有）是這次叫出 Pod 以來的對話，Pod 的回答有些來自 recipe。用它理解最後這句話在接什麼，不要重複說過的話。
 你沒有網路與即時資料（天氣、新聞、股價），看不到螢幕、使用者剛剛執行的指令與輸出；被問到時直說看不到，請使用者貼上內容。"""
+# 使用者的習慣（收集不到的部分）；工具模式改用它加上 facts.py 每次重查的本機狀態
+HABITS = """\
+這台電腦：Arch Linux；Hyprland（設定檔是 Lua：~/.config/hypr/hyprland.lua）；終端機 kitty、shell zsh；套件用 pacman，AUR 用 paru。"""
 MACHINE = """\
 這台電腦：Arch Linux；Hyprland（設定檔是 Lua：~/.config/hypr/hyprland.lua）；終端機 kitty、shell zsh；
 套件用 pacman，AUR 用 paru；NVIDIA RTX 4060 筆電（Intel 內顯＋獨顯）；網路 NetworkManager（nmcli）；
@@ -194,7 +197,8 @@ class Advice:
     tools: tuple["ToolCall", ...] = ()
 
 
-Route = Literal["chat", "task"]
+# local：跟這台電腦有關（狀態、設定、故障、要這台做事）；knowledge：一般知識，答案不取決於這台（工具模式的分類，agent.py）
+Route = Literal["chat", "local", "knowledge"]
 
 
 @dataclass(frozen=True)
@@ -295,13 +299,15 @@ def reply_content(resp: Any, spec: ModelSpec) -> str:
 
 
 class ToolMode(Protocol):
-    """工具模式（agent.Agent）：先分類，task 才帶工具回答。失敗時丟 FallbackError。"""
+    """工具模式（agent.Agent）：先分類，chat 以外才帶工具回答。失敗時丟 FallbackError。"""
 
     deadline: float
 
     async def classify(self, query: str, history: Sequence[Exchange] = ()) -> Route: ...
 
-    async def advise(self, query: str, context: Mapping[str, Any], references: Sequence[RecipeBase], history: Sequence[Exchange] = ()) -> Advice: ...
+    async def advise(
+        self, query: str, context: Mapping[str, Any], references: Sequence[RecipeBase], history: Sequence[Exchange] = (), route: Route = "local",
+    ) -> Advice: ...
 
 
 class FallbackLeg:
@@ -348,8 +354,9 @@ class FallbackLeg:
         if tools is None:
             return await asyncio.to_thread(self.model.advise, query, context, references, history)
         start = time.perf_counter()  # 工具模式的延遲含分類
-        if await tools.classify(query, history) == "task":
-            advice = await tools.advise(query, context, references, history)
+        route = await tools.classify(query, history)
+        if route != "chat":
+            advice = await tools.advise(query, context, references, history, route)
         else:
             advice = replace(await asyncio.to_thread(self.model.advise, query, context, references, history), route="chat")
         return replace(advice, latency_ms=(time.perf_counter() - start) * 1000)

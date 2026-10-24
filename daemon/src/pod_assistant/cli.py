@@ -5,7 +5,7 @@ from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
 
-from . import embed, enrich, evalset, index, judge, label, lint, overlay, recall, route_eval, router, wiki
+from . import embed, enrich, evalset, facts, index, judge, label, lint, overlay, recall, route_eval, router, wiki
 from .importers import emit, hyprland, navi, tldr
 from .recipe import recipe_json_schema
 
@@ -355,7 +355,9 @@ def cmd_wiki_build(args: argparse.Namespace) -> int:
 
     start = time.perf_counter()
     try:
-        n = wiki.build(sections, embed.HttpEmbedder(args.url, args.model, timeout=300.0), root, args.batch, progress)
+        n = wiki.build(
+            sections, embed.HttpEmbedder(args.url, args.model, timeout=300.0), root, args.batch, progress, facts.PackageDb().repo_names(),
+        )
     except embed.EmbedError as e:
         print(f"\n無法取得 embedding：{e}", file=sys.stderr)
         return 1

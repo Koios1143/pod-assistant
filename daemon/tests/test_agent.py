@@ -35,7 +35,7 @@ NO_MORE = content("")
 class Script:
     """llama-server's side of the boundary, by request kind: route (classify), step (tools), final (fallback JSON)."""
 
-    def __init__(self, route: str = "task", steps=(), finals=(), error: Exception | None = None, delay: float = 0.0):
+    def __init__(self, route: str = "local", steps=(), finals=(), error: Exception | None = None, delay: float = 0.0):
         self.route = route
         self.steps = list(steps)
         self.finals = list(finals)
@@ -86,7 +86,7 @@ async def test_tool_calls_then_final_json(tmp_path):
     script = Script(steps=[calls(("tldr", {"cmd": "envycontrol"}))], finals=[ANSWER])
     advice = await leg(tmp_path, script).ask("關閉獨顯的程式是什麼", {}, [])
     assert isinstance(advice, fb.Advice)
-    assert advice.kind == "answer" and advice.route == "task" and advice.say[0].text == "用 tar 解開。"
+    assert advice.kind == "answer" and advice.route == "local" and advice.say[0].text == "用 tar 解開。"
     [trace] = advice.tools
     assert (trace.name, trace.args, trace.ok) == ("tldr", '{"cmd": "envycontrol"}', True) and trace.chars > 0
     assert [k for k, _ in script.bodies] == ["route", "step", "step", "final"]
@@ -231,7 +231,7 @@ async def test_continuing_a_chat_does_not_classify(tmp_path):
     assert [k for k, _ in script.bodies] == ["final"] and advice.route is None
 
 
-async def test_an_unreadable_classification_means_task(tmp_path):
+async def test_an_unreadable_classification_means_local(tmp_path):
     class Bad(Script):
         def __call__(self, body):
             if self.kind(body) == "route":
@@ -240,7 +240,7 @@ async def test_an_unreadable_classification_means_task(tmp_path):
             return super().__call__(body)
 
     script = Bad(finals=[ANSWER])
-    assert (await leg(tmp_path, script).ask("怎麼做", {}, [])).route == "task"
+    assert (await leg(tmp_path, script).ask("怎麼做", {}, [])).route == "local"
 
 
 async def test_an_installed_program_named_but_not_read_is_checked_against_its_tldr_page(tmp_path):
@@ -291,7 +291,7 @@ async def test_routing_log_records_the_tool_calls(tmp_path):
     say = say_of(await h.query("關閉獨顯的程式是什麼"))
     assert texts(say)[1] == "report:用 tar 解開。" and option_ids(say) == ["explain", "ok"]
     line = h.routing()[0]["fallback"]
-    assert line["route"] == "task" and line["kind"] == "answer"
+    assert line["route"] == "local" and line["kind"] == "answer"
     [t] = line["tools"]
     assert t["name"] == "tldr" and t["args"] == '{"cmd": "envycontrol"}' and t["ok"] and t["chars"] > 0 and "latency_ms" in t
 
@@ -422,3 +422,76 @@ async def test_a_failed_tool_round_still_answers(tmp_path):
     script = Flaky(steps=[calls(("which", {"cmd": "tar"}))], finals=[ANSWER])
     advice = await leg(tmp_path, script).ask("怎麼做", {}, [])
     assert isinstance(advice, fb.Advice) and [t.name for t in advice.tools] == ["which"]
+
+
+# ── 本機事實、分類與沒裝的程式（2026-10-24） ─────────────────────────────────────
+
+from datetime import datetime  # noqa: E402
+
+from pod_assistant import localize  # noqa: E402
+from pod_assistant.facts import Facts, Package  # noqa: E402
+
+HERE = Facts(
+    checked_at=datetime(2026, 10, 24, 15, 0, 0), audio="PipeWire",
+    packages={"envycontrol": Package("envycontrol", "CLI tool for Nvidia Optimus graphics mode switching", True)},
+)
+BBSWITCH = {"kind": "propose", "say": [{"tag": "proposal", "text": "用 bbswitch 關掉獨顯。"}], "command": "sudo bbswitch -d"}
+
+
+class FakeCollector:
+    class db:
+        @staticmethod
+        def repo_names():
+            return frozenset()
+
+    def collect(self):
+        return HERE
+
+
+class FakePackages:
+    def __init__(self):
+        self.asked: list[tuple[str, tuple]] = []
+
+    def related_to_text(self, text, facts, exclude=()):
+        self.asked.append((text, tuple(exclude)))
+        return [localize.Related("envycontrol", "CLI tool for Nvidia Optimus graphics mode switching", 0.6)]
+
+
+def local_leg(tmp_path: Path, script: Script, packages=None) -> fb.FallbackLeg:
+    box = make_box(tmp_path, FakeExecutor(missing=("bbswitch",)))
+    box.collector, box.packages = FakeCollector(), packages or FakePackages()
+    return fb.FallbackLeg(fb.HttpModel(transport=script), tools=agent.Agent(box, transport=script))
+
+
+async def test_the_question_carries_the_machine_state_and_what_kind_of_question_it_is(tmp_path):
+    script = Script(route="knowledge", steps=[calls(("which", {"cmd": "tar"}))], finals=[ANSWER])
+    advice = await local_leg(tmp_path, script).ask("A2DP 是什麼", {}, [])
+    assert advice.route == "knowledge"
+    step = script.of("step")[0]
+    question = step["messages"][-1]["content"]
+    assert HERE.text() in question and question.endswith(agent.ROUTE_NOTES["knowledge"])
+    assert fb.HABITS in step["messages"][0]["content"] and fb.MACHINE not in step["messages"][0]["content"]
+
+
+async def test_an_answer_using_a_program_this_machine_lacks_is_written_again(tmp_path):
+    packages = FakePackages()
+    script = Script(steps=[calls(("which", {"cmd": "bbswitch"}))], finals=[BBSWITCH, CHECKED, CHECKED])
+    advice = await local_leg(tmp_path, script, packages).ask("關閉獨顯的程式是什麼", {}, [])
+    assert advice.say[0].text == "用 sudo envycontrol -s integrated 切換。"
+    retry = script.of("final")[1]["messages"]
+    assert retry[-2] == {"role": "assistant", "content": json.dumps(BBSWITCH, ensure_ascii=False)}
+    assert retry[-1]["content"].startswith("檢查：你的回答用了這台沒有裝的 bbswitch。這台有裝、可能相關：envycontrol（CLI tool for Nvidia Optimus")
+    assert packages.asked == [("關閉獨顯的程式是什麼", ("bbswitch",))]
+    assert "missing(check)" in [t.name for t in advice.tools]
+
+
+async def test_knowledge_answers_may_name_programs_this_machine_lacks(tmp_path):
+    script = Script(route="knowledge", steps=[calls(("which", {"cmd": "bbswitch"}))], finals=[BBSWITCH])
+    advice = await local_leg(tmp_path, script).ask("bbswitch 是什麼", {}, [])
+    assert advice.command == "sudo bbswitch -d" and len(script.of("final")) == 1
+
+
+async def test_installed_programs_are_not_checked(tmp_path):
+    script = Script(steps=[calls(("which", {"cmd": "envycontrol"}))], finals=[CHECKED, CHECKED])
+    advice = await local_leg(tmp_path, script).ask("關閉獨顯的程式是什麼", {}, [])
+    assert "missing(check)" not in [t.name for t in advice.tools]

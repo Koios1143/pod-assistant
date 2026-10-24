@@ -37,6 +37,7 @@ SKIPPED_CATEGORIES = frozenset({"Disambiguation pages"})
 _NAMESPACE = re.compile(r"[A-Za-z ]+:")
 _LINK = re.compile(r"@@[bw]")
 _HASH_TITLE = re.compile(r"[0-9a-f]{32}")
+_PACKAGE_LINK = re.compile(r"@@b([a-z0-9][a-z0-9._+-]*)@@w")
 _NUMBER = re.compile(r"\d+(?:\.\d+)*")
 _BODY_END = ("@@bCategories@@w:", "@@bCategory@@w:", "Hidden categories:", "Retrieved from ")
 
@@ -44,7 +45,9 @@ _BODY_END = ("@@bCategories@@w:", "@@bCategory@@w:", "Hidden categories:", "Retr
 @dataclass(frozen=True)
 class Section:
     """page 是頁面名稱（英文頁不帶語言前綴，底線換成空格）；heading 空字串是導言（第一個標題之前）。
-    parents 是上層標題，children 是直接的子標題；body 只有這一節自己的文字，不含子章節。"""
+    parents 是上層標題，children 是直接的子標題；body 只有這一節自己的文字，不含子章節。
+    links 是這一節裡只有一個小寫字的連結文字：套件連結是這種寫法（`@@bbbswitch@@w`），文章連結多半大寫開頭，
+    純文字裡分不出哪個字是程式，所以在拿掉連結標記之前留下來（localize.mentioned 用）。"""
 
     page: str
     heading: str
@@ -52,6 +55,7 @@ class Section:
     parents: tuple[str, ...]
     children: tuple[str, ...]
     body: str
+    links: tuple[str, ...] = ()
 
     @property
     def path(self) -> str:
@@ -180,12 +184,16 @@ def parse_page(page: str, lines: list[str]) -> list[Section]:
             bodies[-1].append(line)
     numbers = [number for number, _ in toc[:j]]
     by_number = dict(zip(numbers, headings))
-    sections = [Section(page, "", "", (), tuple(h for n, h in zip(numbers, headings) if "." not in n), _clean(bodies[0]))]
+    def links(lines: list[str]) -> tuple[str, ...]:
+        return tuple(dict.fromkeys(m for line in lines for m in _PACKAGE_LINK.findall(line)))
+
+    top = tuple(h for n, h in zip(numbers, headings) if "." not in n)
+    sections = [Section(page, "", "", (), top, _clean(bodies[0]), links(bodies[0]))]
     for k, number in enumerate(numbers):
         parts = number.split(".")
         parents = tuple(by_number[".".join(parts[:i])] for i in range(1, len(parts)) if ".".join(parts[:i]) in by_number)
         children = tuple(h for n, h in zip(numbers, headings) if n.rpartition(".")[0] == number)
-        sections.append(Section(page, headings[k], number, parents, children, _clean(bodies[k + 1])))
+        sections.append(Section(page, headings[k], number, parents, children, _clean(bodies[k + 1]), links(bodies[k + 1])))
     return sections
 
 
@@ -235,9 +243,34 @@ def summary(body: str) -> str:
     return text if len(text) <= SUMMARY_CHARS else text[: SUMMARY_CHARS - 1] + "…"
 
 
+# 小寫連結有的是程式（bbswitch、gdisk），有的是連到別頁某一節的普通字（install、restart、enable 各出現兩、三百次）。
+# 2026-10-24 量的：普通字在整份 Wiki 的純文字裡出現上千次（install 2967、enable 2010），程式少（bbswitch 36、light 99、gdisk 72）
+COMMON_WORD = 50
+_WORD = re.compile(r"(?<![\w./-])[a-z][a-z0-9._+-]*[a-z0-9]")
+_AUR_MARK = re.compile(r"\b([a-z0-9][a-z0-9._+-]*)AUR\b")
+_COMMAND = re.compile(r"^\s*[$#]\s+(?:sudo\s+)?([a-z0-9][a-z0-9._+-]*)", re.MULTILINE)
+
+
+def program_links(sections: Sequence[Section], repo_names: frozenset[str]) -> list[tuple[str, ...]]:
+    """每一節的連結裡算程式的：不是任何一頁的名稱，而且是官方套件、在 Wiki 某處以套件的方式出現過
+    （「XAUR」、指令行的第一個字），或在純文字裡少見（COMMON_WORD）。會留下少數概念詞（swappiness），擋掉 install、restart 這類。"""
+    pages = {s.page.casefold() for s in sections}
+    counts: dict[str, int] = {}
+    package_like: set[str] = set()
+    for s in sections:
+        for w in _WORD.findall(s.body):
+            counts[w] = counts.get(w, 0) + 1
+        package_like.update(_AUR_MARK.findall(s.body), _COMMAND.findall(s.body))
+
+    def keep(word: str) -> bool:
+        return word.casefold() not in pages and (word in repo_names or word in package_like or counts.get(word, 0) < COMMON_WORD)
+
+    return [tuple(w for w in s.links if keep(w)) for s in sections]
+
+
 def build(
     sections: Sequence[Section], embedder: embed.Embedder, root: Path, batch: int = 32,
-    progress: Callable[[int, int], None] | None = None,
+    progress: Callable[[int, int], None] | None = None, repo_names: frozenset[str] = frozenset(),
 ) -> int:
     """寫出三個索引檔，回傳新算的向量數。中斷後重跑只補沒算的（向量快取）；索引檔寫完才換上，daemon 不會讀到一半的。"""
     db_path, vec_path, cache_path = index_paths(root)
@@ -256,10 +289,11 @@ def build(
     tmp_db, tmp_vec = db_path.with_suffix(".sqlite.tmp"), vec_path.with_suffix(".tmp.npy")
     tmp_db.unlink(missing_ok=True)
     tok = index.TOKENIZERS["bigram"]
+    links = program_links(sections, repo_names)
     with closing(sqlite3.connect(tmp_db)) as db:
         db.execute(
             "CREATE TABLE sections (id INTEGER PRIMARY KEY, page TEXT NOT NULL, heading TEXT NOT NULL, number TEXT NOT NULL, "
-            "parents TEXT NOT NULL, children TEXT NOT NULL, body TEXT NOT NULL)"
+            "parents TEXT NOT NULL, children TEXT NOT NULL, body TEXT NOT NULL, links TEXT NOT NULL)"
         )
         db.execute("CREATE INDEX sections_page ON sections (page COLLATE NOCASE)")
         db.execute("CREATE VIRTUAL TABLE sections_fts USING fts5(path, body, tokenize='unicode61')")
@@ -267,8 +301,11 @@ def build(
         db.executemany("INSERT INTO meta VALUES (?, ?)", [("model", embedder.model), ("count", str(len(sections)))])
         for i, s in enumerate(sections, start=1):
             db.execute(
-                "INSERT INTO sections VALUES (?, ?, ?, ?, ?, ?, ?)",
-                (i, s.page, s.heading, s.number, json.dumps(s.parents, ensure_ascii=False), json.dumps(s.children, ensure_ascii=False), s.body),
+                "INSERT INTO sections VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    i, s.page, s.heading, s.number, json.dumps(s.parents, ensure_ascii=False), json.dumps(s.children, ensure_ascii=False),
+                    s.body, json.dumps(links[i - 1]),
+                ),
             )
             db.execute("INSERT INTO sections_fts (rowid, path, body) VALUES (?, ?, ?)", (i, tok.doc_text(s.path), tok.doc_text(s.body)))
         db.commit()
@@ -299,6 +336,14 @@ class Found:
     section: str
     text: str  # 這一節與它所有子章節的內文，子章節前面加「## 路徑」
     children: tuple[str, ...]
+    parents: tuple[str, ...] = ()
+    heading: str = ""
+    links: tuple[str, ...] = ()  # 這一節與收進 text 的子章節裡算程式的連結（program_links）
+    skipped: tuple[str, ...] = ()  # skip 拿掉的子章節（路徑）
+
+
+# (頁面, 上層標題, 標題) → 要不要拿掉；local 問題用它拿掉和這台衝突的章節（localize.conflicts）
+Skip = Callable[[str, tuple[str, ...], str], bool]
 
 
 def _section_path(parents: Sequence[str], heading: str) -> str:
@@ -313,6 +358,7 @@ class WikiIndex:
         self._matrix = np.load(vec_path, mmap_mode="r")
         self._embedder = embedder
         self._tok = index.TOKENIZERS["bigram"]
+        self._pages: frozenset[str] | None = None
         model = self._db.execute("SELECT value FROM meta WHERE key = 'model'").fetchone()
         if embedder is not None and model and model[0] != embedder.model:
             log.warning("wiki vectors were built with %s, queries use %s; matching with FTS only", model[0], embedder.model)
@@ -347,7 +393,19 @@ class WikiIndex:
         top = np.argpartition(-scores, k - 1)[:k]
         return [int(i) + 1 for i in top[np.argsort(-scores[top])]]
 
-    def search(self, query: str, k: int = SEARCH_K) -> list[Hit]:
+    def is_page(self, name: str) -> bool:
+        """name 是不是某一頁的名稱（不分大小寫）：小寫連結指向文章（kernel → Kernel）時就不是程式。"""
+        if self._pages is None:
+            self._pages = frozenset(p.casefold() for (p,) in self._db.execute("SELECT DISTINCT page FROM sections"))
+        return name.replace("_", " ").casefold() in self._pages
+
+    def vector(self, page: str, parents: Sequence[str], heading: str) -> np.ndarray | None:
+        row = self._db.execute(
+            "SELECT id FROM sections WHERE page = ? AND heading = ? AND parents = ?", (page, heading, json.dumps(list(parents), ensure_ascii=False)),
+        ).fetchone()
+        return np.asarray(self._matrix[row[0] - 1]) if row else None
+
+    def search(self, query: str, k: int = SEARCH_K, skip: Skip | None = None) -> list[Hit]:
         fused: dict[int, float] = {}
         for ranked in (self._fts(query), self._semantic(query)):
             for rank, rowid in enumerate(ranked):
@@ -359,6 +417,8 @@ class WikiIndex:
                 "SELECT page, heading, parents, body, children FROM sections WHERE id = ?", (rowid,),
             ).fetchone()
             if per_page.get(page, 0) >= PER_PAGE or (_POINTER.match(body) and not json.loads(children)):
+                continue
+            if skip is not None and skip(page, tuple(json.loads(parents)), heading):
                 continue
             per_page[page] = per_page.get(page, 0) + 1
             text = body or ("子章節：" + "；".join(json.loads(children)) if json.loads(children) else "")
@@ -377,16 +437,18 @@ class WikiIndex:
         )
         return [p for (p,) in rows]
 
-    def read(self, page: str, section: str = "") -> Found | None:
+    def read(self, page: str, section: str = "", skip: Skip | None = None) -> Found | None:
         """page 不分大小寫、底線當空格；section 可以是標題、標題的路徑（「A › B」或「A/B」）或編號，空字串是導言。
-        找不到頁面或章節回 None；同名的章節不只一個時丟 Ambiguous。"""
+        找不到頁面或章節回 None；同名的章節不只一個時丟 Ambiguous。skip 只拿掉子章節（連同它的子章節），
+        要讀的那一節本身衝突時由呼叫端決定怎麼辦。"""
         page = page.replace("_", " ").strip()
         rows = self._db.execute(
-            "SELECT id, page, heading, number, parents, children, body FROM sections WHERE page = ? COLLATE NOCASE ORDER BY id", (page,),
+            "SELECT id, page, heading, number, parents, children, body, links FROM sections WHERE page = ? COLLATE NOCASE ORDER BY id", (page,),
         ).fetchall()
         if not rows:
             return None
-        secs = [(rid, p, h, n, tuple(json.loads(ps)), tuple(json.loads(cs)), b) for rid, p, h, n, ps, cs, b in rows]
+        secs = [(rid, p, h, n, tuple(json.loads(ps)), tuple(json.loads(cs)), b) for rid, p, h, n, ps, cs, b, _ in rows]
+        links_of = {rid: tuple(json.loads(ls)) for rid, *_, ls in rows}
         if not section.strip():
             match = [s for s in secs if not s[2]]
         else:
@@ -405,10 +467,22 @@ class WikiIndex:
             return None
         if len(match) > 1:
             raise Ambiguous([_section_path(s[4], s[2]) for s in match])
-        _, page_name_, heading, number, parents, children, body = match[0]
+        rid, page_name_, heading, number, parents, children, body = match[0]
         parts = [body] if body else []
+        links = list(links_of[rid])
+        skipped: list[str] = []
+        dropped: list[str] = []  # 拿掉的子章節的編號，它們底下的也不收
         if number:  # 子章節依編號接在後面；導言（沒有編號）只有自己的內文，否則就是整頁
-            for _, _, h, n, ps, _, b in secs:
-                if n.startswith(number + "."):
-                    parts.append(f"## {_section_path(ps, h)}\n{b}".rstrip())
-        return Found(page_name_, _section_path(parents, heading), "\n\n".join(parts), children)
+            for sid, _, h, n, ps, _, b in secs:
+                if not n.startswith(number + ".") or any(n.startswith(d + ".") for d in dropped):
+                    continue
+                if skip is not None and skip(page_name_, ps, h):
+                    dropped.append(n)
+                    skipped.append(_section_path(ps, h))
+                    continue
+                parts.append(f"## {_section_path(ps, h)}\n{b}".rstrip())
+                links += links_of[sid]
+        return Found(
+            page_name_, _section_path(parents, heading), "\n\n".join(parts), children, parents, heading,
+            tuple(dict.fromkeys(links)), tuple(skipped),
+        )
