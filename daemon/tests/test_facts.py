@@ -70,3 +70,9 @@ def test_unknown_things_are_left_out(tmp_path):
     f = facts.Collector(facts.PackageDb(tmp_path / "none", tmp_path / "none"), tmp_path / "none", tmp_path / "none", tmp_path).collect()
     assert f.audio is None and f.gpus == () and f.boot is None
     assert not any(line.startswith(("顯示", "音訊", "開機")) for line in f.lines())
+
+
+def test_a_package_named_in_the_question_comes_with_its_own_description(tmp_path):
+    f = machine(tmp_path, []).collect()
+    assert "- 你問到的 envycontrol：這台有裝，套件說明「CLI tool for Nvidia Optimus graphics mode switching」" in f.text("envycontrol 是什麼")
+    assert "你問到的" not in f.text("bbswitch 是什麼")

@@ -351,7 +351,7 @@ class Agent:
         """和單次呼叫同樣的訊息，system 換成工具模式的，這一句後面加上本機狀態與依分類的說明；
         聊天紀錄的預算多扣掉工具定義、第一輪的工具結果與最後一步的 FINAL。"""
         msgs = request_body(self.spec, query, context, references, ())["messages"]
-        current = "\n\n".join(p for p in (msgs[-1]["content"], facts.text() if facts else "", ROUTE_NOTES.get(route, "")) if p)
+        current = "\n\n".join(p for p in (msgs[-1]["content"], facts.text(query) if facts else "", ROUTE_NOTES.get(route, "")) if p)
         # 至少留得下第一輪（_fits_another_round 的條件），否則聊天紀錄長的時候一輪都不查，提示卻說查過了
         reserve = self.config.step_tokens + self.config.calls_per_round * self.toolbox.result_tokens
         budget = (

@@ -112,8 +112,15 @@ class Facts:
             out.append(f"套件：{len(self.packages)} 個已安裝（自己裝的 {sum(p.explicit for p in self.packages.values())} 個）")
         return out
 
-    def text(self) -> str:
-        return f"本機狀態（Pod 剛查的，{self.checked_at:%H:%M:%S}；以這裡為準）：\n" + "\n".join(f"- {line}" for line in self.lines())
+    def text(self, query: str = "") -> str:
+        """query：使用者的句子。裡面提到的名字是這台裝的套件時，附上它的說明（2026-10-24：問「envycontrol 是什麼」，
+        Wiki 搜到同名不同物的 envy24control，模型照著說這台沒裝；本機對照裡的「可能相關」它沒用上）。"""
+        lines = self.lines()
+        for name in dict.fromkeys(re.findall(r"[A-Za-z0-9][A-Za-z0-9._+-]*", query)):
+            pkg = self.packages.get(name.lower())
+            if pkg is not None:
+                lines.append(f"你問到的 {pkg.name}：這台有裝，套件說明「{pkg.description}」")
+        return f"本機狀態（Pod 剛查的，{self.checked_at:%H:%M:%S}；以這裡為準）：\n" + "\n".join(f"- {line}" for line in lines)
 
 
 def _read(path: Path) -> str:

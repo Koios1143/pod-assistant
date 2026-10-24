@@ -469,7 +469,7 @@ async def test_the_question_carries_the_machine_state_and_what_kind_of_question_
     assert advice.route == "knowledge"
     step = script.of("step")[0]
     question = step["messages"][-1]["content"]
-    assert HERE.text() in question and question.endswith(agent.ROUTE_NOTES["knowledge"])
+    assert HERE.text("A2DP 是什麼") in question and question.endswith(agent.ROUTE_NOTES["knowledge"])
     assert fb.HABITS in step["messages"][0]["content"] and fb.MACHINE not in step["messages"][0]["content"]
 
 
