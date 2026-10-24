@@ -168,6 +168,9 @@ thinking 模型不開工具模式（思考段落放不進工具輪）。
 `read_section`（整節內容）。會問 Pod 多半是因為不知道該用哪個工具，Wiki 補上 tldr 沒有的「目的 → 工具」、原理與故障排除。
 索引由 `pod-dev wiki build` 建在 `private_data/index/`；4B 會把讀到的第一個作法當答案（例如沒裝的 bbswitch），
 量測與限制見 `schema/recipe.md` §12「Arch Wiki 知識庫」。
+**本機事實與對照**（2026-10-24，使用者的原則）：跟本機有關的事實性問題，Wiki 是參考，和這台衝突的章節拿掉、要另外安裝的留下；
+知識性問題，Wiki 可以是答案的來源；兩種都附上本機事實（每次提問時重查，`facts.py`）與 Wiki 和本機的差異（`localize.py`）。
+分類由 4B Instruct 做（chat／local／knowledge；Laya 量過不採用）。見 §12「本機事實、Wiki 的本機對照與三類分類」。
 
 **沙箱的方向**（2026-10-21 使用者決定）：沙箱裡試跑、追蹤它試圖做的事，初步判定沒問題後交給使用者確認、在沙箱外執行；試跑看到的行為變成確認畫面上具體的警告。試跑不當成沒人確認就執行的保證（沙箱裡和沙箱外可以走不同的分支），細節見 `schema/recipe.md` §12「唯讀沙箱」。
 
@@ -366,7 +369,7 @@ Wayland 下 Pod 一拿到 focus，前景視窗就變成 Pod 自己。解法：**
 ### 三類資料
 | 類型 | 來源 | 更新 |
 |---|---|---|
-| 機器事實 | fastfetch JSON、lspci、lsblk、`hyprctl monitors -j`、systemctl | 定期重收；不 migrate，換機器重收 |
+| 機器事實 | `facts.py`：/proc、/sys、/boot、pacman 資料庫（不叫子行程）；之後再加 lsblk、`hyprctl monitors -j` 等 | 每次提問時重查（事實會變），不存檔 |
 | 工具知識 | `pacman -Qi`、whatis/man、tldr-pages（部分 zh_TW）、arch-wiki-lite（離線 Arch Wiki，`pod-dev wiki build`） | 套件變動時 |
 | 個人歷史 | Pod 的操作紀錄、問答、pacman.log、shell history | 持續累積 |
 

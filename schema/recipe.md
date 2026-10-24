@@ -1199,6 +1199,51 @@ Arch Wiki 是「目的 → 工具」，還有原理與故障排除。所以 Wiki
 - 結論：搜尋找得到對的章節，問題在 4B 怎麼取捨——它把讀到的第一個作法當答案，提示擋不住。
   比提示可靠的作法是結構上的檢查（像 tldr 的對照步驟）：最後的回答用了沒裝的程式時，把「沒有裝」與這台有裝的相關套件交給模型再寫一次
 
+#### 本機事實、Wiki 的本機對照與三類分類（2026-10-24，`facts.py`、`localize.py`）
+
+使用者的原則（2026-10-24）：
+- **跟本機相關的事實性問題**：Arch Wiki 是參考；篩出符合本機的內容給模型判斷。和這台在事實上衝突、沒有參考價值的資料拿掉，
+  **需要額外安裝的作法留下**
+- **知識性問題**：Arch Wiki 可以是最後給出答案的知識來源
+- 兩種都給模型本機事實，並標出 Wiki（與其他來源）和本機事實的差異
+- 事實會變動，模型要拿到最新的
+
+實作：
+- **本機事實**（`facts.py`）：每次提問時重查，不存檔，附上查詢時間。讀 `/proc/*/comm`（音訊伺服器、compositor、網路管理、輸入法、電源管理）、
+  `/proc/cpuinfo`、`/sys/bus/pci`（GPU 廠商與 runtime_status；讀它不會叫醒獨顯）、`/boot` 的設定檔（開機程式）、
+  pacman 的本機資料庫（資料庫目錄的 mtime 變了才重讀）。不叫子行程，約 10 ms。
+  工具模式的 system 只留收集不到的使用習慣（`fallback.HABITS`），本機狀態放在這一句裡；問句提到的名字是這台的套件時附上它的說明
+- **本機對照**（`localize.py`，程式比對、不經過模型），附在 read_section 的結果後面：
+  - 和這台不同：章節的路徑（頁面、標題）寫的是別的技術棧——音訊（PulseAudio／PipeWire）、顯示（Xorg、X.org、xrandr／Wayland）、
+    別的桌面或 WM、開機程式、網路管理、沒有的 GPU 廠商、別家 CPU 的 P-State。只看路徑不看內文（內文常順帶提到別的系統），
+    而且只認「整段就是這個名稱」的寫法（「Using X」「X configuration」「via A/B」），所以「Disable PulseAudio auto switching」不算
+  - 這節提到、這台有裝／沒裝：指令行的第一個字、「Install X, Y and Z」、「the X package」、「XAUR」，以及只有一個小寫字的連結
+    （建索引時留下；不是頁面名稱，且是官方套件、在 Wiki 某處以套件的方式出現過，或純文字裡出現少於 50 次——
+    install 2967 次、enable 2010 次，bbswitch 36 次）。有裝的附上這台的套件說明（Wiki 的 envycontrol 和這台的不是同一個）
+  - 這台有裝、可能相關：章節向量對使用者自己裝的套件（187 個）「名稱: 說明」的向量，前 3 名且 cosine ≥ 0.5
+- **分類**（`agent.classify`）：chat／local／knowledge，分不清時 local。local 時 search_wiki 不列衝突的章節、read_section 不給衝突的章節、
+  拿掉衝突的子章節並列出名稱；knowledge 什麼都不拿掉，只附對照。這一句後面依分類加一句說明（`agent.ROUTE_NOTES`）
+- **沒裝的程式的檢查**：local 的回答用了這台沒裝的程式（command 的程式，或官方套件、或這次工具結果裡出現過的名字）時，
+  把「沒裝」與這台有裝、可能相關的套件（問句以套件檢索的 instruct 找）交給模型再寫一次；要安裝的作法照樣可以，只要照實說。
+  條件只要放得下一則提示與新的回答（第一版沿用「放得下再一輪工具」，讀過 Wiki 後 used 約 3200，bench 裡一次都沒跑）
+
+分類（`eval/route-kind.jsonl` 159 句，**我標的草稿，使用者還沒確認**；`experiments/route_kind/`）：
+- 4B Instruct：第一版提示 89.3%（錯的幾乎都是「怎麼做」「快捷鍵是什麼」被判成 knowledge），改成「local＝答案取決於這台裝了什麼、
+  怎麼設定」後 95.3%（知識題 28/28；**同一份資料上調的，樣本內**），約 110 ms，三次結果相同
+- Laya multilingual（使用者提議）：`choice` 三選一最好 75.3%（英文指示、有意義的鍵），全部判 local 就有 70.7%——知識題 28 句只對 0–1 句；
+  中性的鍵 25–46%，選項順序一換結果就變。`noul` 是非題「答案需要知道這台的狀態」AUC 0.70–0.76，但 P(true) 幾乎都接近 0，
+  最好的門檻 80.6%（全部判 local 79.1%）。不採用
+
+量測（`tools_bench.py`，`POD_BENCH_FACTS=1`，每句 3 次，我逐句看的）：
+- 延遲中位數 6.9–7.3 秒（只有 wiki 時 7.2–7.9 秒），p90 約 9 秒
+- 變好：t7「pactl 怎麼把某個程式靜音」——事實只寫「PipeWire」時 3/3 說 pactl 不能用，寫出「pipewire-pulse：pactl 照樣能用」後 3/3 正確；
+  w1／r022 沒聲音會先看 PipeWire 的狀態、用 wpctl；k1／k2（知識題）說明這台用 pipewire-pulse、pactl 可用（只有 Wiki 時 3/3 給 PulseAudio 的 pacmd）；
+  k6「envycontrol 是什麼」0/3 → 3/3；w8 不再說成這台已經能用 bbswitch，2/3 照實說要先安裝
+- **沒解決**：demo 第 3 句「關閉獨顯的程式是什麼」0/3 答 envycontrol（沒有 wiki 時 2/3）：模型先讀了 Wiki 的 bbswitch，
+  檢查只在 command 或寫成指令的名字上觸發，「可以用 bbswitch 來關閉」這種寫法抓不到；觸發時也會改答「要先安裝 bbswitch」或反問
+  「要用 nwg-displays 還是 envycontrol」。w4 蓋上螢幕休眠仍然編出 hyprctl 的指令（沒有讀 Wiki 的 logind 章節）
+- 限制：評分是我看的；題目是我挑的；三次的變異很大
+
 #### 加入 clipboard-image-to-jpg 之後的評估（2026-10-20）
 
 `pod-dev eval route --judge --accept eval/router-accept.json`（private_data 的副本，加算這份 recipe 的向量）：只有規則 26 → 33、加上模型判斷 **18 → 27**。變化的句子：
