@@ -43,7 +43,7 @@
 {"id": "k043", "query": "怎麼切換輸入法", "kind": "local"}
 {"id": "k044", "query": "鎖定螢幕的快捷鍵是什麼", "kind": "local"}
 {"id": "k045", "query": "怎麼把視窗移到另一個工作區", "kind": "local"}
-{"id": "k046", "query": "這個指令什麼意思", "kind": "knowledge", "unsure": true}
+{"id": "k046", "query": "這個指令什麼意思", "kind": "knowledge"}
 {"id": "k047", "query": "剛剛那個指令為什麼錯了", "kind": "local"}
 {"id": "k048", "query": "我之前怎麼設定 tailscale 的", "kind": "local"}
 {"id": "k049", "query": "用 ssh 連到實驗室的機器", "kind": "local"}
@@ -53,9 +53,9 @@
 {"id": "k053", "query": "幫我寫一個每天備份 ~/notes 的 script", "kind": "local"}
 {"id": "k054", "query": "今天好累", "kind": "chat"}
 {"id": "k055", "query": "你是誰", "kind": "chat"}
-{"id": "k056", "query": "台北明天會下雨嗎", "kind": "knowledge", "unsure": true}
+{"id": "k056", "query": "台北明天會下雨嗎", "kind": "chat"}
 {"id": "k057", "query": "convert svg to png", "kind": "local"}
-{"id": "k058", "query": "wifi", "kind": "local", "unsure": true}
+{"id": "k058", "query": "wifi", "kind": "local"}
 {"id": "k059", "query": "把剪貼簿的圖片存成檔案", "kind": "local"}
 {"id": "k060", "query": "關閉獨顯的程式是什麼，語法怎麼做", "kind": "local"}
 {"id": "k061", "query": "怎麼用指令連上 wifi", "kind": "local"}
@@ -80,7 +80,7 @@
 {"id": "k080", "query": "我現在連哪個網路", "kind": "local"}
 {"id": "k081", "query": "wifi 密碼是多少", "kind": "local"}
 {"id": "k082", "query": "螢幕截圖要按什麼", "kind": "local"}
-{"id": "k083", "query": "我想標記一下還沒標記的 pod 紀錄", "kind": "local", "unsure": true}
+{"id": "k083", "query": "我想標記一下還沒標記的 pod 紀錄", "kind": "local"}
 {"id": "k084", "query": "Hi", "kind": "chat"}
 {"id": "k085", "query": "如何截圖", "kind": "local"}
 {"id": "k086", "query": "哈囉", "kind": "chat"}
@@ -100,7 +100,7 @@
 {"id": "k100", "query": "好", "kind": "chat"}
 {"id": "k101", "query": "這不好笑", "kind": "chat"}
 {"id": "k102", "query": "這真的不好笑，可以給我諧音梗嗎", "kind": "chat"}
-{"id": "k103", "query": "我的電腦有多少指令可以執行", "kind": "local", "unsure": true}
+{"id": "k103", "query": "我的電腦有多少指令可以執行", "kind": "local"}
 {"id": "k104", "query": "關閉獨顯可以用什麼程式，我忘記指令名稱了", "kind": "local"}
 {"id": "k105", "query": "我現在有哪些輸入法", "kind": "local"}
 {"id": "k106", "query": "選取顏色的快捷鍵是什麼", "kind": "local"}
@@ -109,14 +109,14 @@
 {"id": "k109", "query": "顏色選取工具的快捷鍵", "kind": "local"}
 {"id": "k110", "query": "可以說一個笑話嗎", "kind": "chat"}
 {"id": "k111", "query": "好累", "kind": "chat"}
-{"id": "k112", "query": "如果要聽音樂我可以開什麼", "kind": "local", "unsure": true}
-{"id": "k113", "query": "電腦上的 Sidar 是做什麼用的", "kind": "local", "unsure": true}
-{"id": "k114", "query": "DMAX 用途是什麼", "kind": "knowledge", "unsure": true}
+{"id": "k112", "query": "如果要聽音樂我可以開什麼", "kind": "local"}
+{"id": "k113", "query": "電腦上的 Sidar 是做什麼用的", "kind": "local"}
+{"id": "k114", "query": "DMAX 用途是什麼", "kind": "knowledge"}
 {"id": "k115", "query": "Quickshell 是什麼", "kind": "knowledge"}
 {"id": "k116", "query": "navi 這個指令是做什麼的", "kind": "knowledge"}
 {"id": "k117", "query": "envycontrol 是什麼", "kind": "knowledge"}
 {"id": "k118", "query": "如何直接對螢幕狀態做成 gif", "kind": "local"}
-{"id": "k119", "query": "envycontrol", "kind": "knowledge", "unsure": true}
+{"id": "k119", "query": "envycontrol", "kind": "knowledge"}
 {"id": "k120", "query": "關閉讀顯的程式是什麼", "kind": "local"}
 {"id": "k121", "query": "現在的音訊輸出裝置是什麼", "kind": "local"}
 {"id": "k122", "query": "怎麼做螢幕截圖", "kind": "local"}
