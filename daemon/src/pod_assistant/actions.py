@@ -1,5 +1,6 @@
 """把 recipe 的指令渲染成 Command、決定要不要確認（§5），以及「解說」要說的內容（§6）。全部是純函式。"""
 
+import re
 import shlex
 from enum import Enum
 
@@ -35,14 +36,19 @@ class Gate(Enum):
 DEFAULT_RISK = Risk(level="write")
 
 
-def gate(trust: str, level: RiskLevel, confirm: str = "auto", from_judge: bool = False) -> Gate:
+# 問作法的句子（「怎麼改預設瀏覽器」）：使用者想知道怎麼做，不一定要 Pod 現在做（#119：open-browser 被 Direct、直接打開了瀏覽器）
+ASKS_HOW = re.compile(r"怎麼|怎樣|如何|方法|步驟|教我|how (?:do|to|can)", re.IGNORECASE)
+
+
+def gate(trust: str, level: RiskLevel, confirm: str = "auto", from_judge: bool = False, asked_how: bool = False) -> Gate:
     """§5 的表：sudo 永遠不代為執行；imported／draft 一律確認；其餘 auto 時只有 read 直接執行。
-    有任何 slot 值來自小模型的判斷時也一律確認（§12 小模型判斷），不管 recipe 寫 never 還是 auto。"""
+    有任何 slot 值來自小模型的判斷時也一律確認（§12 小模型判斷），不管 recipe 寫 never 還是 auto。
+    confirm = never 的寫入在句子是問作法時也改成確認（asked_how）。"""
     if level == "sudo":
         return Gate.MANUAL
     if trust in ("imported", "draft") or confirm == "always" or from_judge:
         return Gate.CONFIRM
-    if confirm == "never":
+    if confirm == "never" and not (asked_how and level != "read"):
         return Gate.AUTO
     return Gate.AUTO if level == "read" else Gate.CONFIRM
 
