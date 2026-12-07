@@ -682,3 +682,10 @@ def test_no_labelled_chat_sentence_is_taken_as_realtime():
     rows = [json.loads(line) for line in (Path(__file__).resolve().parents[2] / "eval" / "route-kind.jsonl").read_text(encoding="utf-8").splitlines() if line.strip()]
     assert not [r["query"] for r in rows if r["kind"] == "chat" and fb.looks_like_realtime(r["query"])]
     assert fb.looks_like_realtime("今天有什麼新聞") and fb.looks_like_realtime("台積電股價多少") and not fb.looks_like_realtime("我好累")
+
+
+def test_the_model_is_told_the_current_time():
+    # #126：「早安」回「系統時間是 06:42」（其實 05:34）
+    from datetime import datetime
+    msgs = fb.messages(fb.INSTRUCT, "早安", {}, [], now=datetime(2026, 12, 8, 5, 34))
+    assert "現在：2026 年 12 月 8 日（星期二）05:34" in msgs[-1]["content"]

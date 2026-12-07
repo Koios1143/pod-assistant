@@ -19,10 +19,12 @@ import time
 import unicodedata
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal, Protocol
 
 from . import overlay
+from .reminders import WEEKDAYS
 from .conversation import Exchange, estimate_tokens, history_messages, user_content
 from .enrich import taiwan_text
 from .executor import Argv, Command, Shell
@@ -164,9 +166,12 @@ def _reference_block(n: int, r: RecipeBase) -> str:
 
 def messages(
     spec: ModelSpec, query: str, context: Mapping[str, Any], references: Sequence[RecipeBase], history: Sequence[Exchange] = (),
+    now: datetime | None = None,
 ) -> list[dict[str, str]]:
-    """先前的對話放在 system 與這一句之間；放得下多少由 slot 的 context 扣掉 system、這一句與回答的上限決定。"""
-    parts = [user_content(query)]
+    """先前的對話放在 system 與這一句之間；放得下多少由 slot 的 context 扣掉 system、這一句與回答的上限決定。
+    現在的時間放在這一句後面（#126：「早安」回「系統時間是 06:42」，其實是 05:34——沒給時間，模型就編一個）。"""
+    t = now or datetime.now()
+    parts = [user_content(query), f"現在：{t.year} 年 {t.month} 月 {t.day} 日（星期{WEEKDAYS[t.weekday()]}）{t:%H:%M}"]
     ctx = context_lines(context)
     if ctx:
         parts.append("情境：\n" + "\n".join(ctx))
