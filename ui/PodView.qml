@@ -26,5 +26,7 @@ Item {
     Connections {
         target: loader.item
         function onGone() { root.gone() }
+        function onFailed() { loader.source = "PodPlaceholder.qml" }
+        ignoreUnknownSignals: true
     }
 }

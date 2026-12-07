@@ -262,7 +262,7 @@ QML 把 `eyeLight_material.emissiveFactor` 綁到同一個節點。
 
 **UI 端（2026-10-20 接上）**：
 
-- `tools/ui/gen_pod_qml.sh` 用 balsam（`--manualAnimations`）把 `assets/pod/pod.glb` 轉成 `ui/pod3d/`
+- `tools/ui/gen_pod_qml.sh` 用 balsam（`--manualAnimations`）把 `assets/pod/pod.glb` 轉成 `ui/skins/pod042/`（外觀可替換，`ui/skins/README.md`）
   （`Pod.qml`、meshes、二進位 keyframe，約 5.2 MB，進 repo；Quickshell 直接載入，不再需要 assimp）。
   每段動畫是一個 `Timeline`（`objectName` = 動畫名稱，frame 單位是毫秒）。glb 改了就重跑，輸出是固定的。
   生成後再補三件事（`tools/ui/patch_pod_qml.py`）：

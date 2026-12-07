@@ -111,6 +111,8 @@ qs -p ~/pod-assistant/ui ipc call pod summon      # 或 Super + /
 ```
 
 問「怎麼截圖」應該直接回答你的截圖快捷鍵（來自 hyprland 匯入）；問「跟我說一個笑話」會由本地模型回答。
+換外觀：`POD_SKIN=<名稱>`（`ui/skins/` 底下的目錄，預設 `pod042`；怎麼做一個見 `ui/skins/README.md`），加在啟動 UI 的那一行 `env` 後面。
+
 只想看 UI、不載入模型：
 
 ```sh
