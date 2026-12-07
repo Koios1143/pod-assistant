@@ -7,7 +7,7 @@
 （「加上模型判斷」那一行的總代價）不高於基準；動到 UI 時用測試實例（`POD_SOCKET` ＋ `--fake`）實際操作並截圖。
 
 **基準**：使用者給的基準是 18，但 2026-12-07 開始時量到的是 **27**——加入 `clipboard-image-to-jpg` 之後就是 27
-（schema/recipe.md §12「加入 clipboard-image-to-jpg 之後的評估」）。所以以實際量到的值當基準，往 18 降。目前基準：**11**（#26，低於使用者給的 18）。
+（schema/recipe.md §12「加入 clipboard-image-to-jpg 之後的評估」）。所以以實際量到的值當基準，往 18 降。目前基準：**9**（#27，低於使用者給的 18）。
 
 ---
 
@@ -285,3 +285,10 @@ answer 不會這樣（原理只在 ▸ 解說）。
   原檔不動、undo 刪輸出、`after.check` 確認輸出存在。
 - **驗證**：eval **13 → 11**（r042 Direct 正確，其他不變）；渲染出的指令在 400×300 的測試圖上執行得到 200×150；測試實例帶選取的圖片看到正確的提案；pytest 1184 passed。
 - **下一步**：ytdlp-audio（r038，會連網下載——使用者觸發並確認的指令，不是 plugin；見 P3）、pacman-upgrade（r029，sudo 只顯示）。
+
+### 2026-12-07 #27 pacman-upgrade（feat/pacman-upgrade）
+
+- **做了什麼**：`recipes/system/pacman-upgrade.toml`（command、risk sudo）：Pod 只顯示「sudo pacman -Syu」並請使用者自己在終端機執行（brain 的 sudo 規則）；
+  解說寫 -Syu 的意思、不要部分升級、更新前看 Arch News、核心／驅動更新要重開機、AUR 用 paru。沒有自動查 Arch News（要連網，屬於 P3 的 plugin）。
+- **驗證**：eval **11 → 9**（r029 Direct 正確，r028 清快取沒被搶）；測試實例：顯示完整指令與警告、沒有執行（actions.jsonl 沒有新的紀錄）；pytest 1184 passed。
+- **下一步**：ytdlp-audio（r038）。剩下的代價：r003 追問（✋ 標記）、r010、r011（情境路）、r038。
