@@ -523,3 +523,15 @@ async def test_the_refusal_reminder_is_sent_once_and_not_after_a_success(tmp_pat
     ok = Script(steps=[calls(("run_readonly", {"command": "uname -r"}), ("run_readonly", {"command": "nm-online"})), NO_MORE], finals=[ANSWER])
     await leg(tmp_path, ok).ask("kernel 版本", {}, [])
     assert all(m.get("content") != agent.RETRY for m in ok.of("final")[0]["messages"])
+
+
+async def test_a_proposal_of_a_command_already_run_becomes_an_answer():
+    from pod_assistant.fallback import Advice, ToolCall
+    from pod_assistant.protocol import Segment
+    say = (Segment(tag="report", text="最大的是 a.zip，221M。"),)
+    ran = [ToolCall("run_readonly", json.dumps({"command": "find ~/Downloads -type f | head -1"}), 40, 1.0, True)]
+    advice = Advice("propose", say, "find  ~/Downloads -type f | head -1")
+    assert agent.without_rerun_proposal(advice, ran) == Advice("answer", say, None)
+    failed = [ToolCall("run_readonly", ran[0].args, 40, 1.0, False)]
+    assert agent.without_rerun_proposal(advice, failed) == advice  # 沒跑成功：提案留著
+    assert agent.without_rerun_proposal(Advice("propose", say, "ls"), ran).kind == "propose"
