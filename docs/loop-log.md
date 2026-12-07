@@ -23,7 +23,7 @@
 4. curated recipe：~~nvidia-dgpu-status（#9 完成）~~、top-processes、~~envycontrol（demo 第 3 句，#8 完成）~~、hdmi-extend-display（CLAUDE.md 4）；
    每份都要量 eval，例句不放評估原句
 4a. ✋ command／playbook 執行前先把 `explain.concept` 整段說出來 → 提案見下方「等使用者決定」
-5. 開源準備：README 的安裝步驟、寫死的路徑（`~/llama.cpp`、`~/Blender-…`）改成可設定；不改行為的部分
+5. ~~開源準備：安裝步驟~~（#11 docs/install.md）；剩下：路徑仍寫死在 systemd unit 與 llama-swap.yaml（文件已列出要改哪裡）
 6. UI 送出 `context`（`pod-summon` 情境快照，design.md §5 已設計）：slot 現在大多靠 ask
 7. vet 的「4B 不照拒絕訊息的建議走」（CLAUDE.md 3a）：先量再說
 8. ✋ 支柱 6「thinking 或輸出時釋放鍵盤焦點」：目前 active 時 Pod 獨占鍵盤。改法會改變使用者可見行為 → 寫提案
@@ -146,3 +146,11 @@ answer 不會這樣（原理只在 ▸ 解說）。
 
 - 查了 4a：兩種行為都是 2026-10-19 定的，demo 刻意用到「先說原理」，改了是使用者可見的行為 → 寫成提案 P1，不實作。
 - **下一步**：待辦 5（開源準備：寫死的路徑）。
+
+### 2026-12-07 #11 安裝說明（docs/install-guide）
+
+- **做了什麼**：`docs/install.md`：路徑的假設（repo、llama.cpp、llama-swap 各寫在哪個設定檔）、pacman 套件與各自的用途、模型下載（`--offline` 所以要先 `-hf` 一次）、
+  tlrc 的語言設定、服務、第一次的 import／index build／wiki build（含在獨顯上另開 embedding server 的作法）、Hyprland Lua 的啟動與快捷鍵、確認方式。README 連過去。
+- **為什麼**：README 的「執行」少了模型下載與第一次建 recipe／索引，照著做 daemon 起得來但什麼都找不到。內容取自這台實際的設定（tlrc config、hyprland.lua、llama-swap.yaml）。
+- **驗證**：每個指令與路徑都對過這台的設定；**沒有在全新的機器上照做過**，文件開頭寫明。pytest 1182 passed；eval 不受影響。
+- **下一步**：待辦 6（UI 送出 context，design.md §5 已設計）——先確認協定是否已經有 `context` 欄位；有的話不算協定變更。
