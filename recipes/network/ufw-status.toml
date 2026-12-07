@@ -1,0 +1,43 @@
+schema  = 1
+id      = "ufw-status"
+kind    = "command"
+title   = "防火牆有沒有開"
+summary = "看 ufw、firewalld、nftables、iptables 這幾種防火牆服務有沒有在執行、開機會不會啟動；不需要 root"
+tags    = ["firewall", "security", "network", "status"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "防火牆現在是開著的嗎",
+  "ufw 有沒有啟用",
+  "我有開防火牆嗎",
+  "檢查防火牆狀態",
+  "電腦有防火牆嗎",
+  "is the firewall enabled",
+]
+keywords = ["防火牆", "firewall", "ufw", "firewalld", "nftables", "iptables"]
+negative = [
+  "哪個程式佔了 8080 port",
+  "網路是不是斷了",
+]
+
+# 只看服務狀態（systemctl，不需要 root）。規則的內容（ufw status）要 root，Pod 不代為執行，只告訴使用者指令。
+[run]
+shell = "n=0; for s in ufw firewalld nftables iptables; do en=$(systemctl is-enabled \"$s\" 2>/dev/null); [ -n \"$en\" ] && [ \"$en\" != not-found ] || continue; n=$((n+1)); act=$(systemctl is-active \"$s\" 2>/dev/null); case \"$act\" in active) a='開著';; *) a='沒有開';; esac; case \"$en\" in enabled) e='開機會自動啟動';; *) e='開機不會自動啟動';; esac; echo \"$s：$a（$e）\"; done; [ $n -gt 0 ] || echo '沒有找到防火牆服務（ufw、firewalld、nftables、iptables 都沒有裝）。'; command -v ufw >/dev/null && echo '要看 ufw 的規則：sudo ufw status verbose（需要 root，Pod 不代為執行）'"
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+Linux 的防火牆在核心裡（netfilter），ufw、firewalld 是管理它的前端，nftables／iptables 服務則是開機時載入規則。
+通常只會用其中一種；服務「開著」表示規則已經載入。
+規則的內容（允許哪些 port 進來）存在 root 才能讀的地方，所以要 sudo 才看得到。"""
+alternatives = [
+  { tool = "sudo ufw status verbose", when = "想看 ufw 允許、拒絕了哪些連線時" },
+  { tool = "sudo nft list ruleset", when = "想看核心裡實際的規則時" },
+]
+see_also = ["archwiki:Uncomplicated Firewall", "man:ufw(8)"]
