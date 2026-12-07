@@ -136,6 +136,14 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #112 判斷不能替選填的選項亂填（feat/optional-enum-grounded）
+
+**情境**（dry-run，檔案類）：「下載資料夾有幾個檔案」→ recent-downloads，但判斷模型填了 kind=pdf（句子沒說）；值來自模型所以一律確認，
+提案把整段 sh -c 貼進對話框。也沒回答「幾個」。（解壓縮 zip 交給模型、提 unzip，可以；「大於 1G 的檔案」走 tldr du 問 path/to/directory，沒處理。）
+**做了什麼**：`slots.accept`：選填、有固定選項的 enum，模型給的值句子裡沒提到就丟掉（只影響 recent-downloads 的 kind；兩個舊測試把「沒說也採用 best」當成正確，改成句子裡有 best）；
+recent-downloads 的標題加上總數（「共 78 個檔案，最新的：」）。
+**驗證**：dry-run：直接列出、不用確認；`--max-cost 7` 過；pytest 1446。
+
 ### 2026-12-08 #111 說自己的生活當成閒聊（feat/life-statements）
 
 **情境**：#84 的「今天要考試」3/4 被分類成任務，工具模式搜到 gtest；改分類提示會讓 route-kind 的別的句子變差（96.2% → 94.3%）。

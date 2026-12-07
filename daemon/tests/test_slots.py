@@ -111,3 +111,13 @@ level = "write"
     assert texts(asked)[-1].startswith("query:")
     again = say_of(await h.query("1 美元等於幾台幣"))
     assert any("放下那個問題" in t for t in texts(again))
+
+
+def test_an_optional_enum_value_the_sentence_never_said_is_dropped(tmp_path):
+    from pod_assistant.recipe import EnumSlot
+    from pod_assistant.slots import accept
+    slots = {"kind": EnumSlot(type="enum", choices=["pdf", "zip"])}
+    got, dropped = accept(slots, {"kind": "pdf"}, tmp_path, ["下載資料夾有幾個檔案"])
+    assert got == {} and "kind" in dropped
+    got, _ = accept(slots, {"kind": "pdf"}, tmp_path, ["最近下載的 PDF"])
+    assert got == {"kind": "pdf"}

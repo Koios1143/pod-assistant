@@ -281,7 +281,7 @@ def test_accept_runs_untrusted_values_through_the_user_reply_checks(tmp_path, ca
     (tmp_path / "logo.svg").write_text("<svg/>")
     (tmp_path / "photo.png").write_text("")
     conv = cands[0]
-    ok, dropped = slots.accept(conv.slots, {"input": "logo.svg", "width": 512, "mode": "best"}, tmp_path, ["轉 logo.svg"])
+    ok, dropped = slots.accept(conv.slots, {"input": "logo.svg", "width": 512, "mode": "best"}, tmp_path, ["轉 logo.svg，品質 best"])
     assert ok == {"input": str(tmp_path / "logo.svg"), "width": 512, "mode": "best"} and dropped == {}
     ok, dropped = slots.accept(conv.slots, {"input": "photo.png", "mode": "slow", "width": "wide"}, tmp_path, ["photo.png"])
     assert ok == {} and set(dropped) == {"input", "mode", "width"}
@@ -298,7 +298,7 @@ def test_accept_takes_free_text_values_only_from_the_users_words(tmp_path, cands
     (tmp_path / "secret.svg").write_text("<svg/>")
     (tmp_path / "ctx.svg").write_text("<svg/>")
     conv = cands[0]
-    words = slots.user_words("把 ctx.svg 轉一下", {"clipboard.text": "ssid-home", "window.cwd": str(tmp_path), "n": 3})
+    words = slots.user_words("把 ctx.svg 轉一下，用 best", {"clipboard.text": "ssid-home", "window.cwd": str(tmp_path), "n": 3})
     ok, dropped = slots.accept(conv.slots, {"input": "secret.svg", "ssid": "ssid-evil"}, tmp_path, words)
     assert ok == {} and set(dropped) == {"input", "ssid"}
     ok, dropped = slots.accept(conv.slots, {"input": "ctx.svg", "ssid": "ssid-home", "width": 512, "mode": "best"}, tmp_path, words)
