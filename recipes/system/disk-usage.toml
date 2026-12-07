@@ -1,0 +1,42 @@
+schema  = 1
+id      = "disk-usage"
+kind    = "command"
+title   = "磁碟還剩多少空間"
+summary = "列出每顆磁碟分割區的大小、已用與剩餘空間，快滿的會標出來"
+tags    = ["disk", "storage", "status"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "磁碟空間還夠嗎",
+  "硬碟快滿了嗎",
+  "還有多少容量可以用",
+  "SSD 剩幾 G",
+  "看一下各個分割區的使用量",
+  "how much disk space is left",
+]
+keywords = ["磁碟", "硬碟", "空間", "容量", "剩", "df"]
+negative = [
+  "什麼東西佔了最多空間",
+  "記憶體還剩多少",
+]
+
+# 只列 /dev/ 開頭的來源（略過 tmpfs、AppImage 的 FUSE 掛載），同一個裝置只列一次（btrfs 的子卷會在每個掛載點各出現一次）。
+[run]
+shell = "LC_ALL=C df -h --output=source,target,size,used,avail,pcent 2>/dev/null | awk 'NR > 1 && $1 ~ /^\\/dev\\// && !seen[$1]++ {p = $6 + 0; printf \"%s（%s）：共 %s，用了 %s，剩 %s（已用 %s）%s\\n\", $2, substr($1, 6), $3, $4, $5, $6, (p >= 90 ? \"　← 快滿了\" : \"\"); n++} END {if (!n) print \"找不到掛載的磁碟。\"}'"
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+df 回報的是檔案系統層級的大小：一個分割區一列。btrfs 的多個子卷共用同一個分割區的空間，所以只看一次。
+「剩」比「大小 − 已用」少一點是正常的：ext4 預設保留 5% 給 root。btrfs 的數字是估計值，精確的要用 btrfs filesystem usage。"""
+alternatives = [
+  { tool = "du -sh ~/* | sort -h", when = "想知道是哪些資料夾佔掉空間時" },
+  { tool = "sudo btrfs filesystem usage /", when = "btrfs 想看精確的分配與剩餘空間時" },
+]
+see_also = ["man:df(1)"]
