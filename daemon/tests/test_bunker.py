@@ -134,7 +134,7 @@ async def test_bunker_flow_previews_then_sends_only_on_submit(tmp_path, monkeypa
     assert [m.on for m in done if isinstance(m, Indicator)] == [True, False]
     [body] = posted
     assert "EACCES" in body["messages"][1]["content"] and "#" not in body["messages"][1]["content"].splitlines()[0]
-    assert texts(say_of(done))[:2] == ["report:以下是地堡（遠端 AI）的回答，未經確認。", "report:列出權限。"]
+    assert texts(say_of(done))[:1] == ["report:列出權限。"] and say_of(done).segments[0].source == "bunker"
     assert option_ids(say_of(done))[0] == "run"  # 地堡的指令一樣要使用者確認
     assert h.routing()[-1]["outcome"] == {"kind": "bunker", "chars": len(body["messages"][1]["content"])}
     assert "EACCES" not in json.dumps(h.routing()[-1], ensure_ascii=False)  # 不記內容

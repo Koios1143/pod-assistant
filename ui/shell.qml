@@ -80,6 +80,7 @@ Scope {
 
     readonly property var current: segments[segIndex]
     readonly property var tagNames: ({ report: "報告", proposal: "提案", alert: "警告", query: "詢問" })
+    readonly property var sourceNames: ({ model: "本地模型・未經確認", bunker: "地堡・未經確認" })
     readonly property string statusLine: client.up ? "" : "警告：無法連線到 daemon。請先在終端機執行 uv run --project ~/pod-assistant/daemon pod-dev serve"
     readonly property bool lineDone: current !== undefined && shown >= current.text.length
 
@@ -226,7 +227,9 @@ Scope {
             else if (e.who === "choice")
                 rows.push('<p><font color="' + Theme.muted + '">▸ ' + esc(e.text) + "</font></p>");
             else for (const g of e.segments)
-                rows.push('<p><font color="' + (g.tag === "alert" ? Theme.alert : Theme.accent) + '">' + (tagNames[g.tag] || g.tag) + "：</font>" + esc(g.text) + "</p>");
+                rows.push('<p><font color="' + (g.tag === "alert" ? Theme.alert : Theme.accent) + '">' + (tagNames[g.tag] || g.tag) + "</font>"
+                    + (sourceNames[g.source] ? '<font color="' + Theme.muted + '">〔' + sourceNames[g.source] + "〕</font>" : "")
+                    + '<font color="' + (g.tag === "alert" ? Theme.alert : Theme.accent) + '">：</font>' + esc(g.text) + "</p>");
         }
         return rows.join("");
     }
@@ -495,6 +498,7 @@ Scope {
                 busy: root.phase === "busy"
                 statusLine: root.statusLine
                 prefix: root.current ? root.tagNames[root.current.tag] : ""
+                sourceNote: root.current ? (root.sourceNames[root.current.source] || "") : ""
                 shownText: root.current ? root.current.text.substring(0, root.shown) : ""
                 lineDone: root.lineDone
                 options: root.phase === "options" ? root.options : []

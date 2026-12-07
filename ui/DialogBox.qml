@@ -5,6 +5,7 @@ Item {
     id: root
 
     property string prefix: ""          // e.g. "報告"
+    property string sourceNote: ""      // who wrote the segment when it is not Pod itself, e.g. "本地模型・未經確認"
     property string shownText: ""
     property bool lineDone: false       // whole segment visible
     property bool inputMode: false
@@ -30,6 +31,10 @@ Item {
         return m ? esc(m[1]) + '<font face="' + Theme.mono + '">' + esc(m[2]) + "</font>" : esc(s)
     }
     function clearInput() { input.text = "" }
+    // Small and muted beside the prefix, so the answer still starts on the first line (design.md §4.5).
+    function note() {
+        return sourceNote === "" ? "" : '<span style="font-size:14px"><font color="' + Theme.muted + '">〔' + esc(sourceNote) + "〕</font></span>"
+    }
 
     Rectangle {
         anchors.fill: parent
@@ -55,7 +60,7 @@ Item {
             font.family: Theme.face; font.pixelSize: 20; lineHeight: 1.3
             color: Theme.ink
             text: root.statusLine !== "" ? root.esc(root.statusLine)
-                : (root.busy ? "…" : root.esc(root.prefix + "：") + root.styled(root.shownText))
+                : (root.busy ? "…" : root.esc(root.prefix) + root.note() + root.esc("：") + root.styled(root.shownText))
         }
 
         Column {
