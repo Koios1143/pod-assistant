@@ -1,0 +1,85 @@
+schema  = 1
+id      = "network/connection-status"
+kind    = "command"
+title   = "目前的網路連線"
+summary = "看現在連到哪個 Wi-Fi、訊號多強、有線網路有沒有接上、IP 位址，以及連不連得到網際網路"
+tags    = ["network", "wifi", "status", "ip"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "現在連的是哪一個無線網路",
+  "我連的是哪個網路",
+  "目前的網路連線狀態",
+  "有沒有連上網路",
+  "我的 IP 是多少",
+  "有線網路有接上嗎",
+  "網路現在通不通",
+  "which network am I connected to",
+]
+keywords = ["連到", "哪個", "網路", "連線", "ip", "有線", "訊號"]
+negative = [
+  "我連不上 WiFi",
+  "WiFi 一直斷線",
+]
+
+[requires]
+cmd = ["nmcli"]
+pkg = ["networkmanager"]
+
+# 2026-12-07：使用者問「目前我連接到哪個 WiFi」被配到 wifi-diagnose（故障診斷），「目前我連到哪個網路」交給模型，
+# 模型寫了 nmcli 不支援的欄位、失敗後說成「沒有有效的 Wi-Fi 連線」。這份只讀狀態：
+# nmcli device status 找 Wi-Fi 與有線的介面；Wi-Fi 的 SSID 與訊號從快取的掃描結果讀（--rescan no，不重新掃描）；
+# IP 從 ip addr；最後 NetworkManager 的連線檢查（full／limited／portal／none）。nmcli -t 把名稱裡的 : 寫成 \:。
+[run]
+shell = '''
+n=0
+while IFS=: read -r dev type state conn; do
+  conn=$(printf '%s' "$conn" | tr '\001' ':')
+  case "$type" in wifi) kind='Wi-Fi';; ethernet) kind='有線網路';; *) continue;; esac
+  case "$dev" in veth*|docker*|br-*|virbr*|vnet*|tap*) continue;; esac   # 容器、虛擬機的虛擬介面
+  [ "$state" = unmanaged ] && continue
+  n=$((n + 1))
+  case "$state" in
+    connected*)
+      ip=$(ip -4 -o addr show dev "$dev" 2>/dev/null | awk '{print $4}' | head -1)
+      ssid=; sig=
+      if [ "$type" = wifi ]; then
+        line=$(LC_ALL=C nmcli -t -f ACTIVE,SIGNAL,SSID dev wifi list ifname "$dev" --rescan no 2>/dev/null | sed 's/\\:/:/g' | sed -n 's/^yes:\([0-9]*\):\(.*\)$/\1:\2/p' | head -1)
+        sig=${line%%:*}; ssid=${line#*:}
+      fi
+      echo "$kind（$dev）：已連上「${ssid:-$conn}」${sig:+，訊號 $sig%}${ip:+，IP ${ip%/*}}";;
+    connecting*) echo "$kind（$dev）：正在連線「$conn」";;
+    unavailable) if [ "$type" = ethernet ]; then echo "$kind（$dev）：沒有接上網路線"; else echo "$kind（$dev）：無法使用（Wi-Fi 可能被關掉了）"; fi;;
+    *) echo "$kind（$dev）：沒有連線";;
+  esac
+done <<NM
+$(LC_ALL=C nmcli -t -f DEVICE,TYPE,STATE,CONNECTION device status 2>/dev/null | sed 's/\\:/\x01/g')
+NM
+[ "$n" -gt 0 ] || echo '找不到 Wi-Fi 或有線網路的介面（NetworkManager 沒有在管理它們）。'
+case "$(LC_ALL=C nmcli -t -f CONNECTIVITY general 2>/dev/null)" in
+  full) echo '網際網路：連得到';;
+  limited) echo '網際網路：連到區域網路，但出不去（可能要登入網頁，或 DNS、路由有問題）';;
+  portal) echo '網際網路：要先在瀏覽器登入（captive portal）';;
+  none) echo '網際網路：連不到';;
+  *) echo '網際網路：NetworkManager 沒有檢查（連線檢查可能關掉了）';;
+esac
+'''
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+NetworkManager 管理這台的網路介面：nmcli device status 列出每個介面（wlan0 是 Wi-Fi、enp… 是有線）與它現在的狀態、用的連線設定。
+連線設定的名稱通常就是 Wi-Fi 的名稱（SSID），但可以不一樣，所以 SSID 與訊號強度另外從 Wi-Fi 的掃描結果讀。
+「網際網路」那一行是 NetworkManager 定期連一個檢查網址的結果：limited 表示連到路由器但出不去，portal 表示要先登入網頁（學校、咖啡店常見）。"""
+args = { "--rescan" = "no：用上次掃描的結果，不重新掃描（掃描要幾秒，也會短暫影響連線）" }
+alternatives = [
+  { tool = "ip addr", when = "想看所有介面的完整位址（含 IPv6）時" },
+  { tool = "nmtui", when = "想用選單切換 Wi-Fi 時（終端機裡的介面）" },
+]
+see_also = ["man:nmcli", "archwiki:NetworkManager"]
