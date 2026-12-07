@@ -1,0 +1,47 @@
+schema  = 1
+id      = "brightness-set"
+kind    = "command"
+title   = "把螢幕亮度調到指定的大小"
+summary = "把筆電螢幕的背光亮度設成百分之幾（brightnessctl）"
+tags    = ["display", "brightness", "backlight"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "螢幕亮度調到 50",
+  "亮度調到 30%",
+  "把亮度設成一半",
+  "螢幕亮度 80 就好",
+  "背光調到 40",
+  "set brightness to 60 percent",
+]
+keywords = ["亮度", "背光", "brightness"]
+
+[requires]
+cmd = ["brightnessctl"]
+pkg = ["brightnessctl"]
+
+[slots.level]
+type     = "int"
+required = true
+ask      = "要調到百分之幾？（5–100）"
+
+[run]
+argv = ["brightnessctl", "--min-value=5%", "set", "{level}%"]
+
+[risk]
+level = "write"
+confirm = "never"   # 可逆、無害，像按亮度鍵；slot 值來自模型時規則仍會確認（schema §5）
+
+[after]
+say = [{ tag = "report", text = "亮度已調到 {level}%。" }]
+
+[explain]
+concept = """
+筆電螢幕的亮度是 /sys/class/backlight 底下的背光裝置；brightnessctl 透過 systemd-logind 設定它，不需要 root。
+Wayland 上 xrandr --brightness 沒有作用（它只改 X 的色彩，不是背光）。"""
+args = { "--min-value=5%" = "最低不低於 5%，避免打成 0 把螢幕整個關黑", "set" = "設定亮度；50% 是絕對值，10%- 和 +10% 是調暗、調亮" }
+see_also = ["archwiki:Backlight", "tldr:brightnessctl"]

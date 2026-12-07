@@ -1383,7 +1383,7 @@ LLM 不只在使用者發問時才出現；匯入和更新 recipe 時也會用�
 - 執行端（`brain.py`、2026-10-19）對本文件沒寫清楚的地方採以下解讀：
   - slot：只有 `required = true` 的 slot 會 ask；選填的 slot（例如 svg-to-png 的 width）只從句子、情境、default 取值
   - 句子抽取（不用 LLM）：存在的路徑（有 glob 的 slot 要符合 glob；沒有 glob 的只在 recipe 只有一個 path slot 時採用）、
-    唯一的 int slot 配上句子裡唯一的整數、句子裡逐字出現且唯一的 enum 選項
+    唯一的 int slot 配上句子裡唯一的整數（沒有阿拉伯數字時，接受「到／成／為／是」後面唯一的中文數字，「一半」= 50；回答 int slot 時也接受整句中文數字，2026-12-07 #68）、句子裡逐字出現且唯一的 enum 選項
   - 相對路徑以情境的 `window.cwd` 為準，沒有就用家目錄；指令也在同一個目錄執行
   - 有 glob 的 path slot，回答的檔案必須存在並符合 glob，否則警告並再問一次；沒有 glob 的不檢查
   - `choices_cmd` 的 enum：選項只是建議，任何非空字串都接受（WiFi 的 SSID 可能掃不到）。目前不執行 `choices_cmd`
