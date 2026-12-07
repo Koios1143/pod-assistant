@@ -324,6 +324,10 @@ label = "現在截圖"
 run   = { argv = ["hyprctl", "dispatch", "exec", "..."], risk = "read" }
 ```
 
+`on_request = true`（選填，預設 false，2026-12-07）：使用者直接下指令（「大聲一點」，不是「怎麼調高音量」）時不先問、直接執行 offer，
+回「已〈label〉。（快捷鍵：〈keys〉）」。只在 trust 是 curated／config、風險是 write、沒有 slot 值來自模型判斷時生效（`brain.runs_on_request`）；
+只給像按下快捷鍵一樣可逆、不需要先把 Pod 移開的動作（design.md §4.5「要求就做」）。
+
 ---
 
 ## 10. trust 與晉升

@@ -271,6 +271,20 @@ BUNKER_DRAFT = "要送給地堡的內容在旁邊的視窗，已遮蔽個人資�
 
 
 
+QUESTION = re.compile(r"[?？嗎呢]|怎麼|怎樣|如何|要按|按什麼|快捷鍵|是什麼|哪個|哪裡|為什麼|可以.*嗎|能不能|會不會|教我")
+
+
+def runs_on_request(r: AnswerRecipe, task: Task) -> bool:
+    """句子是直接下指令（「大聲一點」「下一首」），不是問怎麼做（「怎麼調高音量」「調高音量要按什麼」）時，
+    answer 的 offer 直接執行。只限：offer 寫了 on_request、自己設定或 curated 的 recipe（imported／draft 一律確認）、offer 的風險是 write
+    （system 的鎖定、登出、電源選單照樣確認；sudo 不執行）、沒有 slot 值來自模型的判斷——和按下那個快捷鍵一樣。"""
+    offer = r.answer.offer
+    return (
+        offer is not None and offer.on_request and offer.run.risk == "write" and r.trust in ("config", "curated")
+        and not task.judged and QUESTION.search(task.query) is None
+    )
+
+
 def _offer_note(turn: str, state: TaskState, explain: Explain | None, commands: tuple[Command, ...] = ()) -> TaskState:
     """自動執行完、沒有後續時，原理放在結果後面的「▸ 解說」（design.md §4.5，2026-12-07 使用者決定 P1）。"""
     if isinstance(state, Idle) and explain is not None and (explain.concept or explain.see_also):
@@ -645,7 +659,7 @@ class RouterBrain:
         task = Task(recipe, q.text, ctx, values, from_judge | (seed_judged & given.keys()))
         missing = [c for c in recipe.requires.cmd if not self.executor.has_command(c)]
         if isinstance(recipe, AnswerRecipe):
-            return self._answer(turn, reply, task, recipe, missing)
+            return await self._answer(turn, reply, task, recipe, missing)
         if missing:
             reply.add("report", _install_line(recipe, missing))
             return Idle()
@@ -738,10 +752,12 @@ class RouterBrain:
                 return None
 
 
-    def _answer(self, turn: str, reply: Reply, task: Task, r: AnswerRecipe, missing: list[str]) -> TaskState:
+    async def _answer(self, turn: str, reply: Reply, task: Task, r: AnswerRecipe, missing: list[str]) -> TaskState:
         scope = {**r.answer.data, **task.values}
-        reply.says(r.answer.say, scope)
         offer = r.answer.offer
+        if offer is not None and not missing and runs_on_request(r, task):
+            return await self._run_offer(reply, task, r, scope)
+        reply.says(r.answer.say, scope)
         if offer is None:
             if r.explain and (r.explain.concept or r.explain.see_also):
                 return AwaitingChoice(turn, AnswerNote(r.explain))
@@ -756,6 +772,21 @@ class RouterBrain:
         reply.add("proposal", f"要{offer.label}嗎？")
         return AwaitingChoice(turn, Proposal(task, cmds, offer.run.risk, explain=r.explain))
 
+
+    async def _run_offer(self, reply: Reply, task: Task, r: AnswerRecipe, scope: Scope) -> TaskState:
+        """「大聲一點」：直接要它做，就做，再順便說快捷鍵（design.md §4.5「要求就做」）。"""
+        offer = r.answer.offer
+        assert offer is not None
+        cmd = actions.command(offer.run, scope)
+        cwd = base_dir(task.context)
+        result = await self._run(cmd, cwd, DEFAULT_TIMEOUT)
+        self._log_action(r.id, r.trust, task.query, cmd, cwd, result, offer.run.risk, None)
+        if not result.ok:
+            self._failure(reply, "say", result)
+            return Idle()
+        keys = scope.get("keys")
+        reply.add("report", f"已{offer.label}。" + (f"（快捷鍵：{keys}）" if isinstance(keys, str) and keys else ""))
+        return Idle()
 
     async def _command(self, turn: str, reply: Reply, task: Task) -> TaskState:
         r = task.recipe
