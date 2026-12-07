@@ -34,6 +34,7 @@
 12. ✋ 外觀可替換（Pod 042 為預設）→ 寫提案
 13. ✋ recipe 的提案顯示整段 shell（clipboard-* 兩份都有幾百字的指令）；改成先顯示 summary、▸ 解說 才看完整指令 → 使用者可見行為，寫提案
 14. ✋ §13 增補是否進 router、全部跑完（schema/recipe.md「待決定」）
+14a. 評估資料裡還沒寫、唯讀、常問的 recipe：~~disk-usage（#18）~~、systemd-failed-units（r053）、fact/gpu（r014）、port-owner（r033）、ufw-status（r052）、pacman-installed-check（r032）
 15. ✋ r003（追問）、r040（soffice 是否收進標記二）→ 動到 eval 標記
 
 ---
@@ -211,3 +212,10 @@ answer 不會這樣（原理只在 ▸ 解說）。
   把 r019（另一份還沒寫的 recipe）搶走（代價 25）；換掉 title 讓判斷改選 kscreen-doctor（28）。逐句算 cosine 找到原因後修正。pytest 1184 passed；測試實例端到端看過回答與選項。
 - **下一步**：CLAUDE.md 4 的 curated recipe 都寫完了。待辦還剩：P1（✋）、其他 ✋ 提案；可以做的：寫 ✋ 項目的提案（plugin 架構、焦點釋放、完整對話 log、外觀替換、地堡），
   或繼續補評估資料裡「尚未寫」的 recipe（先看哪些句子最常見）。
+
+### 2026-12-07 #18 disk-usage（feat/disk-usage）
+
+- **做了什麼**：`recipes/system/disk-usage.toml`（command、read）：`df` 只取 /dev/ 開頭的來源、同一裝置只列一次（btrfs 子卷不重複），≥90% 標「快滿了」。
+- **為什麼**：r026；「磁碟還剩多少」是日常問題。這台 / 是 85%（32G 剩），接近 loop 的 15GB 下限的兩倍。
+- **驗證**：eval 22（r026 Direct 正確；r027「什麼東西佔了最多空間」沒被搶）；pytest 1184 passed。
+- **下一步**：systemd-failed-units（r053）。
