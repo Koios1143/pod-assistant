@@ -1,0 +1,46 @@
+schema  = 1
+id      = "cursor-size"
+kind    = "command"
+title   = "調整滑鼠游標大小"
+summary = "用 hyprctl setcursor 把滑鼠游標改成指定的大小（這次登入有效）"
+tags    = ["display", "cursor", "hyprland", "accessibility"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "把滑鼠游標調大",
+  "游標大小改成 32",
+  "滑鼠指標太小了",
+  "cursor size 48",
+]
+keywords = ["游標", "滑鼠指標", "cursor"]
+
+[requires]
+cmd = ["hyprctl"]
+pkg = ["hyprland"]
+
+[slots.size]
+type     = "int"
+required = true
+ask      = "要多大？（現在多半是 24；32、48 會明顯變大）"
+
+# 2026-12-08 #85：模型說「Hyprland 本身不提供」並建議 paru -S hyprcursor；其實 hyprctl setcursor 主題 大小 就可以。
+# daemon 的環境沒有 XCURSOR_THEME，所以主題沒有環境變數時從 gsettings 取（提案會顯示完整指令，寫成一行好讀）。
+[run]
+shell = '''hyprctl setcursor "${XCURSOR_THEME:-$(gsettings get org.gnome.desktop.interface cursor-theme | tr -d "'")}" {size}'''
+
+[risk]
+level = "write"
+
+[after]
+say = [{ tag = "report", text = "游標改成 {size} 了（這次登入有效）。要一直這樣，把 hyprland.lua 的 XCURSOR_SIZE、HYPRCURSOR_SIZE 改成 {size}。" }]
+
+[explain]
+concept = """
+Hyprland 的游標由主題和大小決定：hyprctl setcursor 主題 大小 立刻生效，但重新登入後回到設定檔裡的值。
+設定檔（~/.config/hypr/hyprland.lua）用環境變數 XCURSOR_THEME／XCURSOR_SIZE（X 與 GTK 程式）和 HYPRCURSOR_SIZE（Hyprland 自己）。
+GTK 程式另外看 gsettings 的 cursor-size。"""
+see_also = ["archwiki:Cursor themes", "tldr:hyprctl"]

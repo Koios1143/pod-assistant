@@ -10,6 +10,6 @@
 {"id": "s68d", "query": "亮度", "intent": "fact", "expect": "none", "note": "模型把 Hyprland 的 sdrBrightness 當成螢幕亮度；要一份亮度狀態的 read recipe"}
 {"id": "s80a", "query": "xdotool 怎麼模擬按鍵", "intent": "howto", "expect": "none", "note": "#80 前：問「請提供 Hello world」、說明寫「trust 是 imported…這一步還沒有實作」；現在「要填什麼？（範例是…）」＋白話說明＋X11 工具在 Wayland 的警告"}
 {"id": "s85a", "query": "怎麼讓 Pod 開機自動啟動", "intent": "howto", "expect": "pod/autostart", "note": "#85 前：`which systemd` 回沒有安裝 → 「查不到 systemd」＋反問；之後「要自己寫 /etc/systemd/system/pod-assistant.service」"}
-{"id": "s85b", "query": "把滑鼠游標調大", "intent": "do", "expect": "none", "note": "模型說 Hyprland 不提供（其實有 hyprctl setcursor）、建議 paru -S hyprcursor；#85 修了「遊標／窗體管理器」"}
+{"id": "s85b", "query": "把滑鼠游標調大", "intent": "do", "expect": "cursor-size", "note": "模型說 Hyprland 不提供（其實有 hyprctl setcursor）、建議 paru -S hyprcursor；#85 修了「遊標／窗體管理器」"}
 {"id": "s85c", "query": "哪個資料夾最佔空間", "intent": "fact", "expect": "disk-usage-top", "note": "du -sh /home/* 只得到 /home/koios 148G，沒幫助；要家目錄底下一層"}
 {"id": "s85d", "query": "桌布在哪裡設定", "intent": "howto", "expect": "none", "note": "被帶到 Hyprland 快捷鍵的設定檔；桌布是 hyprpaper"}

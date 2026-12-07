@@ -100,6 +100,16 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #87 cursor-size（feat/cursor-size）
+
+**情境**：#85 的「把滑鼠游標調大」→ 模型說 Hyprland 不提供、建議 `paru -S hyprcursor`（sudo，只能複製）。其實 `hyprctl setcursor 主題 大小` 就可以。
+**做了什麼**：curated write `recipes/display/cursor-size.toml`：`hyprctl setcursor "${XCURSOR_THEME:-$(gsettings … cursor-theme)}" {size}`
+（daemon 的環境沒有 XCURSOR_THEME，從 gsettings 取；寫成一行，提案顯示的指令才看得懂）；照常確認（數字打太大游標會很難用）；
+after 說只對這次登入有效、要永久改 hyprland.lua 的 XCURSOR_SIZE／HYPRCURSOR_SIZE。
+**驗證**：dry-run：「把滑鼠游標調大」→ 問大小 → 提案（取消）；「游標大小改成三十二」直接帶 32（#68 的中文數字）；指令展開用 echo 確認是 nier 的主題；
+eval 逐句不變、7；pytest 1372。沒有實際改游標。
+**下一步**：桌布（hyprpaper）；dry-run 時提案的 shell 很長的 recipe 可以檢查一遍（可讀性）。
+
 ### 2026-12-08 #86 disk-usage-top（feat/disk-usage-top）
 
 **情境**：#85 的「哪個資料夾最佔空間」→ 模型跑 `du -sh /home/*`，只得到「/home/koios 148G」；r027「什麼東西佔了最多空間」指向還沒寫的 disk-usage-top。
