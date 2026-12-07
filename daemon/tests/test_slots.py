@@ -121,3 +121,12 @@ def test_an_optional_enum_value_the_sentence_never_said_is_dropped(tmp_path):
     assert got == {} and "kind" in dropped
     got, _ = accept(slots, {"kind": "pdf"}, tmp_path, ["最近下載的 PDF"])
     assert got == {"kind": "pdf"}
+
+
+@pytest.mark.parametrize("text, n", [("換到工作區五", 5), ("跳到第三個桌面", 3), ("音量調到五十", 50)])
+def test_a_chinese_number_after_a_noun_is_read(text, n):
+    # #132：「換到工作區五」問「要切到第幾個工作區？」
+    from pod_assistant.recipe import IntSlot
+    from pod_assistant.slots import prefill
+    slots = {"n": IntSlot(type="int", required=True, ask="幾？")}
+    assert prefill(slots, {}, text, {})[0].get("n") == n

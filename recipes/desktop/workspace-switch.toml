@@ -1,0 +1,47 @@
+schema  = 1
+id      = "desktop/workspace-switch"
+kind    = "command"
+title   = "切換到某個工作區"
+summary = "切換到指定編號的工作區（和按 Super + 數字一樣）"
+tags    = ["hyprland", "workspace"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "切到工作區 3",
+  "跳到第 2 個桌面",
+  "換到工作區五",
+  "去工作區 1",
+  "switch to workspace 4",
+]
+keywords = ["切到", "切換", "跳到", "工作區", "workspace"]
+negative = ["我有幾個工作區", "把視窗移到工作區 2"]
+
+[requires]
+cmd = ["hyprctl"]
+pkg = ["hyprland"]
+
+[slots.n]
+type     = "int"
+required = true
+ask      = "要切到第幾個工作區？（1 到 10）"
+
+# 2026-12-08 #132：之前接到 hyprland 匯入的 bind（Super + 1…0），只說快捷鍵、沒有切換。值是 1–10 的整數，放進 Lua 字串是安全的
+[run]
+argv = ["hyprctl", "dispatch", "hl.dsp.focus({workspace = {n}})"]
+
+[risk]
+level   = "write"
+confirm = "never"   # 和按 Super + 數字一樣，切錯了再切回來就好
+
+[after]
+say = [{ tag = "report", text = "切到工作區 {n} 了。（快捷鍵：Super + {n}）" }]
+
+[explain]
+concept = """
+hyprctl dispatch 讓 Hyprland 執行一個動作，和按快捷鍵一樣；這台的設定檔是 Lua，所以動作寫成 hl.dsp.focus({ workspace = 3 })。
+工作區 10 的快捷鍵是 Super + 0。"""
+see_also = ["archwiki:Hyprland"]

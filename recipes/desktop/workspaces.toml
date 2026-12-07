@@ -1,0 +1,54 @@
+schema  = 1
+id      = "desktop/workspaces"
+kind    = "command"
+title   = "有幾個工作區、各有哪些視窗"
+summary = "列出 Hyprland 目前有視窗的工作區、各有幾個視窗與視窗名稱，標出現在在哪一個"
+tags    = ["hyprland", "workspace", "status"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "我有幾個工作區",
+  "工作區 3 開了什麼",
+  "現在在哪個工作區",
+  "每個桌面開了哪些視窗",
+  "list my workspaces",
+]
+keywords = ["工作區", "桌面", "workspace", "視窗"]
+negative = ["切到工作區 3", "把視窗移到工作區 2"]
+
+[requires]
+cmd = ["hyprctl", "python3"]
+pkg = ["hyprland", "python"]
+
+# 2026-12-08 #132：工具模式在沙箱裡看不到 Hyprland（SANDBOX_BLIND），9.9 秒只說「目前在工作區 2」
+[run]
+shell = '''hyprctl workspaces -j > /dev/null 2>&1 || { echo "問不到 Hyprland（不是在 Hyprland 裡執行？）"; exit 0; }; python3 -c '
+import json, subprocess
+run = lambda *a: json.loads(subprocess.run(["hyprctl", *a, "-j"], capture_output=True, text=True).stdout)
+spaces = sorted((w for w in run("workspaces") if w["id"] > 0), key=lambda w: w["id"])
+active = run("activeworkspace")["id"]
+clients = run("clients")
+print("有 %d 個工作區有東西，現在在工作區 %d：" % (len(spaces), active))
+for w in spaces:
+    titles = [c["title"] or c["class"] for c in clients if c["workspace"]["id"] == w["id"]]
+    shown = "、".join(t[:30] for t in titles[:3]) + ("…等 %d 個" % len(titles) if len(titles) > 3 else "")
+    print("  %s工作區 %d：%d 個視窗（%s）" % ("▸ " if w["id"] == active else "", w["id"], w["windows"], shown or "空的"))
+print("沒列出的工作區是空的（Hyprland 只保留有視窗的）；切換說「切到工作區 3」")
+' '''
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+Hyprland 的工作區是動態的：有視窗才存在，切過去才建立，最後一個視窗關掉就消失，所以「有幾個」指的是現在有視窗的。
+Super + 數字 切換；Super + Shift + 數字 把目前的視窗搬過去。"""
+alternatives = [
+  { tool = "hyprctl workspaces", when = "想看每個工作區的完整資訊（螢幕、全螢幕狀態）" },
+  { tool = "hyprctl clients", when = "想看每個視窗的 class、位置、大小" },
+]
+see_also = ["archwiki:Hyprland"]
