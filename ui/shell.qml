@@ -55,6 +55,7 @@ Scope {
             fly.to = 1; fly.restart();
             break;
         case "leaving":
+            log = []; logOpen = false; logPanel.reset();
             client.dismiss();
             pod.leave();
             break;
@@ -112,6 +113,7 @@ Scope {
         focusTimer.restart();
     }
     function onSay(t, segs, opts) {
+        logAdd({ who: "pod", segments: segs });
         turn = t; segments = segs; options = opts; optionIndex = 0;
         segIndex = 0; shown = 0; phase = "typing";
         if (mode === "active" || mode === "away") typer.restart();
@@ -136,6 +138,7 @@ Scope {
     }
     function choose() {
         const id = options[optionIndex].id;
+        logAdd({ who: "choice", text: options[optionIndex].label });
         if (id === "run" || id === "confirm") pod.confirm();
         client.choose(turn, id);
         options = []; phase = "busy";
@@ -160,6 +163,7 @@ Scope {
         }
     }
     function submit(text) {
+        logAdd({ who: "user", text: text });
         client.query(text, summonContext);
         box.clearInput();
         phase = "busy";
@@ -190,15 +194,42 @@ Scope {
     // gives it back. Hyprland only hands an OnDemand layer the keyboard when it maps (2026-12-07:
     // switching Exclusive → OnDemand on a mapped window drops focus), so a summon maps it again.
     property bool remapping: false
-    readonly property bool focused: stage.Window.active
+    readonly property bool focused: stage.Window.active || logPanel.focused
+    // Opening or closing the log moves the keyboard between our own windows; the box loses it a moment
+    // before the panel gets it, so blur waits a tick.
     onFocusedChanged: {
         if (focused) send("focus");
-        else if (!remapping) send("blur");
+        else if (!remapping) Qt.callLater(() => { if (!focused && !remapping) send("blur"); });
     }
     function takeKeyboard() {
         remapping = true;
         Qt.callLater(() => { remapping = false; focusTimer.restart(); });
     }
+    // The full log of this summon (pillar 8, proposals.md P4): what the UI sent and was told, kept in
+    // memory and dropped on Esc like the daemon's conversation (§4.7). Ctrl+L or `ipc call pod log`.
+    property var log: []
+    property bool logOpen: false
+    function logAdd(entry) { log = log.concat([entry]); }
+    function toggleLog() {
+        if (mode !== "active" && mode !== "away") return;
+        logOpen = !logOpen;
+        if (!logOpen) takeKeyboard();
+    }
+    function esc(s) { return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\n/g, "<br>"); }
+    readonly property string logText: {
+        if (log.length === 0) return '<p><font color="' + Theme.muted + '">這次叫出 Pod 之後還沒有對話。</font></p>';
+        const rows = [];
+        for (const e of log) {
+            if (e.who === "user")
+                rows.push('<p style="margin-top:14px"><font color="' + Theme.muted + '">你：</font>' + esc(e.text) + "</p>");
+            else if (e.who === "choice")
+                rows.push('<p><font color="' + Theme.muted + '">▸ ' + esc(e.text) + "</font></p>");
+            else for (const g of e.segments)
+                rows.push('<p><font color="' + (g.tag === "alert" ? Theme.alert : Theme.accent) + '">' + (tagNames[g.tag] || g.tag) + "：</font>" + esc(g.text) + "</p>");
+        }
+        return rows.join("");
+    }
+
     // 1 normally, translucent while away: still readable, clearly not waiting for keys.
     readonly property real presence: mode === "away" ? 0.6 : 1
 
@@ -253,6 +284,7 @@ Scope {
         function dock(): void { root.send("dock"); }
         function dismiss(): void { root.send("dismiss"); }
         function uiState(): string { return root.mode; }
+        function log(): void { root.toggleLog(); }
         // Dev only: whether the dialog box holds the keyboard.
         function hasKeyboard(): bool { return root.focused; }
         // Dev only: send a query as if typed, and show the context that goes with it.
@@ -370,6 +402,7 @@ Scope {
             focus: true
 
             Keys.onEscapePressed: root.send("dismiss")
+            Shortcut { sequence: "Ctrl+L"; onActivated: root.toggleLog() }
             Keys.onPressed: event => {
                 if (root.phase === "input") return;
                 const k = event.key;
@@ -401,5 +434,16 @@ Scope {
                 onEscaped: root.send("dismiss")
             }
         }
+    }
+
+    PodPanel {
+        id: logPanel
+        screen: win.screen
+        visible: root.logOpen && (root.mode === "active" || root.mode === "away")
+        title: "這次的對話（Ctrl+L 關閉）"
+        body: root.logText
+        presence: root.presence
+        onDismissed: root.toggleLog()
+        Shortcut { sequence: "Ctrl+L"; onActivated: root.toggleLog() }
     }
 }
