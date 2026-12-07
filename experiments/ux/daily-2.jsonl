@@ -33,3 +33,9 @@
 {"id": "d233", "query": "早安", "intent": "chat", "expect": "none", "note": "#126 回「早晨，系統時間是 06:42」（其實 05:34，模型編的）；提示加上現在時間後 2/2 不再說錯的時間"}
 {"id": "d234", "query": "幫我開 spotify", "intent": "do", "expect": "none", "note": "#126 看到的：沒裝，提 paru -S spotify、說要 root（paru 自己會叫 sudo 要密碼，ROOT 刻意收它，不是錯）"}
 {"id": "d235", "query": "藍牙耳機連不上", "intent": "diagnose", "expect": "bluetooth/bluetooth-diagnose", "note": "#126 0.1 秒，可以"}
+{"id": "d236", "query": "麥克風是不是靜音", "intent": "fact", "expect": "audio/mic-status", "note": "#127 之前直接按了麥克風靜音鍵（切換）"}
+{"id": "d237", "query": "麥克風有開嗎", "intent": "fact", "expect": "audio/mic-status", "note": "#127"}
+{"id": "d238", "query": "把麥克風靜音", "intent": "do", "expect": "hyprland-bind/mic-mute", "note": "#127 照舊直接切換"}
+{"id": "d239", "query": "幫我查 docker 有沒有在跑", "intent": "fact", "expect": "none", "note": "#127 看到的：先說「沒有執行中的容器」又說「查不到」，自相矛盾"}
+{"id": "d240", "query": "我有幾個工作區", "intent": "fact", "expect": "none", "note": "#127 看到的：hyprctl 在沙箱裡查不到，請使用者自己跑"}
+{"id": "d241", "query": "怎麼看系統的錯誤 log", "intent": "howto", "expect": "none", "note": "#127 看到的：模型給 journalctl -u <service_name> 佔位；應該是 journalctl -p err -b"}

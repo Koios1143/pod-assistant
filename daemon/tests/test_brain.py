@@ -770,6 +770,14 @@ async def test_a_how_to_question_still_explains_and_asks(tmp_path):
     assert texts(say) == ["report:調高音量的快捷鍵是 音量增加鍵。", "proposal:要調高音量嗎？"] and h.executor.calls == []
 
 
+@pytest.mark.parametrize("query", ["大聲是不是開著", "大聲有沒有開"])
+async def test_a_status_question_does_not_press_the_key(tmp_path, query):
+    # #127：「麥克風是不是靜音」直接按了麥克風靜音鍵（切換）
+    h = Harness(tmp_path, FakeExecutor(), DIRECT, texts=[VOLUME])
+    await h.query(query)
+    assert h.executor.calls == []
+
+
 async def test_without_on_request_a_request_is_still_a_proposal(tmp_path):
     h = Harness(tmp_path, FakeExecutor(), DIRECT)
     say = say_of(await h.query("截圖"))
