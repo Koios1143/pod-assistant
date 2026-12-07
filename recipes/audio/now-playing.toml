@@ -1,0 +1,42 @@
+schema  = 1
+id      = "audio/now-playing"
+kind    = "command"
+title   = "現在在播什麼"
+summary = "看各個播放器（Spotify、瀏覽器、mpv…）現在播的歌名、演出者和狀態（playerctl，唯讀）"
+tags    = ["audio", "media", "playerctl", "status"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "現在在播什麼歌",
+  "這首歌叫什麼",
+  "正在播放的是什麼",
+  "what song is this",
+]
+keywords = ["播放", "歌", "playerctl", "正在播"]
+
+[requires]
+cmd = ["playerctl"]
+pkg = ["playerctl"]
+
+# 2026-12-08 #90：模型在沙箱裡跑 playerctl（要 D-Bus）失敗，說「查不到」
+[run]
+shell = '''
+L='{{'; R='}}'  # playerctl 的 {{欄位}} 會被 recipe 模板當成 slot，用變數組出來
+out=$(playerctl -a metadata --format "${L}status${R}	${L}playerName${R}	${L}artist${R}	${L}title${R}" 2>/dev/null)
+if [ -z "$out" ]; then echo "現在沒有播放器在播（或播放器不支援 MPRIS）。"; exit 0; fi
+printf '%s\n' "$out" | awk -F'\t' '{s = ($1 == "Playing") ? "正在播" : ($1 == "Paused") ? "暫停中" : "已停止";
+  who = ($3 != "") ? $3 " — " : ""; printf "%s（%s）：%s%s\n", s, $2, who, ($4 != "" ? $4 : "（沒有歌名）")}'
+'''
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+Linux 的播放器（Spotify、瀏覽器分頁、mpv、VLC…）透過 MPRIS（D-Bus 上的標準介面）告訴系統現在在播什麼；playerctl 讀的就是它。
+-a 是所有播放器；控制用 playerctl play-pause、next、previous（鍵盤的媒體鍵也是這樣）。"""
+see_also = ["archwiki:MPRIS", "tldr:playerctl"]
