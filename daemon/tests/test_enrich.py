@@ -204,3 +204,8 @@ def test_mainland_terms_s2twp_misses(text, taiwan):
 def test_shi_zhi_is_not_turned_into_the_measure_word(text):
     """2026-12-08 #83：s2twp 把「還是只想要」轉成「還是隻想要」。"""
     assert enrich.taiwan_text(text) == text
+
+
+@pytest.mark.parametrize("text, taiwan", [("滑鼠遊標大小", "滑鼠游標大小"), ("Hyprland 窗體管理器", "Hyprland 視窗管理器"), ("旅遊標準", "旅遊標準")])
+def test_cursor_and_window_manager(text, taiwan):
+    assert enrich.taiwan_text(text) == taiwan

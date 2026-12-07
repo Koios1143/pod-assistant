@@ -1,0 +1,36 @@
+schema  = 1
+id      = "pod/autostart"
+kind    = "answer"
+title   = "Pod 怎麼開機自動啟動"
+summary = "Pod 本來就會隨 Hyprland 啟動：daemon 是使用者的 systemd 服務 pod-daemon，畫面由 Hyprland 的 autostart 啟動"
+tags    = ["pod", "autostart", "systemd"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "怎麼讓 Pod 開機自動啟動",
+  "Pod 會自己開嗎",
+  "重開機之後 Pod 還在嗎",
+  "Pod 的服務叫什麼",
+]
+keywords = ["pod", "自動啟動", "開機", "autostart"]
+
+# 2026-12-08 #85：模型不知道 Pod 自己的事，回答「這台沒有 pod-assistant.service，要自己寫一個放到 /etc/systemd/system」
+[answer]
+say = [
+  { tag = "report", text = "Pod 本來就會自動啟動：Hyprland 開機時啟動 Pod 的服務（pod-daemon，使用者層級的 systemd 服務）和畫面，按 Super + / 叫出來。" },
+]
+
+[answer.offer]
+label = "看 Pod 的服務狀態"
+run   = { argv = ["systemctl", "--user", "status", "--no-pager", "--lines=0", "pod-daemon.service"], risk = "read" }
+
+[explain]
+concept = """
+Pod 分成兩個部分：大腦（daemon）是 systemd 的使用者服務 pod-daemon.service，畫面是 Quickshell（qs -p …/ui）。
+兩個都寫在 Hyprland 的 autostart（~/.config/hypr/hyprland.lua）；服務的設定檔在 pod-assistant 的 config/systemd/。
+重新啟動大腦：systemctl --user restart pod-daemon.service。"""
+see_also = ["archwiki:Systemd/User"]

@@ -12,6 +12,7 @@
 """
 
 import asyncio
+import glob
 import json
 import re
 import shutil
@@ -137,6 +138,7 @@ class Toolbox:
         self.extra = {t.name: t for t in extra if t.name not in TOOLS}  # plugin 的工具（plugins.py）
         # plugin 的連網、錄影工具執行期間呼叫 (kind, on)，daemon 轉成給 UI 的 indicator（brain 接上）
         self.indicate: Callable[[str, bool], Awaitable[None]] | None = None
+        self.pacman_local = machine.PACMAN_LOCAL  # which 找不到指令時看有沒有同名的套件（測試換掉）
 
     def facts(self) -> machine.Facts | None:
         return self.collector.collect() if self.collector is not None else None
@@ -228,9 +230,20 @@ async def _which(box: Toolbox, raw: str, asked: Asked) -> ToolResult:
     if not NAME.fullmatch(name):
         return ToolResult(f"錯誤：{raw[:40]!r} 不是指令名稱。", False)
     if not box.executor.has_command(name):
-        return ToolResult(f"{name}：沒有安裝（PATH 上找不到）", True)
+        # 2026-12-08 #85：`which systemd` 回「沒有安裝」，模型就說這台沒有 systemd（本體在 /usr/lib/systemd/，指令是 systemctl）
+        if _package_installed(name, box.pacman_local):
+            return ToolResult(f"{name}：PATH 上沒有叫 {name} 的指令，但 {name} 套件有裝（它提供的指令名稱不同，用 pacman_info 看）。", True)
+        return ToolResult(f"{name}：沒有安裝（PATH 上找不到，也沒有同名的套件）", True)
     path = shutil.which(name)
     return ToolResult(f"{name}：已安裝" + (f"（{path}）" if path else "") + NEXT_TLDR.replace("其中的程式", "它"), True)
+
+
+def _package_installed(name: str, local: Path) -> bool:
+    """pacman 的本機資料庫有沒有這個套件（目錄名是 名稱-版本-發行，名稱本身可以有 -）。"""
+    try:
+        return any(d.name.rsplit("-", 2)[0] == name for d in local.glob(f"{glob.escape(name)}-*") if d.is_dir())
+    except OSError:
+        return False
 
 
 def _pacman_fields(text: str) -> str:

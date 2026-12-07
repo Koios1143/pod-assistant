@@ -226,7 +226,8 @@ async def test_tldr_only_takes_command_names(tmp_path, cmd):
 
 async def test_which_uses_the_executor(tmp_path):
     b = box(tmp_path, FakeExecutor(missing=("docker",)))
-    assert (await call(b, "which", cmd="docker")).text == "docker：沒有安裝（PATH 上找不到）"
+    b.pacman_local = tmp_path / "no-packages"
+    assert (await call(b, "which", cmd="docker")).text == "docker：沒有安裝（PATH 上找不到，也沒有同名的套件）"
     assert (await call(b, "which", cmd="sh")).text.startswith("sh：已安裝")
     assert (await call(b, "which", cmd="sh; rm")).text.startswith("錯誤")
 
@@ -294,3 +295,14 @@ async def test_has_page_needs_an_installed_program_and_a_cached_page(tmp_path):
     b = box(tmp_path, FakeExecutor(missing=("gone",)))
     page(tmp_path, "en", "linux", "gone", "# gone")
     assert b.has_page("envycontrol") and not b.has_page("gone") and not b.has_page("nopage") and not b.has_page("../x")
+
+
+async def test_which_says_a_package_is_installed_when_its_command_has_another_name(tmp_path):
+    """2026-12-08 #85：`which systemd` 回「沒有安裝」，模型說這台沒有 systemd。"""
+    b = box(tmp_path, FakeExecutor(missing=("systemd", "nosuch")))
+    b.pacman_local = tmp_path / "local"
+    (b.pacman_local / "systemd-259.1-1").mkdir(parents=True)
+    (b.pacman_local / "systemd-libs-259.1-1").mkdir()
+    r = await call(b, "which", cmd="systemd")
+    assert "套件有裝" in r.text and "沒有安裝" not in r.text
+    assert "沒有安裝" in (await call(b, "which", cmd="nosuch")).text
