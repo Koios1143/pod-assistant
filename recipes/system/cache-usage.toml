@@ -15,7 +15,6 @@ examples = [
   "快取佔了多少空間",
   "暫存檔可以刪嗎",
   "空間不夠想清一些垃圾",
-  "pacman 的快取有多大",
   "clean up cache files",
 ]
 keywords = ["暫存", "快取", "cache", "清理", "垃圾", "空間"]

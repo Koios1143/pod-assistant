@@ -21,7 +21,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal
 
-from . import actions, agent, bunker, embed, facts, feedback, index, learn, lint, localize, plugins, tools, wiki
+from . import actions, agent, bunker, embed, facts, feedback, followup, index, learn, lint, localize, plugins, tools, wiki
 from . import conversation as conv
 from . import fallback as fb
 from . import judge as judging
@@ -467,6 +467,8 @@ class RouterBrain:
         self.on_learned: Callable[[RecipeBase], None] | None = None  # 學來的作法加進語意索引（build 接上背景補算）
         self.feedback: feedback.Feedback | None = None  # 從失敗學（feedback.py）；None 時不記
         self._last_route: tuple[str, str | None] | None = None  # 上一句與它直接走的 recipe，給「不對」用
+        # 短追問改寫（followup.py）：(上一句, 這一句) → 完整的一句或 None；build 接上本地 4B，測試裡是 None
+        self.rewrite_followup: Callable[[str, str], str | None] | None = None
 
 
     async def recall(self, query: str, k: int) -> list[RecipeBase]:
@@ -508,7 +510,15 @@ class RouterBrain:
             if isinstance(st, AwaitingSlot):
                 reply.add("report", SLOT_ESCAPE)
                 self.state = Idle()
-            nxt, kind = await self._route(turn, reply, q)
+            rewritten = None
+            if (self.rewrite_followup is not None and self.conversation.turns and self.conversation.last_kind != "chat"
+                    and followup.candidate(q.text)):
+                rewritten = await asyncio.to_thread(self.rewrite_followup, self.conversation.turns[-1].user, q.text)
+            start = len(reply.segments)
+            nxt, kind = await self._route(turn, reply, Query(text=rewritten, context=q.context) if rewritten else q)
+            if rewritten and len(reply.segments) > start:
+                seg = reply.segments[start]
+                reply.segments[start] = seg.model_copy(update={"note": f"當成「{rewritten}」" + (f"；{seg.note}" if seg.note else "")})
         self.conversation = self.conversation.add(q.text, reply.segments, kind)
         await self._finish(turn, reply, nxt)
 
@@ -1233,5 +1243,6 @@ def build(
 
     brain.on_learned = learned
     brain.feedback = feedback.Feedback(lint.private_data_dir(root))
+    brain.rewrite_followup = followup.rewrite
     brain.fallback = fb.FallbackLeg(fb.HttpModel(spec), deadline=spec.deadline, tools=agent.Agent(toolbox, spec) if fallback_tools and not spec.thinks else None)
     return brain

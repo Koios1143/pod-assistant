@@ -385,6 +385,10 @@ active 或 away 時按 **Ctrl+L**（或 `qs -p ui ipc call pod log`）開關一�
   不交給判斷，直接當成閒聊的延續交給 fallback（不附參考）；`routing.jsonl` 的 outcome 記 `follows_chat`。
   階段一 Direct 照常執行；NoMatch 本來就交給 fallback。評估資料的句子沒有前文，所以 `eval route --judge` 的代價不變（18）
 - 判斷（judge）不看對話：它只從候選裡選一個
+- **短追問的改寫（2026-12-07 #64，`followup.py`）**：「CPU 溫度」→「那硬碟呢」原本只看「那硬碟呢」，配不到 temperatures、交給模型後回「無法讀取」。
+  上一輪不是閒聊、這句是「那 X 呢／還有 X 呢／X 呢」這種短句時，本地 4B 依上一句改寫成完整的一句（「硬碟溫度」，JSON 約束；
+  改寫要包含 X、不能照抄追問，否則用原句），再照常路由，第一段前綴旁標〔當成「…」〕。提示裡放了兩個改寫範例才不照抄追問。
+  實測 6 句：硬碟溫度、記憶體還剩多少、新竹明天會下雨嗎、有線網路現在連到哪個網路、怎麼把 webp 轉成 jpg、python 最新版本是多少
 
 ### context 預算
 

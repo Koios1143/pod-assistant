@@ -798,3 +798,23 @@ async def test_wrong_without_a_previous_turn_is_just_a_sentence(tmp_path):
     h.brain.feedback = feedback.Feedback(tmp_path / "private")
     await h.query("不對")
     assert not (tmp_path / "private" / "history" / "feedback.jsonl").exists()
+
+
+async def test_a_short_followup_is_routed_as_the_rewritten_sentence(tmp_path):
+    """2026-12-07 #64：「CPU 溫度」→「那硬碟呢」原本配不到，交給模型後回「無法讀取」。"""
+    h = Harness(tmp_path, FakeExecutor({"statuser": "ok\n", "prober": "awake\n"}), DIRECT)
+    calls = []
+    h.brain.rewrite_followup = lambda prev, text: calls.append((prev, text)) or "探測"
+    await h.query("狀態")
+    say = say_of(await h.query("那探測呢"))
+    assert calls == [("狀態", "那探測呢")]
+    assert texts(say) == ["report:awake"] and say.segments[0].note == "當成「探測」"
+
+
+async def test_no_rewrite_without_a_previous_turn_or_for_a_full_sentence(tmp_path):
+    h = Harness(tmp_path, FakeExecutor({"statuser": "ok\n"}), DIRECT)
+    calls = []
+    h.brain.rewrite_followup = lambda prev, text: calls.append(text) or "狀態"
+    await h.query("那狀態呢")  # 沒有上一句
+    await h.query("我想知道目前電腦整體的狀態怎麼樣")  # 不是短追問
+    assert calls == []
