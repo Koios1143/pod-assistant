@@ -538,3 +538,17 @@ def test_infer_risk(command, risk):
 def test_to_form_falls_back_to_shell_when_argv_would_lose_information():
     assert to_form("echo ''").shell == "echo ''"
     assert to_form("ls {dir}").argv == ["ls", "{dir}"]
+
+
+def test_the_config_answer_points_at_the_bind_lines_with_a_real_example(tmp_path):
+    """2026-12-07 #57：「那怎麼改快捷鍵」→ 模型把 hyprland.conf 的 bind = … echo >> 進 Lua 設定檔。"""
+    from datetime import datetime
+    from pod_assistant.importers import hyprland as hy
+    src = 'local mainMod = "SUPER"\n\nhl.bind(mainMod .. " + Q", hl.dsp.exec_cmd("kitty"))\nhl.bind(mainMod .. " + E", hl.dsp.exec_cmd("dolphin"))\n'
+    cfg = tmp_path / "hyprland.lua"
+    cfg.write_text(src, encoding="utf-8")
+    r = hy.config_recipe(cfg, src, hy.parse_binds(src).binds, datetime(2026, 12, 7))
+    assert r is not None and r.id == "hyprland-bind/config"
+    assert (r.answer.data["first"], r.answer.data["last"], r.answer.data["example_line"]) == (3, 4, 3)
+    assert r.answer.data["example"] == 'hl.bind(mainMod .. " + Q", hl.dsp.exec_cmd("kitty"))'
+    assert "Lua" in r.answer.say[-1].text and r.answer.offer.run.risk == "read"

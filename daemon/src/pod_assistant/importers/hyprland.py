@@ -368,12 +368,55 @@ def to_recipe(group: BindGroup, slug: str, config: Path, generated_at: datetime)
     )
 
 
+def config_recipe(config: Path, src: str, binds: list[Bind], generated_at: datetime) -> AnswerRecipe | None:
+    """「Hyprland 的設定檔在哪」「怎麼改快捷鍵」：設定檔的位置、快捷鍵在第幾行，並從使用者自己的設定檔拿一行當寫法範例。
+    2026-12-07 #57：沒有這份時，模型把舊的 hyprland.conf 語法（bind = …）echo >> 進使用者的 Lua 設定檔。"""
+    if not binds:
+        return None
+    where = home_relative(config)
+    lines = src.splitlines()
+    first, last = min(b.line for b in binds), max(b.line for b in binds)
+    single = [b for b in binds if isinstance(b.action, Call) and not b.in_loop and b.line <= len(lines)
+              and lines[b.line - 1].strip().endswith(")") and len(lines[b.line - 1].strip()) <= 100]
+    example = single[0] if single else None
+    say = [Say(tag="report", text="Hyprland 的設定檔是 {file}，快捷鍵寫在第 {first}–{last} 行。")]
+    data: dict[str, Any] = {"file": where, "first": first, "last": last}
+    if example is not None:
+        data |= {"example": lines[example.line - 1].strip(), "example_line": example.line}
+        say.append(Say(tag="report", text="寫法和第 {example_line} 行一樣：{example}"))
+    say.append(Say(tag="alert", text="這是 Lua 寫法，不是舊的 hyprland.conf（bind = …）；改完存檔後用 hyprctl reload 套用，寫錯時 Hyprland 會在畫面上顯示錯誤。"))
+    return AnswerRecipe(
+        schema=1,
+        kind="answer",
+        id=f"{SOURCE_PREFIX}/config",
+        title="Hyprland 的設定檔與快捷鍵在哪裡改",
+        summary=f"設定檔是 {where}（Lua），快捷鍵在第 {first}–{last} 行；附一行自己設定檔裡的寫法當範例",
+        tags=["keybind", "hyprland", "config"],
+        trust="config",
+        source=Source(type="hyprland-binds", ref=f"{where}:{first}", generated_at=generated_at),
+        match=Match(
+            examples=["Hyprland 設定檔在哪裡", "我想自己加一個快捷鍵", "怎麼改 Hyprland 的快捷鍵", "快捷鍵寫在哪個檔案", "hyprland.lua 在哪"],
+            keywords=["設定檔", "hyprland.lua", "改快捷鍵", "新增快捷鍵", "config", "hl.bind"],
+            negative=["截圖的快捷鍵是什麼", "鎖定螢幕的快捷鍵是什麼"],
+        ),
+        requires=Requires(cmd=["xdg-open"]),
+        answer=AnswerBlock(say=say, data=data, offer=Offer(label="用預設的程式打開設定檔", run=Action(argv=["xdg-open", str(config)], risk="read"))),
+        explain=Explain(
+            concept="Hyprland 0.56 起可以用 Lua 寫設定（hyprland.lua）：快捷鍵是 hl.bind(按鍵, 動作)，動作用 hl.dsp.* 的 dispatcher。\n"
+                    "Pod 的快捷鍵回答就是從這個檔案匯入的；改完之後跑一次 pod-dev import hyprland，Pod 才會知道新的快捷鍵。",
+            see_also=[f"file:{where}:{first}"],
+        ),
+    )
+
+
 def import_hyprland(config: Path = DEFAULT_CONFIG, getenv: Getenv = os.environ.get, hyprctl: list[dict[str, Any]] | None = None) -> Imported:
     config = config.expanduser()
     parsed = parse_binds(config.read_text(encoding="utf-8"), getenv)
     stamp = source_time(config)
     pool = SlugPool()
     recipes = [to_recipe(g, pool.take(g.kind.slug), config, stamp) for g in group_binds(parsed.binds)]
+    if (cfg := config_recipe(config, config.read_text(encoding="utf-8"), parsed.binds, stamp)) is not None:
+        recipes.append(cfg)
     notes = [f"{config}：解析到 {len(parsed.binds)} 個 bind，合併成 {len(recipes)} 份 recipe"]
     notes += [f"略過：{s}" for s in parsed.skipped]
     if hyprctl is not None:

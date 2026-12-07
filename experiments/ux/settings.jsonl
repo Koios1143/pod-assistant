@@ -1,0 +1,4 @@
+{"id": "c01", "query": "Hyprland 的設定檔在哪", "intent": "fact", "expect": "hyprland-bind/config", "note": "曾 Direct 到 tldr hyprctl reload（#57）"}
+{"id": "c02", "query": "那怎麼改快捷鍵", "intent": "howto", "expect": "hyprland-bind/config", "note": "模型曾把 bind = … echo >> 進 Lua 設定檔"}
+{"id": "c03", "query": "我想新增一個快捷鍵開 firefox", "intent": "howto", "expect": "hyprland-bind/config"}
+{"id": "c04", "query": "截圖的快捷鍵是什麼", "intent": "fact", "expect": "hyprland-bind/screenshot-screen", "note": "三個截圖快捷鍵都說得通；判斷選全螢幕"}
