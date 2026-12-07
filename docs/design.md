@@ -367,7 +367,10 @@ Wayland 下 Pod 一拿到 focus，前景視窗就變成 Pod 自己。解法：**
 `selection.text`／`.file`（`wl-paste --primary`）、`clipboard.text`／`.file`（`text/uri-list` 取第一個存在的檔案，文字是一行的存在路徑時也填 `.file`）。
 文字最多 4000 字、每個外部指令最多等 0.4 秒（來源程式沒回應時 wl-paste 會卡住），圖片等二進位內容不讀，任何一步失敗都略過、一律 exit 0。
 實測約 35 ms。內容只給本機的 daemon；daemon 只把它放進本地模型的 prompt，`routing.jsonl` 不記情境。
-`terminal.last_output`（要 kitty remote control）還沒做。**UI 還沒有呼叫它**（loop-log 待辦 6）。
+`terminal.last_output`（要 kitty remote control）還沒做。
+UI（2026-12-07）：每次進入 active（從 hidden 或待命回來）都重拍一次，附在之後送出的每一句 `query.context`；
+`POD_SUMMON` 可以換成別的程式（測試用）。PATH 上沒有 `pod-summon` 時情境是空的，其他照常。
+從待命回來也重拍：待命期間使用者可能選了別的檔案。Pod 的 layer-shell 視窗不會改變 Hyprland 的 active window，所以拍到的是底下的程式。
 
 ---
 

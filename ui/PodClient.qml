@@ -22,7 +22,12 @@ Item {
         s.write(JSON.stringify(obj) + "\n");
         s.flush();
     }
-    function query(text)        { send({ type: "query", text: text }) }
+    // context: the pod-summon snapshot (schema/protocol.md `query.context`); omitted when empty
+    function query(text, context) {
+        const m = { type: "query", text: text };
+        if (context && Object.keys(context).length > 0) m.context = context;
+        send(m);
+    }
     function choose(turn, opt)  { send({ type: "choose", turn: turn, option: opt }) }
     function ack(turn, index)   { send({ type: "ack", turn: turn, index: index }) }
     function dismiss()          { send({ type: "dismiss" }) }

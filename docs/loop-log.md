@@ -24,7 +24,7 @@
    每份都要量 eval，例句不放評估原句
 4a. ✋ command／playbook 執行前先把 `explain.concept` 整段說出來 → 提案見下方「等使用者決定」
 5. ~~開源準備：安裝步驟~~（#11 docs/install.md）；剩下：路徑仍寫死在 systemd unit 與 llama-swap.yaml（文件已列出要改哪裡）
-6. UI 送出 `context`：~~`pod-summon` CLI~~（#12 完成）；剩 UI 在叫出時執行它、把結果附在 query 上（協定已有 `context`，不是協定變更），要用測試實例截圖驗證
+6. ~~UI 送出 `context`~~（#12 pod-summon、#13 UI）
 7. vet 的「4B 不照拒絕訊息的建議走」（CLAUDE.md 3a）：先量再說
 8. ✋ 支柱 6「thinking 或輸出時釋放鍵盤焦點」：目前 active 時 Pod 獨占鍵盤。改法會改變使用者可見行為 → 寫提案
 9. ✋ plugin 架構（web search、截圖、錄影、圖表；連網／錄影 opt-in ＋可見指示）→ 寫提案
@@ -162,3 +162,14 @@ answer 不會這樣（原理只在 ▸ 解說）。
 - **為什麼**：slot 現在大多靠 ask；「把這個轉成 png」這類句子的「這個」要靠選取或剪貼簿。協定的 `query.context` 早就定好，只缺收集端。
 - **驗證**：`cargo test --release` 5 passed；實際執行 35 ms，key 正確（輸出含剪貼簿與視窗標題，只在本機看過，沒有記錄）；pytest 不受影響。
 - **下一步**：待辦 6 的 UI 端。
+
+### 2026-12-07 #13 UI 送出情境（feat/ui-context）
+
+- **做了什麼**：`ui/shell.qml` 每次進入 active 執行 `pod-summon`（`POD_SUMMON` 可換），結果存在 `summonContext`，`submit` 時附在 `query.context`；
+  `PodClient.query(text, context)` 空的就不送。開發用 IPC：`debugQuery <text>`（像打字送出）、`contextJson`。`cargo install --path summon` 裝到 ~/.cargo/bin。
+- **為什麼**：協定早就有 `context`，slot 的 `from`（selection.file、clipboard.file、window.cwd_pick）一直拿不到值，只能 ask。
+- **驗證**：測試實例（ui 複製到 scratchpad、`POD_SOCKET` 指向記錄每則訊息的假 daemon、`POD_SUMMON` 指向印固定 JSON 的腳本）：
+  summon → debugQuery「把這個轉成 png」→ 假 daemon 收到 `{"type":"query",…,"context":{"window.class":"kitty","window.cwd":"/tmp","selection.file":"/tmp/logo.svg"}}`，
+  截圖上對話框顯示回覆；`POD_SUMMON` 指向不存在的程式 → query 沒有 context、Quickshell log 一行警告。兩個測試實例用 PID 關掉。pytest 1182 passed。
+- **注意**：使用者的 UI 要重新啟動才會用到（Quickshell 不會熱載入這個改動）；重新啟動前行為不變。
+- **下一步**：待辦 7（4B 不照拒絕訊息的建議走）。
