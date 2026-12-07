@@ -34,7 +34,7 @@
 12. ✋ 外觀可替換（Pod 042 為預設）→ 寫提案
 13. ✋ recipe 的提案顯示整段 shell（clipboard-* 兩份都有幾百字的指令）；改成先顯示 summary、▸ 解說 才看完整指令 → 使用者可見行為，寫提案
 14. ✋ §13 增補是否進 router、全部跑完（schema/recipe.md「待決定」）
-14a. 評估資料裡還沒寫、唯讀、常問的 recipe：~~disk-usage（#18）~~、systemd-failed-units（r053）、fact/gpu（r014）、port-owner（r033）、ufw-status（r052）、pacman-installed-check（r032）
+14a. 評估資料裡還沒寫、唯讀、常問的 recipe：~~disk-usage（#18）~~、~~systemd-failed-units（#19）~~、fact/gpu（r014）、port-owner（r033）、ufw-status（r052）、pacman-installed-check（r032）
 15. ✋ r003（追問）、r040（soffice 是否收進標記二）→ 動到 eval 標記
 
 ---
@@ -219,3 +219,9 @@ answer 不會這樣（原理只在 ▸ 解說）。
 - **為什麼**：r026；「磁碟還剩多少」是日常問題。這台 / 是 85%（32G 剩），接近 loop 的 15GB 下限的兩倍。
 - **驗證**：eval 22（r026 Direct 正確；r027「什麼東西佔了最多空間」沒被搶）；pytest 1184 passed。
 - **下一步**：systemd-failed-units（r053）。
+
+### 2026-12-07 #19 systemd-failed-units（feat/failed-units）
+
+- **做了什麼**：`recipes/system/systemd-failed-units.toml`（command、read）：系統與使用者層級各列一次 failed 的 unit 與說明；解說指向 `journalctl -u … -b`。
+- **驗證**：eval 22（r053 Direct 正確，其他不變）；失敗的路徑用 `systemd-run --user false` 造一個 failed unit 試過，之後 `reset-failed` 清掉；pytest 1184 passed。
+- **下一步**：fact/gpu（r014）。

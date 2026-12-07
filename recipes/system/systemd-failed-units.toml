@@ -1,0 +1,42 @@
+schema  = 1
+id      = "systemd-failed-units"
+kind    = "command"
+title   = "有哪些服務啟動失敗"
+summary = "列出 systemd 系統層級與使用者層級中狀態為 failed 的服務"
+tags    = ["systemd", "service", "boot", "status"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "有沒有服務掛掉",
+  "systemd 有沒有失敗的 unit",
+  "開機的時候有東西啟動失敗嗎",
+  "哪些背景服務沒有正常執行",
+  "列出失敗的服務",
+  "list failed systemd units",
+]
+keywords = ["服務", "systemd", "失敗", "failed", "unit", "開機"]
+negative = [
+  "開機很慢",
+  "怎麼重新啟動服務",
+]
+
+[run]
+shell = "for scope in system user; do if [ $scope = user ]; then flag=--user; name='使用者'; else flag=--system; name='系統'; fi; list=$(LC_ALL=C systemctl $flag --failed --no-legend --plain --no-pager 2>/dev/null | awk '{print $1}'); if [ -z \"$list\" ]; then echo \"${name}服務：沒有失敗的。\"; else echo \"${name}服務失敗的：\"; for u in $list; do d=$(systemctl $flag show -p Description --value \"$u\" 2>/dev/null); echo \"  $u（$d）\"; done; fi; done"
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+systemd 有兩層：系統層級（開機時啟動，例如網路、藍牙）與使用者層級（登入後啟動，例如 Pod 的 daemon）。
+failed 表示服務結束時回傳錯誤，或啟動逾時；它會一直停在 failed，直到重新啟動或 reset-failed。
+要知道為什麼失敗，看那個服務的 log：journalctl -u 服務名稱 -b（使用者層級加 --user）。"""
+alternatives = [
+  { tool = "journalctl -b -p err", when = "想看這次開機以來所有錯誤等級的 log 時" },
+  { tool = "systemd-analyze blame", when = "開機很慢、想看是哪個服務拖時間時" },
+]
+see_also = ["man:systemctl(1)", "archwiki:Systemd"]
