@@ -1,0 +1,62 @@
+schema  = 1
+id      = "office-to-pdf"
+kind    = "command"
+title   = "Word／簡報／試算表轉成 PDF"
+summary = "用 LibreOffice 在背景把 docx、pptx、xlsx、odt 等文件轉成同名的 PDF，放在原檔旁邊"
+tags    = ["convert", "pdf", "office", "document"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "這個 word 檔轉 pdf",
+  "簡報匯出成 PDF",
+  "把 pptx 轉成 pdf",
+  "odt 要怎麼變成 pdf",
+  "報告存成 pdf 格式",
+  "convert this docx to pdf",
+]
+keywords = ["pdf", "docx", "word", "pptx", "xlsx", "odt", "簡報", "文件", "libreoffice", "soffice"]
+negative = [
+  "把這幾個 pdf 合成一個",
+  "pdf 轉成圖片",
+]
+
+[requires]
+cmd = ["soffice"]
+pkg = ["libreoffice-fresh"]
+
+[slots.input]
+type     = "path"
+required = true
+from     = ["selection.file", "clipboard.file"]
+ask      = "要轉哪個文件？"
+
+[slots.output]
+type    = "path"
+default = "{input|dir}/{input|stem}.pdf"
+
+[run]
+argv = ["soffice", "--headless", "--convert-to", "pdf", "--outdir", "{input|dir}", "{input}"]
+
+[risk]
+level = "write"
+undo  = ["rm", "--", "{output}"]
+
+[explain]
+concept = """
+LibreOffice 可以不開視窗（--headless）直接轉檔，Word、PowerPoint、Excel 與 OpenDocument 格式都能轉成 PDF。
+排版大致相同，但字型不同時換行與頁數可能會跑掉，交出去之前打開確認一次。
+LibreOffice 的視窗開著時，背景轉檔有時會失敗，先關掉再試。"""
+args = { "--headless" = "不開視窗", "--convert-to" = "輸出格式", "--outdir" = "輸出的資料夾（這裡是原檔所在的資料夾）" }
+alternatives = [
+  { tool = "pandoc 檔案.docx -o 檔案.pdf", when = "文件很單純、想用 LaTeX 排版時（要裝 pandoc 與 TeX）" },
+]
+see_also = ["man:soffice(1)"]
+
+[after]
+check = { exists = "{output}" }
+say   = [{ tag = "report", text = "已輸出 {output}。" }]
+on_fail = "say"
