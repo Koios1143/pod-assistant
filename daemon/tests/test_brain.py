@@ -380,7 +380,7 @@ async def test_cwd_pick_fills_a_path_when_exactly_one_file_matches(tmp_path, svg
 async def test_imported_read_needs_confirmation_but_curated_read_runs_directly(tmp_path):
     h = Harness(tmp_path, FakeExecutor({"statuser": "all good\n"}), DIRECT)
     imported = say_of(await h.query("列出"))
-    assert any("trust 是 imported" in t for t in texts(imported))
+    assert any("tldr 的範例指令" in t or "Pod 沒有檢查過參數" in t for t in texts(imported))
     assert option_ids(imported) == ["run", "cancel"] and h.executor.calls == []
 
     direct = say_of(await h.query("狀態"))
@@ -830,3 +830,4 @@ async def test_dry_run_runs_reads_but_never_a_write(tmp_path, svg):
     done = say_of(await h.choose(proposal.turn, "run"))
     assert h.executor.calls == [["statuser"]] and h.actions() == []
     assert not any(t.startswith("alert:") for t in texts(done))
+
