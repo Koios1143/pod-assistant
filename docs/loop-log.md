@@ -17,7 +17,7 @@
 2. ~~fallback 把「模型沒有網路」說成「這台電腦沒有網路」~~（#3 完成）
 2a. ~~（#4 完成）~~ 「我現在有連上網路嗎」：工具模式把 nm-online／nmcli 放進沙箱執行、失敗，回答「查不到」（3/3）。網路類的唯讀查詢應該走 READ_ONLY 的 Ready 形式（`nmcli -t -f STATE general`、`nmcli device status`）或 SANDBOX_BLIND 的處理
 2b. ~~（#5 完成）~~ 「Linux 最新的 kernel 版本是多少」：把已安裝的版本說成最新版（3/3）。本機事實和「最新」混在一起；至少要說「這台裝的是…，最新版 Pod 查不到」
-2c. 判斷不穩定：「firefox 最新版本是多少」的判斷 prompt 完全相同（472 token），不同的 daemon 實例有時選 none、有時選 `tldr/fc-cache/display-version`。
+2c. ~~（#6 查過，重現不出來，不改程式）~~ 判斷不穩定：「firefox 最新版本是多少」的判斷 prompt 完全相同（472 token），不同的 daemon 實例有時選 none、有時選 `tldr/fc-cache/display-version`。
     先查判斷的 temperature／seed 與 llama.cpp 的平行 slot 是否造成不確定（CLAUDE.md 2「模型很願意選看起來相關的 tldr」）
 3. wifi-diagnose 的 not_in_range 問了問題卻沒有選項（CLAUDE.md 7）
 4. curated recipe：nvidia-dgpu-status、top-processes、envycontrol（demo 第 3 句）、hdmi-extend-display（CLAUDE.md 4）；
@@ -86,3 +86,11 @@
   只改 SITUATION 時 kernel 只好 1/3，所以 FINAL 也加。
 - **順便看到的**：待辦 2c（判斷對同一個 prompt 的選擇不穩定）。
 - **下一步**：待辦 2c。
+
+### 2026-12-07 #6 判斷的不穩定（docs/judge-nondeterminism，只有紀錄）
+
+- **做了什麼**：查 #5 看到的翻轉（同一個判斷 prompt 選了 fc-cache）。隔離、照順序重播、`cache_prompt` 開關、同時有長生成、經過 daemon 完整路徑，
+  共 75 次以上全部是 none。沒有證據就不改程式；腳本與結果在 `experiments/judge/`。
+- **為什麼停**：改 `cache_prompt` 或加 seed 都沒有東西可以驗證效果。之後追的方法（logprobs 記下差距）寫在 README。
+- **驗證**：只有文件與實驗腳本；pytest 不受影響。
+- **下一步**：待辦 3（wifi-diagnose 的 not_in_range 沒有選項）。
