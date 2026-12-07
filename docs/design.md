@@ -292,18 +292,26 @@ QML 把 `eyeLight_material.emissiveFactor` 綁到同一個節點。
 
 | 狀態 | Pod | 對話框 | 這次的對話 | 鍵盤 |
 |---|---|---|---|---|
-| active | 預設在對話框左上方（可拖曳） | 顯示 | 保留 | Pod 獨占（Exclusive） |
+| active | 預設在對話框左上方（可拖曳） | 顯示 | 保留 | 對話框（OnDemand） |
+| away（看別的視窗） | 原地，半透明（0.6） | 原地，半透明，照常打字 | 保留 | 在別的視窗 |
 | docked（待命） | 預設在螢幕右下角（可拖曳），縮成 0.6 倍 | 收起 | **全部保留** | 釋放 |
 | hidden | 不在畫面上 | 收起 | **清掉** | 釋放 |
 
 轉換（`ui/shell.qml` 的 `transitions` 表，一個狀態機；`leaving` 是 Esc 後 exit 動畫還在播的過渡狀態）：
 
-- active → docked：點對話框與 Pod 以外的地方（取代原本的「點外面就退場」），或 IPC `dock`
+- active → away（2026-12-07 使用者決定，docs/proposals.md P2，支柱 6）：使用者把焦點移到別的視窗（點別的視窗、用快捷鍵切換）。
+  Pod 和對話框留在最上層、變半透明但文字看得清楚；回答照常打字、動畫照常播，使用者晚點再回來看。
+  取代原本的「點外面就待命」：現在點外面的那一下直接到那個視窗
+- away → active：Super + /（IPC `summon`）、點對話框或 Pod。不透明度恢復，鍵盤回到對話框
+  - 實作：對話框是自己的 layer 視窗（`pod-assistant-box`，OnDemand），Pod 的視窗不拿鍵盤。Hyprland 只在 OnDemand 的 layer **map 的時候**給它焦點
+    （實測：已經 map 的視窗從 Exclusive 改成 OnDemand 會立刻失去焦點；只設 OnDemand 不會得到焦點），所以 summon 時把對話框的視窗 unmap 一格再 map。
+    失去焦點由 Qt 的 `Window.active` 得知。開發用 `ipc call pod hasKeyboard`
+- active／away → docked：IPC `dock`（目前沒有滑鼠操作會待命；要的話可以綁一個快捷鍵）
 - docked → active：Super + /（IPC `summon`），或點待命中的 Pod（按下、沒移動就放開）。畫面回到離開時的樣子：目前的段落、選項、輸入列裡打到一半的字；
   daemon 本來就保留任務狀態，UI 也沒有清掉任何東西
 - hidden → active：`summon` 從頭開始（enter 動畫、輸入列），跟以前一樣
 - active／docked → leaving → hidden：Esc 或 IPC `dismiss`（待命時也可以）：在原地播 exit，送 `dismiss` 給 daemon，清掉這次的對話
-- 待命時只有 Pod 那一塊接收滑鼠（`mask` 只包 Pod 的身體），螢幕其他地方照常使用
+- Pod 的視窗只有 Pod 那一塊接收滑鼠（`mask` 只包 Pod 的身體），螢幕其他地方照常使用；對話框是另一個視窗
 - active 與 docked 兩個位置之間是 650 ms 的飛行（InOutCubic，同時縮放），Pod 照常播目前狀態的動畫；對話框淡出 150 ms。
   沒有另外做「飛走」的 Blender 片段：飛行本身就看得出來，exit／enter 片段是離開畫面用的，不適合
 - 待命的預設位置從右上角改到**右下角**（2026-10-20，使用者要求）：很多 app 的重要按鈕在右上角。
