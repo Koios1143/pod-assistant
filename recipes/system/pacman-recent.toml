@@ -1,0 +1,45 @@
+schema  = 1
+id      = "pacman-recent"
+kind    = "command"
+title   = "最近安裝的套件"
+summary = "從 pacman 的紀錄列出最近新安裝的 15 個套件與安裝時間（不含更新）"
+tags    = ["pacman", "package", "history"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "最近裝了哪些套件",
+  "我前幾天裝了什麼軟體",
+  "列出最近安裝的程式",
+  "上次裝的套件是哪個",
+  "recently installed packages",
+]
+keywords = ["最近", "安裝", "套件", "pacman", "軟體"]
+negative = [
+  "有沒有裝 docker",
+  "更新所有套件",
+]
+
+# /var/log/pacman.log 一般使用者讀得到；「installed」是新安裝，「upgraded」是更新，這裡只列新安裝的，最新的在前。
+[run]
+shell = '''
+log=/var/log/pacman.log
+[ -r "$log" ] || { echo '讀不到 /var/log/pacman.log。'; exit 0; }
+out=$(grep -E '\[ALPM\] installed ' "$log" | tail -15 | tac | sed -E 's/^\[([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}:[0-9]{2})[^]]*\] \[ALPM\] installed ([^ ]+) \(([^)]*)\)/\2\/\3 \4  \5（\6）/')
+[ -n "$out" ] && { echo '最近新安裝的套件（新的在前）：'; printf '%s\n' "$out"; } || echo 'pacman 的紀錄裡沒有安裝過的套件。'
+'''
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+pacman 每次安裝、更新、移除都會記在 /var/log/pacman.log：installed 是新裝的，upgraded 是更新，removed 是移除。
+AUR 助手（paru、yay）最後也是呼叫 pacman，所以從 AUR 裝的也在裡面。"""
+alternatives = [
+  { tool = "expac --timefmt='%F %T' '%l %n' | sort | tail", when = "想依安裝時間列出目前還裝著的套件時（要裝 expac）" },
+]
+see_also = ["file:/var/log/pacman.log", "archwiki:Pacman"]

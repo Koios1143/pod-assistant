@@ -1,0 +1,54 @@
+schema  = 1
+id      = "memory-status"
+kind    = "command"
+title   = "記憶體夠不夠用"
+summary = "看記憶體還有多少可以用（含可以隨時釋放的快取）、swap 用了多少，以及最吃記憶體的三個程式"
+tags    = ["memory", "ram", "status"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "記憶體還剩多少",
+  "RAM 夠不夠",
+  "記憶體是不是快滿了",
+  "現在用了多少記憶體",
+  "swap 有在用嗎",
+  "how much memory is free",
+]
+keywords = ["記憶體", "ram", "swap", "memory"]
+negative = [
+  "硬碟還剩多少空間",
+]
+
+# 2026-12-07 #44：模型讀 free -h 時把 free 欄（1.3Gi）當成可以用的記憶體，說快不夠了；實際 available 是 13Gi。
+# Linux 會把閒著的記憶體拿去當檔案快取，要用時再釋放，所以看 MemAvailable，不看 MemFree。
+[run]
+shell = '''
+awk '/^MemTotal:/{t=$2} /^MemAvailable:/{a=$2} /^SwapTotal:/{st=$2} /^SwapFree:/{sf=$2}
+END {
+  p = a * 100 / t
+  if (p < 10) v = "快不夠了"; else if (p < 25) v = "偏緊"; else v = "夠用"
+  printf "記憶體：共 %.1f GB，還可以用 %.1f GB（%d%%）——%s。\n", t/1048576, a/1048576, p, v
+  if (st > 0) printf "swap：用了 %.1f GB（共 %.1f GB）\n", (st-sf)/1048576, st/1048576
+  else print "swap：沒有設定"
+}' /proc/meminfo
+echo '最吃記憶體的程式：'
+LC_ALL=C ps -eo rss=,pid=,comm= --sort=-rss | head -3 | awk '{name=$3; for (i=4; i<=NF; i++) name=name " " $i; printf "  %6.0f MB  %s（PID %s）\n", $1/1024, name, $2}'
+'''
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+Linux 會把沒在用的記憶體拿去當檔案快取（buff/cache），程式要用時再立刻釋放，所以 free 指令的「free」欄通常很小，這是正常的。
+真正還能用多少看「available」（/proc/meminfo 的 MemAvailable）：它已經把可以釋放的快取算進去。
+swap 用了一些不代表不夠；available 很低、swap 又一直增加時，電腦才會開始變慢。"""
+alternatives = [
+  { tool = "free -h", when = "想看完整的欄位時（看 available 那一欄）" },
+  { tool = "btop", when = "想即時看每個程式的用量時（有裝的話）" },
+]
+see_also = ["man:free", "file:/proc/meminfo"]

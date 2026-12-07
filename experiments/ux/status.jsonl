@@ -1,0 +1,7 @@
+{"id": "s01", "query": "我的記憶體夠用嗎", "intent": "fact", "expect": "memory-status", "note": "模型把 free 欄當成可用（#44）"}
+{"id": "s02", "query": "最近裝了哪些套件", "intent": "fact", "expect": "pacman-recent"}
+{"id": "s03", "query": "幫我開藍牙", "intent": "do", "expect": "bluetooth-on", "note": "模型提了 bluetoothctl connect <MAC地址>"}
+{"id": "s04", "query": "藍牙關掉", "intent": "do", "expect": "bluetooth-off"}
+{"id": "s05", "query": "電腦好卡，記憶體是不是不夠", "intent": "fact", "expect": "memory-status"}
+{"id": "s06", "query": "我昨天裝了什麼", "intent": "fact", "expect": "pacman-recent"}
+{"id": "s07", "query": "硬碟還剩多少空間", "intent": "fact", "expect": "disk-usage"}

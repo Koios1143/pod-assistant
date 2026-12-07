@@ -1,0 +1,37 @@
+schema  = 1
+id      = "bluetooth-on"
+kind    = "command"
+title   = "開啟藍牙"
+summary = "打開藍牙（如果被 rfkill 擋住先解除），之後就能連耳機、滑鼠"
+tags    = ["bluetooth", "power"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = ["幫我開藍牙", "打開藍牙", "藍牙開一下", "turn on bluetooth"]
+keywords = ["藍牙", "bluetooth"]
+negative = ["關掉藍牙", "藍牙耳機沒有聲音"]
+
+[requires]
+cmd = ["bluetoothctl"]
+pkg = ["bluez-utils"]
+
+[run]
+shell = "rfkill unblock bluetooth 2>/dev/null; bluetoothctl power on"
+
+[risk]
+level = "write"
+
+[after]
+say = [{ tag = "report", text = "藍牙已開啟。要連裝置可以用系統列的藍牙選單，或 bluetoothctl。" }]
+
+[explain]
+concept = """
+藍牙由 bluetoothd 服務管理，bluetoothctl 是它的命令列工具：power on／off 開關藍牙晶片。
+rfkill 是核心的「無線電開關」，飛航模式或 Fn 鍵會把藍牙擋住（soft block），這時要先 rfkill unblock 才開得起來。"""
+alternatives = [
+  { tool = "blueman-manager", when = "想用視窗介面配對裝置時（有裝 blueman 的話）" },
+]
+see_also = ["archwiki:Bluetooth", "tldr:bluetoothctl"]

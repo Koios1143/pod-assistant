@@ -1,0 +1,37 @@
+schema  = 1
+id      = "bluetooth-off"
+kind    = "command"
+title   = "關閉藍牙"
+summary = "關掉藍牙（省電，或不想被別的裝置找到時）"
+tags    = ["bluetooth", "power"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = ["關掉藍牙", "把藍牙關了", "藍牙關一下", "turn off bluetooth"]
+keywords = ["藍牙", "bluetooth"]
+negative = ["幫我開藍牙", "藍牙耳機沒有聲音"]
+
+[requires]
+cmd = ["bluetoothctl"]
+pkg = ["bluez-utils"]
+
+[run]
+shell = "bluetoothctl power off"
+
+[risk]
+level = "write"
+
+[after]
+say = [{ tag = "report", text = "藍牙已關閉。" }]
+
+[explain]
+concept = """
+藍牙由 bluetoothd 服務管理，bluetoothctl 是它的命令列工具：power on／off 開關藍牙晶片。
+rfkill 是核心的「無線電開關」，飛航模式或 Fn 鍵會把藍牙擋住（soft block），這時要先 rfkill unblock 才開得起來。"""
+alternatives = [
+  { tool = "blueman-manager", when = "想用視窗介面配對裝置時（有裝 blueman 的話）" },
+]
+see_also = ["archwiki:Bluetooth", "tldr:bluetoothctl"]
