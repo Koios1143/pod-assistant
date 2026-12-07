@@ -80,7 +80,7 @@ async def test_answer_says_it_came_from_the_model_and_labels_the_explanation(tmp
     assert [seg.source for seg in say.segments] == ["model"]  # UI 在前綴旁標「本地模型・未經確認」
     assert option_ids(say) == ["explain", "ok"]
     explained = say_of(await h.choose(say.turn, "explain"))
-    assert texts(explained) == ["report:（以下由本地模型撰寫，未經確認）預設網絡卡\n第二行"]
+    assert texts(explained) == ["report:（以下由本地模型撰寫，未經確認）預設網路卡\n第二行"]
 
 
 @pytest.mark.asyncio
