@@ -1,0 +1,50 @@
+schema  = 1
+id      = "disk-usage-top"
+kind    = "command"
+title   = "家目錄裡哪些資料夾最佔空間"
+summary = "列出家目錄底下最大的幾個資料夾（含隱藏的 .cache 等），找出空間被什麼吃掉（du，唯讀）"
+tags    = ["disk", "storage", "du"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "什麼東西佔了最多空間",
+  "哪個資料夾最佔空間",
+  "家目錄裡什麼最大",
+  "空間都被什麼吃掉了",
+  "what is taking up disk space",
+]
+keywords = ["佔空間", "最大", "du", "資料夾", "吃掉"]
+
+[requires]
+cmd = ["du"]
+pkg = ["coreutils"]
+
+# 2026-12-08 #85：模型跑 du -sh /home/*，只得到「/home/koios 148G」
+[run]
+shell = '''
+cd ~ || exit 1
+total=$(du -xsh . 2>/dev/null | cut -f1)
+echo "家目錄共 $total，最大的資料夾："
+du -xd1 --block-size=1 . 2>/dev/null | sort -rn | awk -F'\t' 'NR > 1 && NR <= 11 {
+  s = $1; u = "B"; split("KB MB GB TB", us, " ");
+  for (i = 1; s >= 1024 && i <= 4; i++) { s /= 1024; u = us[i] }
+  name = $2; sub(/^\.\//, "~/", name); printf "  %7.1f %s  %s\n", s, u, name }'
+'''
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+du 算每個資料夾底下所有檔案的大小：-d1 只列一層，-x 不跨到別的磁碟（例如掛載的隨身碟）。
+常見的大戶：~/.cache（各程式的快取，通常可以清，說「清快取」看哪些能清）、下載資料夾、虛擬機或 docker 的映像、模型檔。
+想一層一層往下找，用互動式的 ncdu 或 gdu 比較方便（有裝的話）。"""
+alternatives = [
+  { tool = "ncdu ~", when = "想一層層點進去找大檔案時（要另外安裝）" },
+  { tool = "du -xh -d1 某個資料夾 | sort -rh", when = "想看某個資料夾底下的時候" },
+]
+see_also = ["tldr:du", "archwiki:List of applications/Utilities#Disk usage display"]
