@@ -138,6 +138,15 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #124 闔上蓋子（feat/lid-switch）
+
+**情境**：#123 的「怎麼讓筆電闔上蓋子不要睡眠」接到 hyprland 匯入的 lid switch bind（「要停用螢幕輸出嗎？」），答非所問。
+這台其實已經設成 ignore（/etc/systemd/logind.conf.d/ 有 drop-in）。
+**做了什麼**：curated read `power/lid-switch`：用 busctl 讀 logind **目前生效的**三個值（用電池、插電、接外接螢幕），翻成中文；列出 drop-in 檔；
+說要改的話放一個 .conf 再 `sudo systemctl kill -s HUP systemd-logind`（root，不代為執行）。解說寫三個設定、值的意思、Hyprland 的 bind 擋不住 logind、systemd-inhibit。
+**驗證**：`index build` 後 eval 7；情境回歸 0；dry-run 兩句 0.1 秒；「幫我把螢幕關掉」照舊走 screen-off；pytest 全過。
+**看到但沒做**：「讓電腦睡眠」模型說 `systemctl suspend` 要 root、只能複製（不用 root：polkit 允許本機登入的使用者）——下一輪。
+
 ### 2026-12-08 #123 CPU 規格答錯（feat/hardware-specs）
 
 **情境**（dry-run 04:45–05:05）：移動 pdf、GPU 型號、清暫存、CPU、闔蓋不睡、今天幾號、乘法、wifi 好慢。
