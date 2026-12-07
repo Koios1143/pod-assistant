@@ -52,3 +52,12 @@ async def test_the_rule_runs_the_recipe_with_the_port(tmp_path):
 def test_phrase_rules(text, recipe):
     hit = rules.match(text)
     assert (hit.recipe if hit else None) == recipe
+
+
+@pytest.mark.parametrize("text, package", [
+    ("node 版本", "node"), ("python 的版本是多少", "python"), ("我的 hyprland 是哪一版", "hyprland"),
+    ("kernel 版本", None), ("hyprland 最新版本是幾版", None), ("版本", None), ("怎麼看 node 版本", None),
+])
+def test_version_rule(text, package):
+    hit = rules.match(text)
+    assert (hit.slots.get("package") if hit and hit.recipe == "pacman-installed-check" else None) == package

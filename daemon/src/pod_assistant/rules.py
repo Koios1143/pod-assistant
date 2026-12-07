@@ -45,8 +45,15 @@ NAMED_ELSEWHERE = {
 }
 
 
+# 「node 版本」：模型講了 nvm 怎麼裝，沒有回答這台裝的是哪一版（#108）。「X 版本」交給 pacman-installed-check（指令名稱也查得到所屬套件）；
+# 「最新版本」是問網路上的，kernel 要用 uname（交給一般的路由）
+VERSION = re.compile(r"^(?:我的|這台的?)?\s*(?P<x>[A-Za-z][A-Za-z0-9._+-]{1,30})\s*(?:的)?\s*(?:版本|是哪一?版|是幾版)(?:是多少|是幾|多少|呢)?[？?]?$")
+
+
 def match(text: str) -> Hit | None:
     t = text.strip()
+    if (v := VERSION.match(t)) and v["x"].lower() not in ("kernel", "linux-kernel") and "最新" not in t:
+        return Hit("pacman-installed-check", {"package": v["x"]})
     if not re.search(r"怎麼設定|如何設定|設定檔", t):
         for pattern, recipe in PHRASES:
             if pattern.search(t) and not (recipe in NAMED_ELSEWHERE and NAMED_ELSEWHERE[recipe].search(t)):
