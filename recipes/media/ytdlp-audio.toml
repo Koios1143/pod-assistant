@@ -1,0 +1,57 @@
+schema  = 1
+id      = "ytdlp-audio"
+kind    = "command"
+title   = "下載影片的聲音（存成 mp3）"
+summary = "用 yt-dlp 從網址（YouTube 等）只下載音訊、轉成 mp3 存到 ~/Music；會連網"
+tags    = ["download", "audio", "youtube", "network"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "把這首歌的音樂抓下來",
+  "這個影片只要聲音",
+  "YouTube 轉 mp3",
+  "下載這段影片的音軌",
+  "把剪貼簿的網址存成 mp3",
+  "download the audio from this video",
+]
+keywords = ["mp3", "音訊", "音樂", "聲音", "youtube", "yt-dlp", "下載"]
+negative = [
+  "把這段影片轉成 gif",
+  "影片壓縮",
+]
+
+[requires]
+cmd = ["yt-dlp", "ffmpeg"]
+pkg = ["yt-dlp", "ffmpeg"]
+
+[slots.url]
+type     = "string"
+required = true
+from     = ["clipboard.text", "selection.text"]
+ask      = "影片的網址是？"
+
+# `--` 之後才是網址：剪貼簿的文字如果以 - 開頭（例如 --exec …），不會被當成 yt-dlp 的選項。
+# -P 的 ~ 由 yt-dlp 自己展開（YoutubeDL.get_output_path → expand_path）。
+[run]
+argv = ["yt-dlp", "-x", "--audio-format", "mp3", "-P", "~/Music", "-o", "%(title)s.%(ext)s", "--", "{url}"]
+
+[risk]
+level = "write"
+
+[explain]
+concept = """
+yt-dlp 先下載影片網站提供的最好音訊，再用 ffmpeg 轉成 mp3（-x 只要音訊）。
+這個指令會連網，下載的內容來自那個網址；只下載你有權使用的內容。
+檔名是影片標題，存在 ~/Music；同名的檔案已經存在時 yt-dlp 會跳過。"""
+args = { "-x" = "只取音訊", "--audio-format" = "轉成哪種格式（mp3、m4a、opus…）", "-P" = "存放的資料夾", "-o" = "檔名樣板，%(title)s 是影片標題" }
+alternatives = [
+  { tool = "yt-dlp -x --audio-format opus", when = "想要較小、音質一樣好的檔案時（opus 不必重新壓縮）" },
+]
+see_also = ["man:yt-dlp(1)"]
+
+[after]
+on_fail = "say"

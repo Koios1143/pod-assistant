@@ -7,7 +7,7 @@
 （「加上模型判斷」那一行的總代價）不高於基準；動到 UI 時用測試實例（`POD_SOCKET` ＋ `--fake`）實際操作並截圖。
 
 **基準**：使用者給的基準是 18，但 2026-12-07 開始時量到的是 **27**——加入 `clipboard-image-to-jpg` 之後就是 27
-（schema/recipe.md §12「加入 clipboard-image-to-jpg 之後的評估」）。所以以實際量到的值當基準，往 18 降。目前基準：**9**（#27，低於使用者給的 18）。
+（schema/recipe.md §12「加入 clipboard-image-to-jpg 之後的評估」）。所以以實際量到的值當基準，往 18 降。目前基準：**7**（#28，低於使用者給的 18）。
 
 ---
 
@@ -292,3 +292,12 @@ answer 不會這樣（原理只在 ▸ 解說）。
   解說寫 -Syu 的意思、不要部分升級、更新前看 Arch News、核心／驅動更新要重開機、AUR 用 paru。沒有自動查 Arch News（要連網，屬於 P3 的 plugin）。
 - **驗證**：eval **11 → 9**（r029 Direct 正確，r028 清快取沒被搶）；測試實例：顯示完整指令與警告、沒有執行（actions.jsonl 沒有新的紀錄）；pytest 1184 passed。
 - **下一步**：ytdlp-audio（r038）。剩下的代價：r003 追問（✋ 標記）、r010、r011（情境路）、r038。
+
+### 2026-12-07 #28 ytdlp-audio（feat/ytdlp-audio）
+
+- **做了什麼**：`recipes/media/ytdlp-audio.toml`（command、write、會連網）：`yt-dlp -x --audio-format mp3 -P ~/Music -o '%(title)s.%(ext)s' -- {url}`，url 從剪貼簿或選取的文字取。
+  使用者說要下載、按確認才執行，所以是 recipe 不是 plugin（P3 的 opt-in 針對 Pod 自己決定連網的工具）；summary 與解說都寫明會連網。
+- **安全**：網址放在 `--` 之後：剪貼簿是 `--exec touch /tmp/pwned` 時只會變成一個（無效的）網址，測過沒有建立檔案。
+  已知不足：剪貼簿不是網址時提案照樣出現（yt-dlp 會失敗、on_fail 回報）；要過濾得加 slot 的格式檢查（recipe 規格沒有）。
+- **驗證**：eval **9 → 7**（r038 Direct 正確，r036 影片轉 gif 沒被搶）；測試實例兩種剪貼簿都看過提案並取消，沒有實際下載；pytest 1184 passed。
+- **下一步**：剩下的代價 7：r003 追問（✋，標記 none、要做追問）、r010「截圖存去哪了」、r011「解壓縮這個」（情境路，正解是 tldr 的 tar）。
