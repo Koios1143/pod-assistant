@@ -1,0 +1,46 @@
+schema  = 1
+id      = "pacman-clean-cache"
+kind    = "command"
+title   = "清掉 pacman 的舊版套件快取"
+summary = "用 paccache 刪掉 /var/cache/pacman/pkg 裡的舊版套件，每個套件只留最近兩版（要 root，Pod 只顯示指令）"
+tags    = ["pacman", "cache", "cleanup"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "pacman 的套件快取太大了",
+  "刪掉舊版的套件檔",
+  "清理 /var/cache/pacman",
+  "paccache 怎麼用",
+  "clean pacman cache",
+]
+keywords = ["pacman", "paccache", "套件快取", "舊版", "清理"]
+negative = [
+  "更新所有套件",
+  "最近裝了哪些套件",
+]
+
+[requires]
+cmd = ["paccache"]
+pkg = ["pacman-contrib"]
+
+[run]
+argv = ["sudo", "paccache", "-rk2"]
+
+[risk]
+level = "sudo"
+
+[explain]
+concept = """
+pacman 會把下載過的每個版本的套件留在 /var/cache/pacman/pkg，方便降版，但時間久了會累積好幾 GB。
+paccache 只刪舊版：-k2 每個套件留最近兩版（出問題還能降回上一版），-r 真的刪掉。
+不要用 pacman -Scc：它會刪掉全部，包含目前裝著的版本。"""
+args = { "-rk2" = "刪除（r）舊版，每個套件保留（k）最近 2 版" }
+alternatives = [
+  { tool = "paccache -dk2", when = "先試跑，只列出會刪哪些、刪了能省多少（不用 sudo）" },
+  { tool = "paccache -ruk0", when = "另外清掉已經移除的套件留下的快取" },
+]
+see_also = ["archwiki:Pacman#Cleaning the package cache", "man:paccache"]
