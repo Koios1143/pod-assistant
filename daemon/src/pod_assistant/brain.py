@@ -21,7 +21,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal
 
-from . import actions, agent, bunker, embed, facts, feedback, followup, index, learn, lint, localize, plugins, reminders, rules, tools, wiki
+from . import actions, agent, bunker, calc, embed, facts, feedback, followup, index, learn, lint, localize, plugins, reminders, rules, tools, wiki
 from . import conversation as conv
 from . import facts as machine_facts
 from . import fallback as fb
@@ -543,6 +543,9 @@ class RouterBrain:
             nxt = await self._fill(turn, reply, st, q.text)
         elif (answer := reminders.time_answer(q.text, datetime.now())) is not None:
             reply.add("report", answer)  # 規則層：現在幾點、今天幾號（#66）
+            nxt, kind = Idle(), "answer"
+        elif (result := calc.answer(q.text)) is not None:
+            reply.add("report", result)  # 規則層：簡單的算術（calc.py，#98）
             nxt, kind = Idle(), "answer"
         elif (rem := reminders.parse(q.text, at := datetime.now())) is not None:
             # 規則層：提醒（reminders.py）。照常走 command 的提案與確認
