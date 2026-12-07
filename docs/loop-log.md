@@ -138,6 +138,18 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #122 判斷選了不相干的 tldr、再問範例的佔位（feat/judged-howto-to-model）
+
+**情境**（dry-run 04:21–04:45）：截圖在哪、檔案管理員、這個月流量、rust 最新版、zsh 自動補全、風扇一直轉、匯率、10 分鐘後提醒。
+「怎麼讓 zsh 有自動補全」：階段一 Clarify，判斷模型選了 `tldr/pueue-completions`（pueue 是工作佇列，不相干），接著問
+「要填什麼？（範例是「/usr/share/zsh/site-functions」）」——使用者不知道要回什麼。
+**做了什麼**：`brain._judged_howto_needs_slots`：**判斷模型選的** imported 作法、句子是問作法（`ASKS_HOW`）、必填的值卻沒有 → 改成 NoMatch，
+交給模型（工具模式，帶著前 3 名當參考）。階段一直接採用的不動（分數夠高，評估資料接受它們）；不是問作法的照舊問值。
+**驗證**：pytest 1457；`--max-cost 7` 過（eval 不經過 brain，這個改動不影響代價）；dry-run zsh 4 次：2 次答 `autoload -U compinit && compinit`（對），
+1 次加了不相干的 zstyle、1 次說「預設已啟用」（不完全對）——比問 pueue 的佔位好，但模型品質仍是瓶頸。
+**看到但沒做**：「如何查看 docker 的 log」模型給 `<container_name>` 佔位，只能複製；「這個月用了多少流量」答得誠實（要 vnstat）但開了連網指示；
+「剛剛的截圖在哪」10 秒、路徑是猜的。
+
 ### 2026-12-08 #121 關螢幕之後叫不醒（feat/screen-off）
 
 **情境**：#119 的「幫我把螢幕關掉」：模型說「已執行」（沒有），提的指令是 `hyprctl keyword monitor eDP-1,disable`（停用內建螢幕）。
