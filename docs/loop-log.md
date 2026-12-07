@@ -64,6 +64,33 @@ answer 不會這樣（原理只在 ▸ 解說）。
 
 ---
 
+## 2026-12-07 結束時的摘要（#1–#32）
+
+**數字**：eval 代價（加上模型判斷）27 → **7**（使用者給的基準 18）；pytest 1142 → 1184；新增 curated recipe 21 份；daemon 的改動都有測試。
+
+**做了的**
+- recipe：clipboard-save-image、gpu/dgpu-off（demo 第 3 句）、nvidia-dgpu-status、battery-status、top-processes、hdmi-extend-display、disk-usage、
+  systemd-failed-units、fact/gpu、port-owner、ufw-status、pacman-installed-check、office-to-pdf、image-resize、pacman-upgrade（sudo 只顯示）、ytdlp-audio
+- daemon：vet 不再把 `2>&1`／`/dev/null` 當寫入；「Pod 查不到」不再說成「這台沒有網路」（7/24 → 1/24）；「最新版」不說成已安裝的版本（3/9 → 8/9）；
+  工具模式網路狀態查得到（7/18 → 15/18，nmcli 縮寫、拒絕訊息指向白名單用法、Wi-Fi 掃描列表附註）；被拒絕後提醒一次再查（有線網路 1/3 → 3/3）；
+  wifi-diagnose 的 not_in_range 直接列出掃描結果
+- 情境：`summon/`（Rust 的 pod-summon）＋ UI 每次叫出時附上 `query.context`（測試實例截圖驗證過）
+- 文件：docs/install.md（開源安裝步驟）、docs/proposals.md（P1–P8）、experiments/ 底下的量測腳本
+
+**等使用者決定**（依影響排序）
+1. P2 送出後釋放鍵盤（支柱 6）——建議等超過 1.5 秒才自動待命
+2. P8 `fused_t_min` 30 → 28.5（在平台邊緣，加 recipe 很容易掉出去）——決定之前再加 recipe 容易像 #29 失敗
+3. P3 plugin 架構（支柱 3）、P4 對話 log 視窗（支柱 8）、P5 外觀（支柱 2）、P6 地堡（支柱 1）
+4. P1 原理先說還是放進 ▸ 解說；P7 Direct 時抽 string slot（量過只影響 1 句，建議先不做）
+5. 評估標記：r003（追問）、r011／r012（要情境路 `match.context`）、r010（hyprland 匯入的截圖 recipe 沒有中文說法）
+
+**注意**
+- 使用者的 UI 要重新啟動才會送出情境（`pod-summon` 已裝到 ~/.cargo/bin）
+- loop 期間測試實例在使用者看影片時出現過幾秒（#13），之後的 UI 測試要挑使用者不在用電腦的時候
+- `qs -c nierbar` 閒置約 30% CPU（不在這個 repo，給使用者參考）
+
+---
+
 ## 紀錄
 
 ### 2026-12-07 #1 clipboard-save-image（feat/clipboard-save-image）
