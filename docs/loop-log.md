@@ -138,6 +138,16 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #128 docker 有沒有在跑（feat/docker-status）
+
+**情境**：#127 的「幫我查 docker 有沒有在跑」：工具模式先說「這台電腦上沒有執行中的 Docker 容器」，又說「Pod 查不到」——
+實際上有好幾個容器在跑（docker 在 SANDBOX_BLIND，模型沒查到就下了結論）。
+**做了什麼**：curated read `system/docker-status`：docker.service／docker.socket 的狀態；直接問 docker（使用者在 docker 群組；沒有權限時照實說）
+執行中的容器（名稱、映像檔、「N 小時前啟動」，最多 15 個）與停止的數量。解說寫 daemon／容器、ps -a、docker 群組等於 root、logs、stats。
+**驗證**：第一版 eval 11（r032「有沒有裝 docker」被拉到 Clarify、判斷改判 none）：例句「docker 有沒有在跑」和它共用「有沒有」＋「docker」，
+改成「docker 在跑嗎」後 eval 7、r032 Direct 正確；情境回歸 0；dry-run 三句 0.1 秒（「有沒有裝 docker」原本交給模型 6.5 秒，現在走 pacman-installed-check）；pytest 全過。
+紀錄不寫容器名稱。
+
 ### 2026-12-08 #127 問麥克風有沒有靜音，卻按了靜音鍵（feat/status-question-no-toggle）
 
 **情境**（dry-run 05:57–06:15）：git 設定、剪貼簿網址下載 mp3、哪個 port 有開、系統錯誤 log、幾個工作區、輸入法、docker 在跑嗎、麥克風是不是靜音。

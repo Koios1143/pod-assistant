@@ -1,0 +1,44 @@
+schema  = 1
+id      = "system/docker-status"
+kind    = "command"
+title   = "Docker 有沒有在跑、有哪些容器"
+summary = "Docker 服務的狀態，與正在執行的容器（名稱、映像檔、執行多久）；停止的容器只算數量"
+tags    = ["docker", "container", "status"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "docker 在跑嗎",
+  "現在有哪些容器在跑",
+  "列出執行中的 container",
+  "docker 服務開著嗎",
+  "is docker running",
+]
+keywords = ["docker", "容器", "container", "在跑"]
+negative = ["有沒有裝 docker", "怎麼安裝 docker"]
+
+[requires]
+cmd = ["docker", "systemctl"]
+pkg = ["docker", "systemd"]
+
+# 2026-12-08 #128：工具模式的沙箱看不到 docker（SANDBOX_BLIND），模型照樣說「沒有執行中的容器」，又說「查不到」。
+# 直接問 docker daemon（使用者在 docker 群組時不需要 root；不在的話照實說）
+[run]
+shell = '''s=$(systemctl is-active docker.service 2>/dev/null); sock=$(systemctl is-active docker.socket 2>/dev/null); if [ "$s" != active ]; then echo "Docker 服務：沒有在跑（docker.service $s，docker.socket $sock）"; [ "$sock" = active ] && echo "（socket 開著：第一次用 docker 指令時會自動啟動）"; exit 0; fi; echo "Docker 服務：在跑"; if ! out=$(docker ps --format '{{.Names}}\t{{.Image}}\t{{.RunningFor}}' 2>&1); then case "$out" in *permission*) echo "沒有權限問 Docker（帳號不在 docker 群組）：sudo docker ps";; *) echo "問不到容器：$out";; esac; exit 0; fi; n=$(printf '%s' "$out" | grep -c .); stopped=$(docker ps -a -q --filter status=exited 2>/dev/null | grep -c .); if [ "$n" -eq 0 ]; then echo "沒有執行中的容器"; else echo "執行中的容器（$n 個）："; printf '%s\n' "$out" | head -15 | awk -F'\t' '{t=$3; sub(/^About an? /, "約 1 ", t); sub(/^Less than a second/, "不到 1 秒", t); sub(/ ago$/, "", t); sub(/ seconds?$/, " 秒", t); sub(/ minutes?$/, " 分鐘", t); sub(/ hours?$/, " 小時", t); sub(/ days?$/, " 天", t); sub(/ weeks?$/, " 週", t); sub(/ months?$/, " 個月", t); sub(/ years?$/, " 年", t); printf "  %s（%s，%s前啟動）\n", $1, $2, t}'; [ "$n" -gt 15 ] && echo "  …還有 $((n - 15)) 個"; fi; [ "$stopped" -gt 0 ] && echo "停止的容器：$stopped 個（docker ps -a 看全部）"; true'''
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+Docker 有兩層：docker.service 是背景的 daemon；容器是它管理的一個個隔離的程式。docker ps 只列出執行中的，加 -a 連停止的也列。
+帳號在 docker 群組裡就不用 sudo（但等於有 root 權限，這是 Docker 的設計）。
+RunningFor 是容器這次啟動到現在多久；容器的 log 用 docker logs 名稱。"""
+alternatives = [
+  { tool = "docker logs -f 容器名稱", when = "想看某個容器的輸出" },
+  { tool = "docker stats", when = "想看每個容器吃多少 CPU、記憶體（會一直更新，Ctrl+C 離開）" },
+]
+see_also = ["man:docker-ps(1)", "archwiki:Docker"]
