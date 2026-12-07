@@ -219,3 +219,51 @@ def howto(text: str) -> bool:
 
 def cancel_summary(chosen: list[Active], now: datetime) -> str:
     return "要取消 " + "、".join(f"{describe(a.when, now)}的「{a.message}」" for a in chosen) + "。"
+
+
+# ── 世界時鐘與倒數（#114）：「東京現在幾點」交給模型 13 秒、只說「UTC+9」；「離聖誕節還有幾天」5 秒 ─────────
+
+CITIES = {
+    "東京": "Asia/Tokyo", "大阪": "Asia/Tokyo", "日本": "Asia/Tokyo", "首爾": "Asia/Seoul", "韓國": "Asia/Seoul",
+    "北京": "Asia/Shanghai", "上海": "Asia/Shanghai", "香港": "Asia/Hong_Kong", "新加坡": "Asia/Singapore",
+    "曼谷": "Asia/Bangkok", "雪梨": "Australia/Sydney", "墨爾本": "Australia/Melbourne", "印度": "Asia/Kolkata",
+    "倫敦": "Europe/London", "英國": "Europe/London", "巴黎": "Europe/Paris", "法國": "Europe/Paris", "柏林": "Europe/Berlin",
+    "德國": "Europe/Berlin", "阿姆斯特丹": "Europe/Amsterdam", "莫斯科": "Europe/Moscow",
+    "紐約": "America/New_York", "波士頓": "America/New_York", "華盛頓": "America/New_York", "芝加哥": "America/Chicago",
+    "洛杉磯": "America/Los_Angeles", "舊金山": "America/Los_Angeles", "西雅圖": "America/Los_Angeles", "溫哥華": "America/Vancouver",
+    "多倫多": "America/Toronto", "夏威夷": "Pacific/Honolulu", "台北": "Asia/Taipei", "台灣": "Asia/Taipei",
+}
+WORLD_Q = re.compile(rf"^(?P<city>{'|'.join(sorted(CITIES, key=len, reverse=True))})\s*(?:現在)?\s*(?:幾點|是幾點|的時間|時間|幾號)(?:了)?[？?]?$")
+HOLIDAYS = {"元旦": (1, 1), "新年": (1, 1), "情人節": (2, 14), "愚人節": (4, 1), "勞動節": (5, 1), "國慶日": (10, 10), "雙十節": (10, 10),
+            "萬聖節": (10, 31), "聖誕節": (12, 25), "耶誕節": (12, 25), "跨年": (12, 31)}
+UNTIL_Q = re.compile(rf"^(?:離|距離|到)\s*(?:(?P<h>{'|'.join(HOLIDAYS)})|(?P<m>\d{{1,2}})\s*(?:/|月)\s*(?P<d>\d{{1,2}})\s*(?:日|號)?)\s*還有\s*(?:幾|多少)\s*天[？?]?$")
+
+
+def world_time(text: str, now_utc: datetime) -> str | None:
+    """「東京現在幾點」→「東京現在是 12/08 03:21（比台灣快 1 小時）」。now_utc 要帶時區。"""
+    from zoneinfo import ZoneInfo
+    m = WORLD_Q.match(text.strip())
+    if m is None:
+        return None
+    there = now_utc.astimezone(ZoneInfo(CITIES[m["city"]]))
+    here = now_utc.astimezone(ZoneInfo("Asia/Taipei"))
+    diff = (there.utcoffset() - here.utcoffset()).total_seconds() / 3600
+    rel = "和台灣同一個時間" if diff == 0 else f"比台灣{'快' if diff > 0 else '慢'} {abs(diff):g} 小時"
+    return f"{m['city']}現在是 {there:%m/%d %H:%M}（星期{WEEKDAYS[there.weekday()]}，{rel}）。"
+
+
+def days_until(text: str, now: datetime) -> str | None:
+    """「離聖誕節還有幾天」「離 12/31 還有幾天」：今年的已經過了就算明年的。"""
+    m = UNTIL_Q.match(text.strip())
+    if m is None:
+        return None
+    month, day = HOLIDAYS[m["h"]] if m["h"] else (int(m["m"]), int(m["d"]))
+    try:
+        target = now.date().replace(month=month, day=day)
+        if target < now.date():
+            target = target.replace(year=target.year + 1)
+    except ValueError:
+        return None
+    n = (target - now.date()).days
+    name = m["h"] or f" {month}/{day}"
+    return f"今天就是{name}。" if n == 0 else f"離{name}（{target:%Y/%m/%d}，星期{WEEKDAYS[target.weekday()]}）還有 {n} 天。"
