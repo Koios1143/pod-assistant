@@ -1,0 +1,46 @@
+schema  = 1
+id      = "power/lid-switch"
+kind    = "command"
+title   = "闔上筆電時會做什麼（睡眠、不動作）"
+summary = "顯示 logind 目前闔上蓋子的設定（用電池、插電、接外接螢幕三種情況），附上要改的話怎麼改（需要 root，Pod 不代為執行）"
+tags    = ["power", "lid", "logind", "settings"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "怎麼讓筆電闔上蓋子不要睡眠",
+  "蓋上螢幕的時候會休眠嗎",
+  "闔上筆電要讓它繼續跑",
+  "蓋上筆電時要它睡眠",
+  "lid close suspend 怎麼設定",
+]
+keywords = ["闔上", "蓋上", "蓋子", "lid", "HandleLidSwitch", "logind", "睡眠", "休眠"]
+negative = ["讓電腦睡眠", "螢幕關掉"]
+
+[requires]
+cmd = ["busctl"]
+pkg = ["systemd"]
+
+# 只讀 logind 現在生效的值（busctl get-property），不讀設定檔：設定檔可能有好幾個 drop-in，生效的才準
+[run]
+shell = '''say() { case "$1" in ignore) echo "不做任何事（繼續執行）";; suspend) echo "睡眠";; hibernate) echo "休眠到硬碟";; hybrid-sleep) echo "混合睡眠";; suspend-then-hibernate) echo "先睡眠、一段時間後休眠到硬碟";; poweroff) echo "關機";; lock) echo "鎖定";; *) echo "$1";; esac; }; get() { busctl get-property org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager "$1" | awk '{gsub(/"/, "", $2); print $2}'; }; echo "闔上蓋子時（logind 目前生效的設定）："; echo "  用電池：$(say "$(get HandleLidSwitch)")"; echo "  插著電：$(say "$(get HandleLidSwitchExternalPower)")"; echo "  接著外接螢幕：$(say "$(get HandleLidSwitchDocked)")"; ls /etc/systemd/logind.conf.d/*.conf >/dev/null 2>&1 && echo "設定檔：$(ls /etc/systemd/logind.conf.d/*.conf | tr '\n' ' ')"; echo "要改：在 /etc/systemd/logind.conf.d/ 放一個 .conf（內容見 ▸ 解說），再 sudo systemctl kill -s HUP systemd-logind（需要 root，Pod 不代為執行）"'''
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+闔上蓋子要做什麼是 systemd-logind 決定的，不是 Hyprland：HandleLidSwitch（用電池）、HandleLidSwitchExternalPower（插電）、
+HandleLidSwitchDocked（接外接螢幕）三個設定，值可以是 suspend（睡眠）、ignore（不動作）、hibernate、lock、poweroff。
+改法：建立 /etc/systemd/logind.conf.d/lid.conf，內容
+[Login]
+HandleLidSwitch=ignore
+然後 sudo systemctl kill -s HUP systemd-logind 讓它重新讀設定（不用重開機）。
+Hyprland 的 lid switch 快捷鍵只能另外做事（例如關掉內建螢幕），擋不住 logind 的睡眠。"""
+alternatives = [
+  { tool = "systemd-inhibit --what=handle-lid-switch 某個指令", when = "只想在某個程式執行期間闔上也不睡眠" },
+]
+see_also = ["man:logind.conf(5)", "archwiki:Power management"]
