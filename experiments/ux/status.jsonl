@@ -16,3 +16,4 @@
 {"id": "st75a", "query": "有沒有裝 ffmpeg", "intent": "fact", "expect": "pacman-installed-check", "note": "#75 前：Direct 但回頭問「要查哪個套件」；現在 package=ffmpeg（pattern 抽取）"}
 {"id": "st103a", "query": "清一下垃圾", "intent": "do", "expect": "cache-usage", "note": "#103 前：模型提 sudo rm -rf ~/.cache/*；現在規則層 → cache-usage（先說各佔多少、huggingface 是 Pod 的模型不要刪）"}
 {"id": "st103b", "query": "系統要更新嗎", "intent": "fact", "expect": "pacman-pending", "note": "#103 前：模型編「沒有待更新的套件」（其實 hyprland 有新版，套件庫 10/31 同步）"}
+{"id": "st104a", "query": "開機會自動跑哪些程式", "intent": "fact", "expect": "autostart-list", "note": "#103 前：模型只說了 pod-daemon；#104 列 Hyprland 設定檔、systemd 使用者服務、~/.config/autostart"}
