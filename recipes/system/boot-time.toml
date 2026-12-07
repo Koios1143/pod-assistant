@@ -1,0 +1,56 @@
+schema  = 1
+id      = "boot-time"
+kind    = "command"
+title   = "開機花了多久、卡在哪裡"
+summary = "看這次開機各階段花的時間，以及開機的關鍵路徑上最慢的幾個服務（systemd-analyze，不需要 root）"
+tags    = ["boot", "systemd", "performance"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "為什麼開機變慢了",
+  "開機要多久",
+  "開機卡在哪裡",
+  "哪個服務拖慢開機",
+  "開機速度",
+  "why is boot slow",
+]
+keywords = ["開機", "boot", "systemd-analyze", "啟動", "慢"]
+negative = [
+  "電腦好卡",
+  "重新開機",
+]
+
+[requires]
+cmd = ["systemd-analyze"]
+pkg = ["systemd"]
+
+# 2026-12-07 #48：模型看 top 的 CPU 用量回答「開機變慢」，跟開機無關。
+# blame 會列出不卡開機的服務（計時器觸發的 archlinux-keyring-wkd-sync 2 分 44 秒），所以「最慢的」從 critical-chain 取：
+# 那條鏈上的服務才真的讓桌面晚出現。
+[run]
+shell = '''
+LC_ALL=C systemd-analyze 2>/dev/null | head -1 | sed -E 's/^Startup finished in /這次開機：/; s/ \(firmware\)/（韌體）/; s/ \(loader\)/（開機程式）/; s/ \(kernel\)/（核心）/; s/ \(userspace\)/（系統服務）/; s/ \(initrd\)/（initrd）/; s/ = / ＝ 共 /'
+chain=$(LC_ALL=C systemd-analyze critical-chain --no-pager 2>/dev/null | grep -oE '[^ ─└├│]+\.(service|mount|target|socket|device) @[0-9.]+(min |s|ms)?[^+]*\+[0-9.]+(min [0-9.]+s|s|ms)' )
+if [ -n "$chain" ]; then
+  echo '開機的關鍵路徑上最慢的（讓桌面晚出現的）：'
+  printf '%s\n' "$chain" | awk '{u=$1; gsub(/^[`|-]+/, "", u); t=$NF; sub(/^\+/, "", t); s=t; if (t ~ /ms$/) {sub(/ms$/, "", s); s/=1000} else if (t ~ /min/) {s=0} else {sub(/s$/, "", s)}; if (t ~ /min/) s=999; printf "%s\t%s\t%s\n", s, u, t}' | sort -rn | head -5 | awk -F'\t' '{printf "  %-8s %s\n", $3, $2}'
+fi
+'''
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+開機分成幾段：韌體（BIOS／UEFI）、開機程式（systemd-boot、GRUB）、核心，最後是 systemd 啟動各種服務（userspace）。
+systemd 會平行啟動服務，所以「花最多時間的服務」不一定讓開機變慢；critical-chain 列出的是等它好了才能往下走的那一條鏈。
+常見的拖慢原因：NetworkManager-wait-online（等網路連上，沒有網路就卡到逾時）、等不到的硬碟或網路掛載、docker 這類大服務。"""
+alternatives = [
+  { tool = "systemd-analyze blame", when = "想看每個服務各花多久時（包含平行跑、不卡開機的）" },
+  { tool = "systemd-analyze plot > boot.svg", when = "想看整個開機過程的時間軸圖時" },
+]
+see_also = ["man:systemd-analyze", "archwiki:Improving performance/Boot process"]
