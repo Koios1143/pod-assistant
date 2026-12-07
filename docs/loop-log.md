@@ -100,6 +100,17 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-07 #74 不要把機器狀態反問使用者（feat/no-asking-state）
+
+**情境**（dry-run daemon，4 句各 2 次）：「我的藍牙耳機有連上嗎」2/2 反問「你是否能確認藍牙耳機是否已配對並連上？」、
+「localhost:8080 是什麼服務」1/2 反問「這台電腦目前是否有服務在用 8080？」——都是 Pod 自己該查的。
+**做了什麼**：fallback 的 tag 規則加一句：query 只問使用者才知道的事（哪一種、哪個檔案、在哪裡），這台的狀態不要反問，查不到就說 Pod 查不到。
+改完 0/8 反問。接著看到「docker 有在跑嗎」→「沒有執行 Docker」（docker.service 是 active）：沙箱的 /run 是空的、看不到 docker.sock；
+docker、podman 加進 `tools.SANDBOX_BLIND`，現在回答「Pod 查不到」。
+**驗證**：dry-run daemon（工具軌跡用 #72 的 stderr 紀錄看）；pytest 1342；eval 7。
+**下一步**：「我現在用的是哪個核心版本」走 package-info、slot 填成「核心版本」、提案顯示一長串 shell（應該是 uname -r）；bluetooth-status；
+docker 查不到時沒想到 `systemctl is-active docker`。
+
 ### 2026-12-07 #73 s2twp 沒換到的大陸用語（feat/taiwan-terms）
 
 **情境**（dry-run daemon）：「pacman 和 yay 差在哪」寫「包管理器」；「什麼是 zombie process」寫「殭屍程式」「父程式」。
