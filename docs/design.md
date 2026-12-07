@@ -499,6 +499,8 @@ active 或 away 時按 **Ctrl+L**（或 `qs -p ui ipc call pod log`）開關一�
 - `[[tools]]` 多了 `grounded = true`、`default_setting`：參數的值要出現在使用者的句子裡（臺／台視為相同）。沒有時用
   `private_data/config.toml` 裡 plugin 同名段落的設定（`[weather] city = "新竹"`），也沒有就**不執行**，回給模型「這是猜的，問使用者」。
   起因：使用者問「明天天氣如何」，4B 每次都自己查台北
+  - 2026-12-07 #69：「問使用者」不再交給模型（它把問句寫成 `echo '請問您…'` 指令、或先說查不到再問）。工具回 `ToolResult.ask`，
+    工具模式就此停下，Pod 用固定的一句問地點；下一句短回答（12 字內、不是問句）併回原句再路由一次，只併一次
 - web_search 的查詢裡，使用者沒說的年份由程式拿掉（`agent.without_unsaid_years`）：模型加了「2025」就查到去年的 LTS，說成最新版
 - 最後一步多了今天的日期與「日期在今天之後的是預定」「不要自己加截至某年」「沒說地點就問」（`agent.web_rules`）
 - 查過的網路來源（成功的查詢字串、讀過的網址）由程式附在 explain（▸ 解說）的最後（`agent.with_web_sources`），不靠模型記得寫出處

@@ -167,7 +167,7 @@ async def test_a_grounded_value_must_come_from_the_user_or_the_config(tmp_path):
     ex = FakeExecutor({"python3": "晴\n"})
     box = toolbox(tmp_path, ex, plugins.plugin_tools(plugins.enabled(root, private)))
     guessed = await box.call("weather_x", json.dumps({"place": "台北"}), tools.Asked("明天天氣如何", {}))
-    assert not guessed.ok and "猜的" in guessed.text and "問使用者地點" in guessed.text and ex.calls == []
+    assert not guessed.ok and "猜的" in guessed.text and guessed.ask.startswith("要查哪裡的") and "[wx] city" in guessed.ask and ex.calls == []
     said = await box.call("weather_x", json.dumps({"place": "台北"}), tools.Asked("臺北明天會下雨嗎", {}))
     assert said.ok and ex.calls == [["python3", "台北"]]
 

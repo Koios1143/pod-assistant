@@ -16,7 +16,7 @@ import json
 import re
 import shutil
 from collections.abc import Awaitable, Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -79,6 +79,8 @@ class ToolResult:
 
     text: str
     ok: bool
+    # 工具缺一個只有使用者知道的值（天氣的地點）：工具模式就此停下，Pod 自己用這句問，不讓模型寫（#69：模型提了 `echo '請問您…'`）
+    ask: str | None = None
 
 
 @dataclass(frozen=True)
@@ -171,7 +173,7 @@ class Toolbox:
             result = await tool.run(self, value.strip(), asked, **extra)
         except Exception as e:  # 工具內部出錯只能讓這一次呼叫失敗，不能讓這一輪的回答失敗
             return ToolResult(f"錯誤：{name} 執行失敗（{type(e).__name__}）。", False)
-        return ToolResult(clip(result.text, budget), result.ok)
+        return replace(result, text=clip(result.text, budget))
 
     def has_page(self, name: str) -> bool:
         """name 有安裝、本機的 tldr 快取裡有它的頁面：回答提到它時，可以拿頁面來對照語法（agent 的對照步驟）。"""

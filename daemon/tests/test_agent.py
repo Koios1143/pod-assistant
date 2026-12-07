@@ -535,3 +535,34 @@ async def test_a_proposal_of_a_command_already_run_becomes_an_answer():
     failed = [ToolCall("run_readonly", ran[0].args, 40, 1.0, False)]
     assert agent.without_rerun_proposal(advice, failed) == advice  # 沒跑成功：提案留著
     assert agent.without_rerun_proposal(Advice("propose", say, "ls"), ran).kind == "propose"
+
+
+async def ask_place(box, value, asked):
+    return tools.ToolResult("沒有執行", False, ask="要查哪裡的天氣？說地點就好。")
+
+
+def place_box(tmp_path: Path) -> tools.Toolbox:
+    async def search(query, k):
+        return []
+    weather = tools.Tool("weather", "天氣", "place", "地點", ask_place)
+    return tools.Toolbox(search, FakeExecutor(), tldr_roots=(tmp_path,), home=tmp_path, extra=(weather,))
+
+
+async def test_a_tool_that_needs_the_users_answer_stops_and_pod_asks(tmp_path):
+    script = Script(steps=[calls(("weather", {"place": "台北"}))], finals=[ANSWER])
+    a = agent.Agent(place_box(tmp_path), transport=script)
+    advice = await fb.FallbackLeg(fb.HttpModel(transport=script), tools=a).ask("明天天氣如何", {}, [])
+    assert advice.needs and [(s.tag, s.text) for s in advice.say] == [("query", "要查哪裡的天氣？說地點就好。")]
+    assert script.of("final") == []  # 模型不寫這一句
+
+
+async def test_the_short_reply_is_joined_to_the_question_that_needed_it(tmp_path):
+    script = Script(steps=[calls(("weather", {"place": "台北"}))], finals=[ANSWER, ANSWER, ANSWER])
+    a = agent.Agent(place_box(tmp_path), transport=script)
+    h = Harness(tmp_path, FakeExecutor(), DIRECT, fallback=fb.FallbackLeg(fb.HttpModel(transport=script), tools=a))
+    say = say_of(await h.query("明天天氣如何"))
+    assert texts(say) == ["query:要查哪裡的天氣？說地點就好。"] and say.segments[0].source is None and say.options is None
+    await h.query("台北")
+    assert h.routing()[-1]["query"] == "台北明天天氣如何"
+    await h.query("新竹")  # 只併一次
+    assert h.routing()[-1]["query"] == "新竹"
