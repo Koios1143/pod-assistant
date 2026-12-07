@@ -100,6 +100,25 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-07 #43 閒置的 Pod UI 一直重畫；唯讀輸出的客套（fix/idle-redraw、feat/read-output-plain）
+
+**情境**（測試 daemon 21:09–21:30；`experiments/ux/everyday.jsonl`）：帶傘、最新 kernel、btrfs 快照、硬碟空間、錄螢幕、pipewire vs pulseaudio、
+風扇一直轉、venv、星期幾、CPU 型號。
+
+**最大的問題**：「風扇一直轉」的輸出裡，使用者的 Pod UI（隱藏中）用掉約 13% 的單核 CPU。二分（3D／2D、拿掉面板、拿掉對話框視窗都一樣）
+→ Qt render loop 的記錄顯示全螢幕的主視窗每 6 ms 重畫一次 → 原因是 #37 加的連網徽章：`SequentialAnimation on opacity { running: parent.visible }`，
+動畫裡的 `parent` 是徽章的父項目（一直可見），動畫永遠在跑。改綁徽章的 id：使用者的 Pod UI 閒置 13.5% → 0.1%（熱重載後實測）。
+`daemon/tests/test_ui_qml.py` 擋 `running: parent.*`（在舊程式上會失敗）。
+（使用者自己的 nierbar 也用約 34%，不是這個 repo 的東西，沒有動。）
+
+**第二件**：唯讀的查詢跑完先說「已執行完成。」「輸出的最後幾行：」才是答案（硬碟空間要按三次 Enter）→ 輸出直接當一段，從頭顯示（design.md §4.5）。
+
+**其他看到的**（下一步）
+- kernel：回答後反問「這台裝的是哪一版核心？」——它自己查得到（facts 裡有）。不必要的結尾 query 仍然常見
+- venv：模型寫了不存在的 `python -m venv --python=…`；這類「寫了參數」的回答沒有 tldr 對照（venv 不是獨立指令，tldr 頁名是 python）
+- 風扇：只列出程式，沒有判讀（「最吃 CPU 的是 qs（PID 2082）」可以直接點名）；top-processes 的 after 可以加一句判讀
+- 帶傘：第二段 alert 囉嗦
+
 ### 2026-12-07 #42 模型回答的來源標記（feat/source-badge）
 
 **情境**：#41 的天氣與版本問題。每個本地模型的回答第一段都是「沒有現成的 recipe，以下是本地模型的回答，未經確認。」——一句話的答案要按兩次 Enter。
