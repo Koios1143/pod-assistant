@@ -1,0 +1,41 @@
+schema  = 1
+id      = "desktop/wallpaper"
+kind    = "answer"
+title   = "桌布在哪裡設定、怎麼換"
+summary = "這台的桌布由 hyprpaper 管：設定檔 ~/.config/hypr/hyprpaper.conf 的 path，改完重新啟動 hyprpaper"
+tags    = ["desktop", "wallpaper", "hyprpaper", "hyprland"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "桌布在哪裡設定",
+  "怎麼換桌布",
+  "現在的桌布是哪張圖",
+  "change wallpaper",
+]
+keywords = ["桌布", "背景圖", "wallpaper", "hyprpaper"]
+
+[requires]
+cmd = ["hyprpaper"]
+pkg = ["hyprpaper"]
+
+# 2026-12-08 #85：「桌布在哪裡設定」被帶到 Hyprland 快捷鍵的設定檔。
+# 換桌布的 IPC 在 hyprpaper 0.8 改成 hyprwire 協定，shell 的寫法沒辦法在不改使用者桌布的情況下驗證，所以先只說明、不代為更換。
+[answer]
+say = [
+  { tag = "report", text = "這台的桌布由 hyprpaper 管：設定檔是 ~/.config/hypr/hyprpaper.conf，wallpaper 區塊的 path 就是那張圖（monitor 留空代表所有螢幕）。" },
+  { tag = "report", text = "換桌布：把 path 改成新圖片的完整路徑，存檔後重新啟動 hyprpaper（或重新登入）。" },
+]
+
+[answer.offer]
+label = "看現在的桌布"
+run   = { argv = ["hyprctl", "hyprpaper", "listactive"], risk = "read" }
+
+[explain]
+concept = """
+Hyprland 本身不畫桌布，交給另外的程式；這台用的是 hyprpaper（Hyprland 官方的桌布程式），由 Hyprland 開機時啟動。
+hyprpaper.conf 的 wallpaper { monitor = …, path = … } 決定每個螢幕顯示哪張圖；monitor 寫螢幕名稱（例如 eDP-1）只套用到那個螢幕。"""
+see_also = ["archwiki:Hyprland#Wallpaper"]

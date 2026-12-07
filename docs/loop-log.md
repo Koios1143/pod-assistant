@@ -100,6 +100,14 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #88 桌布（feat/wallpaper）
+
+**情境**：#85 的「桌布在哪裡設定」被帶到 Hyprland 快捷鍵的設定檔。這台的桌布是 hyprpaper 0.8.4（設定檔 hyprpaper.conf）。
+**做了什麼**：curated answer `recipes/desktop/wallpaper.toml`：說明桌布由 hyprpaper 管、設定檔與 path、怎麼換；offer「看現在的桌布」（`hyprctl hyprpaper listactive`，唯讀）。
+**沒做的**：直接換桌布。hyprpaper 0.8 的 IPC 改成 hyprwire 協定（DeepWiki：不用 preload、monitor 留空是所有螢幕），但 shell 怎麼下指令查不到，
+而唯一的驗證方法是真的改使用者的桌布——先只說明。之後可以讀 hyprpaper 0.8 的原始碼或 man page 確認。
+**驗證**：dry-run：兩句 → desktop/wallpaper（0.0 秒），「Super + Q 是什麼」仍是快捷鍵；eval 逐句不變、7；pytest 1372。
+
 ### 2026-12-08 #87 cursor-size（feat/cursor-size）
 
 **情境**：#85 的「把滑鼠游標調大」→ 模型說 Hyprland 不提供、建議 `paru -S hyprcursor`（sudo，只能複製）。其實 `hyprctl setcursor 主題 大小` 就可以。
