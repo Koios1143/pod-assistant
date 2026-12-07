@@ -16,6 +16,7 @@ import hashlib
 import http.client
 import json
 import logging
+import re
 import time
 import urllib.request
 from collections.abc import Callable, Mapping, Sequence
@@ -61,6 +62,7 @@ class Verdict:
     slots: Mapping[str, Scalar] = field(default_factory=dict)
     latency_ms: float = 0.0
     prompt_tokens: int | None = None
+    rejected: str | None = None  # 模型選了，但 unrelated_word 擋下來：句子裡沒對上的那個詞
 
 
 @dataclass(frozen=True)
@@ -254,6 +256,10 @@ class HttpJudge:
         choice, slots = parse_reply(content, candidates, allow_none)
         usage = resp.get("usage")
         prompt_tokens = usage.get("prompt_tokens") if isinstance(usage, dict) else None
+        picked = next((r for r in candidates if r.id == choice), None)
+        word = unrelated_word(query, picked) if allow_none and picked is not None else None
+        if word is not None:
+            return Verdict(None, {}, latency, prompt_tokens, rejected=f"{choice}（句子裡的「{word}」不在這份 recipe 裡）")
         return Verdict(choice, slots, latency, prompt_tokens)
 
 
@@ -291,6 +297,24 @@ class JudgeLeg:
             log.warning("judge unavailable, falling back to asking the user: %s", e)
         self._down_until = self._clock() + self.retry_after
         return JudgeFailure(str(e))
+
+
+LATIN_WORD = re.compile(r"[A-Za-z][A-Za-z0-9+#._-]*[A-Za-z0-9+#]")
+
+
+def unrelated_word(query: str, recipe: RecipeBase) -> str | None:
+    """模型很願意選「看起來相關」的匯入 recipe（2026-12-07：「rust 最新版本是多少」→ rkhunter 的 Display version，
+    還給了一條 sudo 指令；#6 的「firefox 最新版本」→ fc-cache）。句子裡的英文詞多半是程式、格式或硬體的名稱：
+    imported／draft 的 recipe 的 id、標題、說明、例句、關鍵字、指令都沒有提到它時，就不是那份 recipe 要做的事。
+    只檢查 imported／draft（curated 的例句由人寫，中文說法不一定帶英文詞）。回傳沒對上的詞，都對上就是 None。"""
+    if recipe.trust not in ("imported", "draft"):
+        return None
+    words = {w.lower() for w in LATIN_WORD.findall(query) if len(w) >= 3}
+    if not words:
+        return None
+    dump = recipe.model_dump(exclude_none=True)
+    text = json.dumps({k: dump.get(k) for k in ("id", "title", "summary", "match", "run", "answer", "steps")}, ensure_ascii=False).lower()
+    return next((w for w in sorted(words) if w not in text), None)
 
 
 def resolve(decision: Decision, verdict: Verdict | JudgeFailure | None) -> Decision:
