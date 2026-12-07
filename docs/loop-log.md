@@ -138,6 +138,16 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #132 工作區（feat/workspaces）
+
+**情境**：#131 的「我有幾個工作區」9.9 秒只說「目前在工作區 2」（沙箱看不到 Hyprland）；「切到工作區 3」接到匯入的 bind，只說快捷鍵、沒切。
+**做了什麼**：(1) curated read `desktop/workspaces`：hyprctl workspaces／clients／activeworkspace（-j），列出有視窗的工作區、視窗數與前 3 個標題，標出目前的；
+說明 Hyprland 的工作區是動態的。(2) curated `desktop/workspace-switch`（int slot n，`hyprctl dispatch 'hl.dsp.focus({workspace = n})'`，write、confirm never，
+和按 Super + 數字一樣；問作法的句子照 #119 先提案）。語法用「切到目前的工作區」驗證（back_and_forth 是關的，沒有切走）。
+(3) `slots._CJK_AFTER_VERB` 允許「到」和中文數字之間有「第／工作區／桌面」：「換到工作區五」原本問「要切到第幾個」。
+**驗證**：pytest 1464（新測試在修之前失敗）；`index build` 後 eval 7、情境回歸 0；dry-run 幾個工作區、開了哪些視窗 0.1 秒，切到工作區 3／五 直接切，
+「怎麼切換工作區」照舊回快捷鍵、「音量調到五十」照舊。紀錄不寫視窗標題。
+
 ### 2026-12-08 #131 「沒有偵測到電池」（feat/battery-phrasing）
 
 **情境**（dry-run 07:28–07:35）：幾個工作區、開了哪些視窗、切到工作區 3、Downloads 超過 30 天的檔案、mp4 轉 gif、壓縮 Documents、硬碟是 SSD 嗎、還有多少電。
