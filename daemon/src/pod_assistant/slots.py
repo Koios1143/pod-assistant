@@ -70,9 +70,13 @@ def parse_value(slot: Slot, raw: str, base: Path) -> Scalar | Invalid:
     if not text:
         return Invalid("沒有收到值")
     match slot:
-        case PathSlot(glob=glob):
+        case PathSlot(glob=glob, default=default):
             path = as_path(text, base)
             if glob is None:
+                # 輸入檔（沒有 default 樣板；輸出檔才有）要存在：句子、使用者的回答、判斷抽出的值都一樣
+                # （2026-12-07 #51、#53：「這個」被當成檔名、打錯的檔名照收，到執行時才失敗）
+                if default is None and not _exists(str(path)):
+                    return Invalid(f"找不到 {str(path)[:200]}")
                 return str(path)
             try:
                 found = path.exists()
@@ -220,10 +224,6 @@ def accept(slots: Mapping[str, Slot], raw: Mapping[str, Scalar], base: Path, wor
         parsed = parse_value(slot, text, base)
         if isinstance(parsed, Invalid):
             dropped[name] = parsed.message
-        elif isinstance(slot, PathSlot) and slot.default is None and not _exists(str(parsed)):
-            # 輸入檔（沒有 default 樣板的 path，輸出檔才有）要存在：「把這個轉成 pdf」沒有選取檔案時，模型把「這個」當成檔名，
-            # 提案轉換 ~/這個（2026-12-07 #51）。丟掉之後照常問使用者
-            dropped[name] = f"找不到 {str(parsed)[:200]}"
         else:
             accepted[name] = parsed
     return accepted, dropped

@@ -29,3 +29,15 @@ def test_a_bare_name_that_exists_under_the_cwd_is_a_path_answer(tmp_path):
     assert could_be_answer(slot, "Downloads", tmp_path)
     assert could_be_answer(slot, "桌面", tmp_path)
     assert not could_be_answer(slot, "下載區", tmp_path)
+
+
+def test_an_input_path_must_exist_but_an_output_path_need_not(tmp_path):
+    """2026-12-07 #53：「要轉哪個文件？」回答打錯的檔名時照收，到執行時才失敗。"""
+    from pod_assistant.recipe import PathSlot
+    from pod_assistant.slots import Invalid, parse_value
+    inp = PathSlot(type="path")
+    out = PathSlot(type="path", default="{input|stem}.pdf")
+    assert isinstance(parse_value(inp, "nope.docx", tmp_path), Invalid)
+    (tmp_path / "real.docx").write_text("x")
+    assert parse_value(inp, "real.docx", tmp_path) == str(tmp_path / "real.docx")
+    assert parse_value(out, "new.pdf", tmp_path) == str(tmp_path / "new.pdf")
