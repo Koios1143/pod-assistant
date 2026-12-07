@@ -1,0 +1,51 @@
+schema  = 1
+id      = "pacman-owner"
+kind    = "command"
+title   = "查指令或檔案是哪個套件裝的"
+summary = "查一個指令或檔案屬於哪個套件（pacman -Qo），附上套件的版本與說明"
+tags    = ["pacman", "package", "status"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "怎麼查某個指令是哪個套件裝的",
+  "nvidia-smi 是哪個套件裝的",
+  "wl-copy 屬於哪個套件",
+  "這個指令是從哪個套件來的",
+  "/usr/bin/7z 是誰裝的",
+  "rg 是哪個 package 提供的",
+  "which package owns this file",
+]
+keywords = ["哪個套件", "套件裝的", "屬於", "提供", "owns", "pacman"]
+negative = [
+  "我有裝 vlc 嗎",
+  "更新系統",
+]
+
+[slots.target]
+type     = "string"
+required = true
+ask      = "要查哪個指令或檔案？（例如 nvidia-smi、/usr/bin/7z）"
+pattern  = "[A-Za-z0-9@._+/-]+"
+pattern_hint = "指令名稱或檔案的完整路徑"
+
+# 指令名稱先用 command -v 找到路徑；-Qo 只查本機資料庫，不連網
+[run]
+shell = "t={target}; case \"$t\" in /*) f=$t ;; *) f=$(command -v -- \"$t\" 2>/dev/null) ;; esac; if [ -z \"$f\" ]; then echo \"找不到「$t」：PATH 上沒有這個指令。\"; elif [ \"${f#/}\" = \"$f\" ]; then echo \"「$t」是 shell 內建的（$f），不屬於任何套件。\"; elif [ ! -e \"$f\" ]; then echo \"沒有 $f 這個檔案。\"; elif own=$(LC_ALL=C pacman -Qqo -- \"$f\" 2>/dev/null) && [ -n \"$own\" ]; then LC_ALL=C pacman -Qi -- \"$own\" | awk -F' *: ' -v f=\"$f\" '/^Name/{n=$2} /^Version/{v=$2} /^Description/{d=$2} END {printf \"%s 屬於套件 %s（%s）\\n  %s\\n\", f, n, v, d}'; else echo \"$f 不屬於任何 pacman 套件（可能是自己編的、pip／cargo／npm 裝的，或 AUR 套件手動放的）。\"; fi"
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+pacman -Qo 檔案：查這個檔案是哪個已安裝的套件放的（只查本機資料庫，不連網）。
+給的是指令名稱時，要先用 command -v 找到完整路徑（-Qo 也接受指令名稱，但內建指令與別名會查錯）。
+指令名稱和套件名稱常常不一樣：nvidia-smi 屬於 nvidia-utils、7z 屬於 7zip。"""
+alternatives = [
+  { tool = "pacman -F 檔名", when = "想查還沒裝的指令在哪個套件裡（要先 sudo pacman -Fy 同步檔案資料庫）" },
+  { tool = "pacman -Ql 套件", when = "反過來，想看一個套件裝了哪些檔案" },
+]
+see_also = ["man:pacman(8)", "archwiki:Pacman"]
