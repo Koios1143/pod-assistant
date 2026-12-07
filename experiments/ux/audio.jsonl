@@ -2,3 +2,7 @@
 {"id": "a02", "query": "聲音開到 80", "intent": "do", "expect": "volume-set", "slots": {"level": 80}}
 {"id": "a03", "query": "大聲一點", "intent": "do", "expect": "hyprland-bind/volume-up"}
 {"id": "a04", "query": "音量設成 15", "intent": "do", "expect": "volume-set", "slots": {"level": 15}}
+{"id": "a05", "query": "小聲一點", "intent": "do", "expect": "hyprland-bind/volume-down"}
+{"id": "a06", "query": "下一首", "intent": "do", "expect": "hyprland-bind/media-next"}
+{"id": "a07", "query": "幫我暫停音樂", "intent": "do", "expect": "hyprland-bind/media-play-pause"}
+{"id": "a08", "query": "螢幕亮一點", "intent": "do", "expect": "hyprland-bind/brightness-up"}

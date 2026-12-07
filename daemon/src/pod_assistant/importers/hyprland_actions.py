@@ -24,6 +24,8 @@ class ActionKind:
     keywords: tuple[str, ...] = ()
     synonyms: tuple[str, ...] = ()
     templated: bool = True
+    # 直接要它做的口語說法（「大聲一點」）：例句原本都是「怎麼調高音量」這種問法，口語的要求配不上（2026-12-07 #46）
+    requests: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -63,8 +65,10 @@ def dispatcher_args(call: Call) -> dict[str, Any]:
     return out
 
 
-def _k(slug: str, phrase: str, risk: RiskLevel, keywords: tuple[str, ...] = (), synonyms: tuple[str, ...] = ()) -> ActionKind:
-    return ActionKind(slug, phrase, risk, keywords, synonyms)
+def _k(
+    slug: str, phrase: str, risk: RiskLevel, keywords: tuple[str, ...] = (), synonyms: tuple[str, ...] = (), requests: tuple[str, ...] = (),
+) -> ActionKind:
+    return ActionKind(slug, phrase, risk, keywords, synonyms, requests=requests)
 
 
 def _dsp(dispatcher: str, kind: ActionKind, **conds: Any) -> DspRule:
@@ -108,7 +112,7 @@ EXEC_RULES: tuple[ExecRule, ...] = (
     _e("grimblast active", _k("screenshot-window", "截取目前的視窗", "write", ("截圖", "screenshot", "grimblast", "視窗"))),
     _e("flameshot gui", _k("screenshot-flameshot", "用 Flameshot 截圖並標註", "write", ("截圖", "screenshot", "flameshot", "標註"))),
     _e("hyprpicker", _k("color-picker", "吸取螢幕上的顏色", "write", ("顏色", "color", "picker", "hyprpicker", "色碼"))),
-    _e("lock.sh", _k("lock", "鎖定螢幕", "system", ("鎖定", "lock", "鎖屏", "螢幕鎖"), ("鎖屏",))),
+    _e("lock.sh", _k("lock", "鎖定螢幕", "system", ("鎖定", "lock", "鎖屏", "螢幕鎖"), ("鎖屏",), ("我要離開一下，先鎖起來", "離開座位前鎖定電腦"))),
     _e("kitty", _k("open-terminal", "開啟終端機", "write", ("kitty", "終端機", "terminal"))),
     _e("dolphin", _k("open-file-manager", "開啟檔案管理員", "write", ("dolphin", "檔案管理員", "file manager"))),
     _e("qs nier-launcher toggle", _k("app-launcher", "開啟應用程式啟動器", "write", ("launcher", "啟動器", "nier-launcher"))),
@@ -117,15 +121,15 @@ EXEC_RULES: tuple[ExecRule, ...] = (
     _e("qs ipc pod summon", _k("pod-summon", "叫出 Pod 對話框", "write", ("Pod", "叫出", "summon", "助理", "對話框"), ("叫出 Pod",))),
     _e("qs nier-clipboard", _k("clipboard-history", "開啟剪貼簿歷史", "write", ("剪貼簿", "clipboard", "歷史"))),
     _e("quickshell powermenu", _k("power-menu", "開啟電源選單", "system", ("電源", "power", "關機", "重新開機", "powermenu"))),
-    _e("wpctl set-volume 5%+", _k("volume-up", "調高音量", "write", ("音量", "volume", "wpctl", "大聲"))),
-    _e("wpctl set-volume 5%-", _k("volume-down", "調低音量", "write", ("音量", "volume", "wpctl", "小聲"))),
-    _e("wpctl set-mute @DEFAULT_AUDIO_SINK@", _k("volume-mute", "靜音或取消靜音", "write", ("靜音", "mute", "音量", "wpctl"))),
-    _e("wpctl set-mute @DEFAULT_AUDIO_SOURCE@", _k("mic-mute", "麥克風靜音或取消靜音", "write", ("麥克風", "mic", "mute", "靜音", "wpctl"))),
-    _e("brightnessctl 5%+", _k("brightness-up", "調高螢幕亮度", "write", ("亮度", "brightness", "brightnessctl", "調亮"))),
-    _e("brightnessctl 5%-", _k("brightness-down", "調低螢幕亮度", "write", ("亮度", "brightness", "brightnessctl", "調暗"))),
-    _e("playerctl next", _k("media-next", "播放下一首", "write", ("下一首", "playerctl", "媒體", "next"))),
-    _e("playerctl previous", _k("media-previous", "播放上一首", "write", ("上一首", "playerctl", "媒體", "previous"))),
-    _e("playerctl play-pause", _k("media-play-pause", "播放或暫停音樂", "write", ("播放", "暫停", "playerctl", "媒體", "play-pause"))),
+    _e("wpctl set-volume 5%+", _k("volume-up", "調高音量", "write", ("音量", "volume", "wpctl", "大聲"), requests=("大聲一點", "音量開大一點", "聽不太到，聲音大一點"))),
+    _e("wpctl set-volume 5%-", _k("volume-down", "調低音量", "write", ("音量", "volume", "wpctl", "小聲"), requests=("小聲一點", "音量轉小一點", "太吵了，聲音小一點"))),
+    _e("wpctl set-mute @DEFAULT_AUDIO_SINK@", _k("volume-mute", "靜音或取消靜音", "write", ("靜音", "mute", "音量", "wpctl"), requests=("靜音", "先把聲音關掉"))),
+    _e("wpctl set-mute @DEFAULT_AUDIO_SOURCE@", _k("mic-mute", "麥克風靜音或取消靜音", "write", ("麥克風", "mic", "mute", "靜音", "wpctl"), requests=("麥克風關掉", "把麥克風靜音"))),
+    _e("brightnessctl 5%+", _k("brightness-up", "調高螢幕亮度", "write", ("亮度", "brightness", "brightnessctl", "調亮"), requests=("螢幕亮一點", "太暗了看不清楚"))),
+    _e("brightnessctl 5%-", _k("brightness-down", "調低螢幕亮度", "write", ("亮度", "brightness", "brightnessctl", "調暗"), requests=("亮度降低一點", "螢幕太刺眼了"))),
+    _e("playerctl next", _k("media-next", "播放下一首", "write", ("下一首", "playerctl", "媒體", "next"), requests=("下一首", "換下一首歌"))),
+    _e("playerctl previous", _k("media-previous", "播放上一首", "write", ("上一首", "playerctl", "媒體", "previous"), requests=("上一首", "回到上一首歌"))),
+    _e("playerctl play-pause", _k("media-play-pause", "播放或暫停音樂", "write", ("播放", "暫停", "playerctl", "媒體", "play-pause"), requests=("暫停音樂", "繼續播放"))),
     _e("hyprctl keyword monitor disable", _k("monitor-disable", "停用螢幕輸出（闔上筆電螢幕時）", "system", ("螢幕", "monitor", "闔上", "lid", "筆電蓋"))),
     _e("hyprctl keyword monitor", _k("monitor-set", "設定螢幕的模式與位置（掀開筆電螢幕時）", "system", ("螢幕", "monitor", "掀開", "lid", "筆電蓋"))),
     _e("hyprshutdown", _k("exit-hyprland", "登出 Hyprland（結束桌面環境）", "system", ("exit", "登出", "logout", "hyprshutdown", "關機"))),
