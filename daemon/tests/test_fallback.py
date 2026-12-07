@@ -539,3 +539,19 @@ def test_a_lone_question_and_chat_keep_their_question():
     chat = {"kind": "chat", "say": [{"tag": "report", "text": "嗨。"}, {"tag": "query", "text": "你想聊什麼？"}]}
     assert len(fb.parse_reply(json.dumps(alone, ensure_ascii=False)).say) == 1
     assert len(fb.parse_reply(json.dumps(chat, ensure_ascii=False)).say) == 2
+
+
+@pytest.mark.parametrize("claim", [
+    "環境溫度正常，系統執行穩定。", "電量 82%，磁碟空間充足。", "螢幕亮度已調高 5%。", "心率與電流負載在正常範圍內。",
+])
+def test_chat_drops_made_up_machine_state_and_actions(claim):
+    """2026-12-07 #48：閒聊時 Pod 不知道電腦的狀態，也沒有做任何事；這些段落都是編的。"""
+    data = {"kind": "chat", "say": [{"tag": "report", "text": claim}, {"tag": "query", "text": "今天想聽點什麼？"}]}
+    assert [s.text for s in fb.parse_reply(json.dumps(data, ensure_ascii=False)).say] == ["今天想聽點什麼？"]
+
+
+def test_chat_keeps_its_only_segment_and_answers_keep_their_numbers():
+    alone = {"kind": "chat", "say": [{"tag": "report", "text": "系統執行穩定。"}]}
+    answer = {"kind": "answer", "say": [{"tag": "report", "text": "電量 82%。"}, {"tag": "report", "text": "還能用 3 小時。"}]}
+    assert len(fb.parse_reply(json.dumps(alone, ensure_ascii=False)).say) == 1  # 不換成固定台詞
+    assert len(fb.parse_reply(json.dumps(answer, ensure_ascii=False)).say) == 2
