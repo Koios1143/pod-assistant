@@ -7,3 +7,5 @@
 {"id": "e07", "query": "python 的 venv 怎麼建", "intent": "do", "expect": "none", "note": "模型編了 python -m venv --python=…（沒有這個參數）"}
 {"id": "e08", "query": "今天是星期幾", "intent": "fact", "expect": "none"}
 {"id": "e09", "query": "怎麼查我的 CPU 型號", "intent": "fact", "expect": "none"}
+{"id": "e73a", "query": "pacman 和 yay 差在哪", "intent": "fact", "expect": "none", "note": "#73 前：「包管理器」；現在「套件管理程式」"}
+{"id": "e73b", "query": "什麼是 zombie process", "intent": "fact", "expect": "none", "note": "#73 前：「殭屍程式／父程式」；現在「殭屍行程／父行程」"}

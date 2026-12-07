@@ -185,3 +185,16 @@ def test_cli_refuses_on_battery_unless_forced(dirs, corpus, monkeypatch, capsys)
 def test_taiwan_text_keeps_line_breaks_and_taiwanese_words():
     assert enrich.taiwan_text("默认\n  权限") == "預設\n  權限"
     assert enrich.to_taiwan("台北的權限") == "台北的權限"
+
+
+@pytest.mark.parametrize("text, taiwan", [
+    ("Pacman 是 Arch Linux 的核心包管理器", "Pacman 是 Arch Linux 的核心套件管理程式"),
+    ("進程佔用太多記憶體", "行程佔用太多記憶體"),
+    ("網卡驅動", "網路卡驅動"),
+    ("構建失敗", "建置失敗"),
+    ("處理程序", "處理程序"),
+    ("安裝程序", "安裝程式"),
+    ("殭屍進程未被父進程回收", "殭屍行程未被父行程回收"),
+])
+def test_mainland_terms_s2twp_misses(text, taiwan):
+    assert enrich.taiwan_text(text) == taiwan

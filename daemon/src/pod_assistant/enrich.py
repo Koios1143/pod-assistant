@@ -36,10 +36,16 @@ _S2TWP = opencc.OpenCC("s2twp")
 # s2twp 假設輸入是簡體，台灣本來就這樣寫的詞也會被換掉：「項目」→「專案」、「說明文件」→「說明檔案」、
 # 「參數」→「引數」、「連接」→「連線」（「把兩個檔案連接起來」變成「連線」）、「類型」→「型別」（「檔案型別」）。
 # 模型多半寫繁體字，所以這些詞先換成私用區字元保護起來，轉完再換回來。
-_KEEP = ("項目", "說明文件", "參數", "連接", "類型")
+_KEEP = ("項目", "說明文件", "參數", "連接", "類型", "處理程序")
 # s2twp 不認得、台灣另有說法的詞（2026-10-20 的 992 份試跑裡找到的）。s2twp 自己的「權限」→「許可權」與「台北」→「臺北」
 # 在這裡換回日常寫法（2026-10-20 fallback 試跑）。
-_TAIWAN = {"會話": "工作階段", "許可權": "權限", "臺": "台"}
+# 2026-12-07 #73：fallback 寫「包管理器」；s2twp 把「進程」換成「程序」、「網卡」換成「網絡卡」。
+# 「程序」在 s2twp 之後只會來自「進程」（原本的「程序」已經換成「程式」），所以可以直接換成「行程」。
+_TAIWAN = {
+    "會話": "工作階段", "許可權": "權限", "臺": "台",
+    "包管理器": "套件管理程式", "套件管理器": "套件管理程式", "軟體包": "套件", "網絡卡": "網路卡", "程序": "行程",
+    "構建": "建置", "獲取": "取得", "殭屍程式": "殭屍行程", "父程式": "父行程", "子程式": "子行程",
+}
 
 SYSTEM = """\
 你是 Pod 的 recipe 編輯。Pod 是台灣使用者筆電上的助理，靠 recipe 把使用者的一句話對應到要執行的指令或快捷鍵。
@@ -108,10 +114,10 @@ def taiwan_text(text: str) -> str:
     for i, word in enumerate(_KEEP):
         text = text.replace(word, chr(0xE000 + i))
     text = _S2TWP.convert(text)
+    for word, taiwan in _TAIWAN.items():  # 在還原保護的詞之前換，「處理程序」才不會變成「處理行程」
+        text = text.replace(word, taiwan)
     for i, word in enumerate(_KEEP):
         text = text.replace(chr(0xE000 + i), word)
-    for word, taiwan in _TAIWAN.items():
-        text = text.replace(word, taiwan)
     return text
 
 
