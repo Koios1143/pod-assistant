@@ -405,6 +405,7 @@ Scope {
         }
         // Network: a badge on the Pod's shoulder, at full strength even while away.
         Rectangle {
+            id: netBadge
             visible: root.indicators.network === true
             x: pod.x + pod.width / 2 + pod.bodyW * pod.scale / 2 - 8
             y: pod.y + (pod.height - pod.bodyH * pod.scale) / 2 - 6
@@ -416,8 +417,10 @@ Scope {
                 text: "⇅ 連網中"; color: Theme.accent
                 font.family: Theme.face; font.pixelSize: 13
             }
+            // Not parent.visible: inside the animation `parent` is the badge's parent, which is always visible,
+            // so the pulse ran (and redrew the full-screen window at ~160 fps) even while hidden.
             SequentialAnimation on opacity {
-                running: parent.visible; loops: Animation.Infinite
+                running: netBadge.visible; loops: Animation.Infinite
                 NumberAnimation { to: 0.55; duration: 600 }
                 NumberAnimation { to: 1; duration: 600 }
             }
