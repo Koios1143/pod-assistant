@@ -365,3 +365,34 @@ def test_the_judge_drops_an_imported_pick_that_misses_the_named_program():
     j, _ = http(reply(json.dumps({"choice": "1", "slots": {}})))
     v = j.judge("rust 最新版本是多少", {}, [parse_recipe(RKHUNTER)])
     assert v.choice is None and "rust" in v.rejected
+
+
+def test_a_judged_input_path_must_exist_but_an_output_path_need_not(tmp_path):
+    """2026-12-07 #51：「把這個轉成 pdf」沒有選取檔案時，模型把「這個」當成檔名，提案轉換 ~/這個。"""
+    office = parse_recipe("""
+schema = 1
+id = "office"
+kind = "command"
+title = "轉 PDF"
+summary = "轉 PDF"
+trust = "curated"
+[source]
+type = "manual"
+[match]
+examples = ["轉成 pdf"]
+keywords = ["pdf"]
+[slots.input]
+type = "path"
+required = true
+ask = "要轉哪個文件？"
+[slots.output]
+type = "path"
+default = "{input|dir}/{input|stem}.pdf"
+[run]
+argv = ["soffice", "{input}"]
+""")
+    ok, dropped = slots.accept(office.slots, {"input": "這個", "output": "out.pdf"}, tmp_path, ["把這個轉成 pdf 存成 out.pdf"])
+    assert "input" not in ok and "找不到" in dropped["input"] and ok["output"] == str(tmp_path / "out.pdf")
+    (tmp_path / "報告.docx").write_text("x")
+    ok, _ = slots.accept(office.slots, {"input": "報告.docx"}, tmp_path, ["把報告.docx轉成 pdf"])
+    assert ok["input"] == str(tmp_path / "報告.docx")
