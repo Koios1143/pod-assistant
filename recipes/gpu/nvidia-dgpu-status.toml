@@ -1,0 +1,47 @@
+schema  = 1
+id      = "nvidia-dgpu-status"
+kind    = "command"
+title   = "獨顯（GPU）醒著嗎、哪些程式在用"
+summary = "看 NVIDIA 獨顯（GPU）是休眠還是醒著，列出哪些程式正在用它；不呼叫 nvidia-smi，不會把獨顯叫醒"
+tags    = ["gpu", "nvidia", "power", "status"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "獨顯有沒有在休眠",
+  "NVIDIA 顯卡現在是醒著的嗎",
+  "是誰把獨顯叫醒的",
+  "哪些程式開著獨立顯卡",
+  "顯卡被誰佔用了",
+  "列出正在使用 GPU 的行程",
+  "dGPU 的電源狀態",
+  "is the nvidia gpu suspended",
+]
+keywords = ["獨顯", "顯卡", "nvidia", "gpu", "休眠", "runtime_status"]
+negative = [
+  "怎麼把獨顯關掉",
+  "我的顯卡是什麼",
+]
+
+# 讀 /sys 的 runtime_status 與 /proc/*/fd，不開任何 /dev/nvidia*：nvidia-smi 會把休眠中的獨顯叫醒（design.md、tools.AUTONOMOUS_EXCLUDED）。
+# 只看得到自己的行程；其他使用者與系統服務的 fd 沒有權限讀。
+[run]
+shell = "found=; for d in /sys/bus/pci/devices/*; do [ \"$(cat \"$d/vendor\" 2>/dev/null)\" = 0x10de ] || continue; case \"$(cat \"$d/class\" 2>/dev/null)\" in 0x03*) ;; *) continue;; esac; found=1; s=$(cat \"$d/power/runtime_status\" 2>/dev/null); case \"$s\" in suspended) m='休眠中（沒有在用）';; active) m='醒著';; *) m=\"$s\";; esac; echo \"獨顯 ${d##*/}：$m\"; done; [ -n \"$found\" ] || { echo '找不到 NVIDIA 獨顯。'; exit 0; }; users=; for p in /proc/[0-9]*; do ls -l \"$p/fd\" 2>/dev/null | grep -q '/dev/nvidia' && users=\"$users\\n  ${p#/proc/} $(cat \"$p/comm\" 2>/dev/null)\"; done; if [ -n \"$users\" ]; then printf '開著獨顯的程式（PID 名稱）：%b\\n' \"$users\"; else echo '你的程式裡沒有開著獨顯的（看不到其他使用者與系統服務的）。'; fi"
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+筆電的 NVIDIA 獨顯沒人用時可以進入 RTD3 休眠（runtime_status = suspended），幾乎不耗電；
+只要有程式開著 /dev/nvidia*（遊戲、瀏覽器的硬體加速、CUDA、本地模型），它就會醒著（active）。
+這份不呼叫 nvidia-smi：nvidia-smi 自己就會打開裝置，把獨顯叫醒。
+看程式用的是 /proc/<PID>/fd：列出每個行程開著的檔案，找指向 /dev/nvidia 的。"""
+alternatives = [
+  { tool = "nvidia-smi", when = "要看 GPU 使用率、記憶體、溫度時（會叫醒獨顯）" },
+  { tool = "sudo fuser -v /dev/nvidia*", when = "要連系統服務與其他使用者的行程一起看時" },
+]
+see_also = ["archwiki:PRIME", "file:/sys/bus/pci/devices"]
