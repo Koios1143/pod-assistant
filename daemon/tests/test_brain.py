@@ -89,6 +89,18 @@ argv = ["lister", "--all"]
 level = "read"
 """, trust="imported")
 
+EXPLAINED_READ = recipe("demo-probe", "command", "探測", """
+[run]
+argv = ["prober", "-q"]
+
+[risk]
+level = "read"
+
+[explain]
+concept = "探測會讀取硬體狀態。"
+args = { "-q" = "安靜模式" }
+""")
+
 CURATED_READ = recipe("demo-status", "command", "狀態", """
 [run]
 argv = ["statuser"]
@@ -175,7 +187,7 @@ say = [{ tag = "alert", text = "認證失敗。" }]
 fix = { recipe = "demo-not-written" }
 """)
 
-ALL = [ANSWER, CONVERT, IMPORTED_READ, CURATED_READ, SUDO, NEEDS, PLAYBOOK]
+ALL = [ANSWER, CONVERT, IMPORTED_READ, CURATED_READ, EXPLAINED_READ, SUDO, NEEDS, PLAYBOOK]
 
 
 class FakeExecutor:
@@ -311,13 +323,11 @@ async def test_command_asks_then_proposes_explains_runs_and_checks(tmp_path, svg
 
     proposal = say_of(await h.query(str(svg)))
     png = svg.with_suffix(".png")
-    assert texts(proposal) == [
-        "report:向量圖要先點陣化。",
-        f"proposal:執行 converter -o '{png}' '{svg}'",
-    ]
+    assert texts(proposal) == [f"proposal:執行 converter -o '{png}' '{svg}'"]
     assert option_ids(proposal) == ["run", "explain", "cancel"]
 
     explained = say_of(await h.choose(proposal.turn, "explain"))
+    assert "report:向量圖要先點陣化。" in texts(explained)
     assert "report:-o：輸出檔名" in texts(explained)
     assert "report:-w：寬度" not in texts(explained)
     assert "report:替代方案 inkscape：字型畫不對時" in texts(explained)
@@ -377,6 +387,15 @@ async def test_imported_read_needs_confirmation_but_curated_read_runs_directly(t
     assert h.executor.calls == [["statuser"]]
     assert texts(direct) == ["report:已執行完成。", "report:輸出的最後幾行：\nall good"]
     assert h.actions() == []  # read 沒有副作用，不記錄
+
+
+async def test_auto_read_shows_the_result_first_and_keeps_the_concept_behind_explain(tmp_path):
+    h = Harness(tmp_path, FakeExecutor({"prober": "awake\n"}), DIRECT)
+    say = say_of(await h.query("探測"))
+    assert texts(say) == ["report:已執行完成。", "report:輸出的最後幾行：\nawake"]
+    assert option_ids(say) == ["explain", "ok"]
+    explained = texts(say_of(await h.choose(say.turn, "explain")))
+    assert explained[:3] == ["report:完整指令：prober -q", "report:探測會讀取硬體狀態。", "report:-q：安靜模式"]
 
 
 async def test_sudo_is_never_executed(tmp_path):
@@ -534,7 +553,6 @@ async def test_judge_pick_is_handled_as_direct_with_its_checked_slots(tmp_path, 
     png = svg.with_suffix(".png")
     assert texts(say) == [
         "report:判斷你要的是「demo-convert」。",
-        "report:向量圖要先點陣化。",
         f"proposal:執行 converter -w 64 -o '{png}' '{svg}'",
     ]
     [line] = h.routing()

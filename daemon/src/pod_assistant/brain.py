@@ -96,7 +96,6 @@ class Proposal:
     commands: tuple[Command, ...]
     level: RiskLevel
     explain: Explain | None = None
-    told_concept: bool = False
     explained: bool = False
     after: After | None = None
     undo: list[str] | None = None
@@ -111,9 +110,10 @@ class ClarifyChoice:
 
 @dataclass(frozen=True)
 class AnswerNote:
-    """沒有「執行」的回答：脈絡放在「解說」後面，使用者要求才說。"""
+    """沒有「執行」的回答或已經自動執行完的查詢：脈絡放在「解說」後面，使用者要求才說（design.md §4.5）。"""
 
     explain: Explain
+    commands: tuple[Command, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -239,6 +239,13 @@ def options_for(pending: Pending) -> list[Option]:
         case ConfirmWithWarnings():
             # 取消在前：UI 每次都停在第一個選項，多按一下 Enter 只會取消
             return [Option(id="cancel", label="取消"), Option(id="confirm", label="確定執行")]
+
+
+def _offer_note(turn: str, state: TaskState, explain: Explain | None, commands: tuple[Command, ...] = ()) -> TaskState:
+    """自動執行完、沒有後續時，原理放在結果後面的「▸ 解說」（design.md §4.5，2026-12-07 使用者決定 P1）。"""
+    if isinstance(state, Idle) and explain is not None and (explain.concept or explain.see_also):
+        return AwaitingChoice(turn, AnswerNote(explain, commands))
+    return state
 
 
 COPY = Option(id="copy", label="複製")
@@ -537,8 +544,6 @@ class RouterBrain:
         if isinstance(recipe, CommandRecipe):
             return await self._command(turn, reply, task)
         assert isinstance(recipe, PlaybookRecipe)
-        if recipe.explain and recipe.explain.concept:
-            reply.add("report", recipe.explain.concept.strip())
         return await self._drive(turn, reply, task, PlaybookCursor())
 
     def _answers(self, st: AwaitingSlot, text: str) -> bool:
@@ -578,7 +583,7 @@ class RouterBrain:
                     reply.add("report", "已取消。")
                     return Idle()
                 if option == "explain":
-                    for line in explain_lines(p.explain, p.commands, include_concept=not p.told_concept):
+                    for line in explain_lines(p.explain, p.commands, include_concept=True):
                         reply.add("report", line)
                     reply.add("proposal", "是否執行？")
                     return AwaitingChoice(turn, replace(p, explained=True))
@@ -594,9 +599,9 @@ class RouterBrain:
                 if option == "confirm":
                     return await self._confirm_model(turn, reply, target)
                 return None
-            case AnswerNote(explain=explain):
+            case AnswerNote(explain=explain, commands=commands):
                 if option == "explain":
-                    for line in explain_lines(explain, (), include_concept=True):
+                    for line in explain_lines(explain, commands, include_concept=True):
                         reply.add("report", line)
                     return Idle()
                 if option == "ok":
@@ -641,18 +646,15 @@ class RouterBrain:
             undo = render_argv(risk.undo, task.values) if risk.undo else None
         except Unbound:
             undo = None
-        concept = r.explain.concept.strip() if r.explain and r.explain.concept else ""
-        if concept:
-            reply.add("report", concept)
         if r.trust in ("imported", "draft"):
             reply.add("report", _untrusted_note(r))
-        p = Proposal(task, cmds, risk.level, r.explain, bool(concept), after=r.after, undo=undo)
+        p = Proposal(task, cmds, risk.level, r.explain, after=r.after, undo=undo)
         match gate(r.trust, risk.level, risk.confirm, bool(task.judged)):
             case Gate.MANUAL:
                 self._manual(reply, cmds)
                 return Idle()
             case Gate.AUTO:
-                return await self._execute(turn, reply, p)
+                return _offer_note(turn, await self._execute(turn, reply, p), r.explain, cmds)
             case Gate.CONFIRM:
                 reply.add("proposal", f"執行 {display(cmds)}")
                 return AwaitingChoice(turn, p)
@@ -838,7 +840,7 @@ class RouterBrain:
                             reply.add("query", _ask_text(name, r.slots[name]))
                             return AwaitingSlot(task, name, resume)
                     case RunStep():
-                        p = Proposal(task, (actions.command(step, scope),), step.risk, resume=resume)
+                        p = Proposal(task, (actions.command(step, scope),), step.risk, r.explain, resume=resume)
                         match gate(r.trust, step.risk, from_judge=bool(task.judged)):
                             case Gate.MANUAL:
                                 self._manual(reply, p.commands)
@@ -869,7 +871,7 @@ class RouterBrain:
         reply.says(c.say, scope)
         match c.fix:
             case None:
-                return Idle()
+                return _offer_note(turn, Idle(), r.explain)
             case RecipeRef(recipe=rid):
                 target = self.recipes.get(rid)
                 if target is None:
@@ -878,7 +880,7 @@ class RouterBrain:
                 return await self._handle(turn, reply, target, Query(text=task.query, context=dict(task.context)), seed=task.values, seed_judged=task.judged)
             case fix:
                 cmds = (actions.command(fix, scope),)
-                p = Proposal(task, cmds, fix.risk)
+                p = Proposal(task, cmds, fix.risk, r.explain)
                 match gate(r.trust, fix.risk, from_judge=bool(task.judged)):
                     case Gate.MANUAL:
                         self._manual(reply, cmds)
