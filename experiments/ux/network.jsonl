@@ -1,0 +1,8 @@
+{"id": "n01", "query": "目前我連接到哪個 WiFi", "intent": "fact", "expect": "network/connection-status"}
+{"id": "n02", "query": "目前我連到哪個網路", "intent": "fact", "expect": "network/connection-status"}
+{"id": "n03", "query": "我現在有連上網路嗎", "intent": "fact", "expect": "network/connection-status"}
+{"id": "n04", "query": "我的 IP 是多少", "intent": "fact", "expect": "network/connection-status"}
+{"id": "n05", "query": "wifi 訊號強嗎", "intent": "fact", "expect": "network/connection-status"}
+{"id": "n06", "query": "有線網路有接上嗎", "intent": "fact", "expect": "network/connection-status"}
+{"id": "n07", "query": "WiFi 密碼給我", "intent": "fact", "expect": "wifi-show-password"}
+{"id": "n08", "query": "wifi 一直斷線", "intent": "diagnose", "expect": "wifi-diagnose"}
