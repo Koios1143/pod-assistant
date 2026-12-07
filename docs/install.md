@@ -109,6 +109,15 @@ hl.bind(mainMod .. " + slash", hl.dsp.exec_cmd("qs -p /home/<你>/pod-assistant/
 daemon 要在 Hyprland 匯出 `WAYLAND_DISPLAY`、`HYPRLAND_INSTANCE_SIGNATURE` 之後才啟動（快捷鍵的 recipe 要用 hyprctl），
 所以由 Hyprland 的啟動段落 start，不 enable。`env -u QT_IM_MODULE`：開發機上 fcitx5 的 Qt 輸入法模組會影響 Quickshell 的輸入列。
 
+### 自動跟上（選用）
+
+裝了新的程式、改了 hyprland.lua 之後，Pod 要重新匯入才會知道。`pod-dev refresh` 只重跑有變的部分；讓它每天自己跑：
+
+```sh
+systemctl --user link ~/pod-assistant/config/systemd/pod-refresh.service ~/pod-assistant/config/systemd/pod-refresh.timer
+systemctl --user enable --now pod-refresh.timer
+```
+
 ## 8. 確認
 
 ```sh

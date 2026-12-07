@@ -446,6 +446,7 @@ class RouterBrain:
         self._send: Send | None = None
         self.bunker: bunker.Config | None = None  # private_data/config.toml 的 [bunker]；沒有就沒有這一層
         self.bunker_post: bunker.Post = bunker._http_post
+        self.private: Path | None = None  # 有值時，refresh 學到的新東西在下一次回覆的最後說一次（refresh.unseen_note）
 
 
     async def recall(self, query: str, k: int) -> list[RecipeBase]:
@@ -540,6 +541,12 @@ class RouterBrain:
         assert self._send is not None
         self.state = nxt
         options = options_for(nxt.pending) if isinstance(nxt, AwaitingChoice) else None
+        if options is None and reply.segments and self.private is not None:
+            # 自我更新的結果（design.md §4.11）：接在這一輪的回答後面說一次，不擋在答案前面；有選項的回覆不插（選項要接在最後一段）
+            from . import refresh as rf
+            if note := rf.unseen_note(self.private):
+                reply.segments.append(Segment(tag="report", text=note, note="更新"))
+                rf.mark_seen(self.private)
         if reply.segments:
             mood = "alert" if any(s.tag == "alert" for s in reply.segments) else "report"
             await self._send(State(pod=mood))
@@ -1111,5 +1118,6 @@ def build(
     )
     toolbox.indicate = brain.indicate
     brain.bunker = bunker.load_config(lint.private_data_dir(root))
+    brain.private = lint.private_data_dir(root)
     brain.fallback = fb.FallbackLeg(fb.HttpModel(spec), deadline=spec.deadline, tools=agent.Agent(toolbox, spec) if fallback_tools and not spec.thinks else None)
     return brain
