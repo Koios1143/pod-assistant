@@ -136,6 +136,18 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #121 關螢幕之後叫不醒（feat/screen-off）
+
+**情境**：#119 的「幫我把螢幕關掉」：模型說「已執行」（沒有），提的指令是 `hyprctl keyword monitor eDP-1,disable`（停用內建螢幕）。
+**查到的**：這台 `misc.key_press_enables_dpms`、`mouse_move_enables_dpms` 都是 false，也沒有 hypridle——任何關螢幕的作法（模型的 disable、單純 dpms off）
+執行後**按鍵都不會亮回來**。Lua 設定檔不能用 `hyprctl keyword`（「Use eval」）。
+**做了什麼**：curated `display/screen-off`（system、confirm always）：`hyprctl eval` 打開那兩個設定（到重新載入設定為止）→ 等 1.5 秒（Enter 放開不要馬上叫醒）→
+`hl.dsp.dpms({action = "off"})`；之後說「按任意鍵或動一下滑鼠就會亮回來」。解說寫 DPMS 和休眠、鎖定的差別、要常駐怎麼寫、hypridle。
+語法用不改變狀態的方式驗證過（eval 寫回目前的 false、dpms on）；**沒有實際熄螢幕**。
+**驗證**：`index build` 後 eval 7（0 變差）；情境回歸代價 0；dry-run「幫我把螢幕關掉」「我要離開一下，螢幕先關」→ 提案，
+「螢幕調暗一點」「鎖定螢幕」照舊走亮度與鎖定。
+**需要使用者確認**：要不要把 key_press_enables_dpms 寫進 hyprland.lua（Pod 不改 repo 外的設定）。
+
 ### 2026-12-08 #120 沙箱遮住的目錄被說成空的（feat/sandbox-hidden-note）
 
 **情境**：#119 的「我的 ssh 金鑰在哪」：模型 `ls ~/.ssh`（不在白名單，進沙箱），沙箱刻意把 ~/.ssh 換成空的（`sandbox.HIDDEN`），模型回「資料夾為空，沒有金鑰」。

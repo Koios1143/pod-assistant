@@ -13,4 +13,5 @@
 {"id": "d213", "query": "預設瀏覽器是哪個", "intent": "fact", "expect": "desktop/default-browser", "note": "#119"}
 {"id": "d214", "query": "打開瀏覽器", "intent": "do", "expect": "desktop/open-browser", "note": "#119 不能被新 recipe 搶走"}
 {"id": "d215", "query": "我的 ssh 金鑰在哪", "intent": "fact", "expect": "none", "note": "#119 回「~/.ssh 為空」（沙箱遮住）；#120 工具結果附註被遮住，3/3 不再說空"}
-{"id": "d216", "query": "幫我把螢幕關掉", "intent": "do", "expect": "none", "note": "#119 看到的：說已執行（沒有）、指令是停用螢幕而不是 dpms off"}
+{"id": "d216", "query": "幫我把螢幕關掉", "intent": "do", "expect": "display/screen-off", "note": "#119 模型說已執行（沒有）、指令是停用螢幕；#121 curated recipe"}
+{"id": "d217", "query": "我要離開一下，螢幕先關", "intent": "do", "expect": "display/screen-off", "note": "#121"}

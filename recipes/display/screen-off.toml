@@ -1,0 +1,49 @@
+schema  = 1
+id      = "display/screen-off"
+kind    = "command"
+title   = "把螢幕關掉（按鍵就亮回來）"
+summary = "讓螢幕暫時熄掉（DPMS），電腦照常執行；按任意鍵或動一下滑鼠就亮回來"
+tags    = ["display", "dpms", "power"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "幫我把螢幕關掉",
+  "關閉螢幕",
+  "螢幕先熄掉",
+  "我要離開一下，把螢幕關了",
+  "turn off the screen",
+]
+keywords = ["螢幕", "關掉", "熄", "dpms", "screen off"]
+negative = ["螢幕調暗一點", "鎖定螢幕"]
+
+[requires]
+cmd = ["hyprctl"]
+pkg = ["hyprland"]
+
+# 2026-12-08 #121：這台的 misc.key_press_enables_dpms、mouse_move_enables_dpms 都是 false，也沒有 hypridle：
+# 直接 dpms off 之後按鍵不會亮回來（模型提的 `monitor …,disable` 也一樣回不來）。所以先打開這兩個設定（只到 Hyprland 重新載入設定為止），
+# 等 1.5 秒（剛按下的 Enter 放開時不要馬上叫醒），再熄螢幕。Lua 設定檔不能用 hyprctl keyword，要用 eval
+[run]
+shell = '''hyprctl eval 'hl.config({misc = {key_press_enables_dpms = true, mouse_move_enables_dpms = true}})' >/dev/null && sleep 1.5 && hyprctl dispatch 'hl.dsp.dpms({action = "off"})' '''
+
+[risk]
+level   = "system"
+confirm = "always"
+
+[after]
+say = [{ tag = "report", text = "螢幕熄了；按任意鍵或動一下滑鼠就會亮回來。" }]
+
+[explain]
+concept = """
+DPMS（Display Power Management Signaling）讓螢幕進入省電、不顯示的狀態，程式照常跑，和休眠、鎖定不一樣。
+Hyprland 預設熄了之後按鍵不會叫醒螢幕；Pod 先打開 misc.key_press_enables_dpms 與 mouse_move_enables_dpms（到重新載入設定為止），再熄螢幕。
+要常駐的話把這兩個寫進 hyprland.lua 的 misc，或用 hypridle 在閒置時自動熄、有動作時亮回來。"""
+alternatives = [
+  { tool = "hyprctl dispatch 'hl.dsp.dpms({action = \"on\"})'", when = "螢幕叫不醒時（例如從另一台機器 ssh 進來）" },
+  { tool = "hypridle", when = "想要閒置幾分鐘後自動熄螢幕" },
+]
+see_also = ["archwiki:Display Power Management Signaling", "man:hyprctl(1)"]
