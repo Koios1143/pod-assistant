@@ -1,0 +1,38 @@
+schema  = 1
+id      = "brightness-status"
+kind    = "command"
+title   = "現在的螢幕亮度"
+summary = "看筆電螢幕背光現在是百分之幾（brightnessctl，唯讀）"
+tags    = ["display", "brightness", "backlight"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "現在亮度多少",
+  "螢幕亮度是多少",
+  "亮度",
+  "目前背光幾趴",
+]
+keywords = ["亮度", "背光", "brightness"]
+
+[requires]
+cmd = ["brightnessctl"]
+pkg = ["brightnessctl"]
+
+# 2026-12-07 #70：單說「亮度」時模型把 Hyprland 的 sdrBrightness（HDR 設定）當成螢幕亮度
+[run]
+shell = '''
+brightnessctl -m -c backlight info 2>/dev/null | awk -F, 'NR==1 {printf "螢幕亮度：%s（%s／%s）\n", $4, $3, $5; print "要調整的話說「亮度調到 50」。"; ok=1} END {if (!ok) print "找不到背光裝置（外接螢幕的亮度要用螢幕上的按鈕或 ddcutil 調）"}'
+'''
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+筆電螢幕的亮度是 /sys/class/backlight 底下的背光裝置，brightnessctl 讀的就是它（括號裡是目前值／最大值）。
+Hyprland 的 sdrBrightness 是 HDR 模式下 SDR 內容的亮度倍率，和背光無關。"""
+see_also = ["archwiki:Backlight", "tldr:brightnessctl"]

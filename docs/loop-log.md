@@ -100,6 +100,16 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-07 #70 開機多久、亮度多少（feat/uptime）
+
+**情境**（dry-run daemon）：記憶體、硬碟空間、最近下載、開終端機都好（0.0–0.3 秒）。
+「電腦開機多久了」走 boot-time，只回答開機過程花了 21 秒，沒說已經開了 7 天；單說「亮度」時模型把 Hyprland 的 sdrBrightness（HDR 設定）當成螢幕亮度。
+**做了什麼**：boot-time 的第一行改成「已經開機 7 天 2 小時 16 分鐘（上次開機：…）」（/proc/uptime，title／summary 跟著改）；
+curated read `recipes/display/brightness-status.toml`（`brightnessctl -m -c backlight info`，「螢幕亮度：20%（51／254）」＋怎麼調）。
+唯讀 recipe 的 after.say 會取代指令輸出，所以提示寫在輸出裡。
+**驗證**：dry-run daemon：「亮度」「現在亮度多少」→ brightness-status、「亮度調到 40」仍是 brightness-set、兩句開機都有 uptime；pytest 1323；eval 7。
+**下一步**：天氣降雨機率低時不要用 alert；wf-recorder 的錯旗標；「聲音開到 80」。
+
 ### 2026-12-07 #69 沒說地點時 Pod 自己問（feat/ask-place）
 
 **情境**（dry-run daemon）：「明天天氣如何」→ 模型把問句寫成指令提案（`echo '請問您想查詢哪個城市的天氣？'`，還有一項警告）；
