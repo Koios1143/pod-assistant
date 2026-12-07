@@ -649,3 +649,15 @@ def test_a_trailing_proposal_that_offers_pods_help_is_dropped(last, dropped):
     data = {"kind": "answer", "say": [{"tag": "report", "text": "good morning 是早安。"}, {"tag": "proposal", "text": last}]}
     say = fb.parse_reply(json.dumps(data, ensure_ascii=False)).say
     assert (len(say) == 1) is dropped
+
+
+@pytest.mark.parametrize("command", ["rsync -av /path/to/資料夾/ /media/usb/", "cp <file> ~/", "nmcli dev wifi connect X password your_password_here"])
+def test_a_command_with_example_placeholders_is_copy_only(command):
+    v = fb.vet(command, lambda name: True)
+    assert isinstance(v, fb.CopyOnly) and v.gate == "placeholder" and "佔位" in v.reason
+
+
+def test_a_placeholder_the_user_said_is_not_one():
+    v = fb.vet("ssh username@lab", lambda n: True, said="ssh 的 username 要填什麼")
+    assert not (isinstance(v, fb.CopyOnly) and v.gate == "placeholder")
+    assert not isinstance(fb.vet("sort < notes.txt", lambda n: True), fb.CopyOnly)

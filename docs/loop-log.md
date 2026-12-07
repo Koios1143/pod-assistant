@@ -100,6 +100,15 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #101 有佔位的指令只能複製（feat/placeholder-gate）
+
+**情境**：「怎麼把資料夾同步到隨身碟」→ `rsync -av /path/to/資料夾/ /media/usb/` 的提案可以「▸ 執行…」（5 項警告、再確認一次就會跑）；提示說了不要用佔位，模型照樣寫。
+**做了什麼**：vet 加一個 gate `placeholder`：指令裡有 `/path/to`、`<file>`、`{name}`、`username`、`your_…` 這類佔位（使用者的句子裡沒有）就只能複製，
+說「指令裡有範例用的佔位（/path/to），要先換成實際的路徑或值；換好之後可以複製到終端機執行」。原本只是「模型自己填的」一條警告。
+**又撞到同名常數**：新寫的 `PLACEHOLDER` 蓋掉了 fallback 原本的同名常數（「模型自己填的」警告跟著壞），和 #97 的 `QUESTION` 一樣——
+改成重用原本的；加 `tests/test_module_constants.py`：同一個模組裡全大寫的常數不能定義兩次（ruff 的 F811 不管常數）。
+**驗證**：dry-run：rsync、ssh username@hostname 都是「複製／解說」；pytest 1421；eval 7。
+
 ### 2026-12-08 #100 答完不再補推銷與反問（feat/trailing-help-offer）
 
 **情境**（dry-run）：「翻譯 good morning」答完補「若需翻譯其他語句，可提供原文，Pod 可協助翻譯。」；拿掉之後 4B 改寫成更無關的

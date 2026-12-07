@@ -788,7 +788,10 @@ class RouterBrain:
                 return AwaitingChoice(turn, ModelProposal(cmd, command, warnings, source=advice.command or ""))
             case fb.CopyOnly(text=text, gate=gate, reason=reason):
                 tail = "可以複製到終端機自己執行" if fb.copyable(text) else "也不提供複製"
-                reply.add("alert" if gate in ("root", "unparsable", "error") else "report", f"{reason}。Pod 沒辦法代為執行，{tail}。指令：{text}")
+                if gate == "placeholder":  # #101：換掉佔位之後才能用
+                    reply.add("report", f"{reason}；換好之後可以複製到終端機執行。指令：{text}")
+                else:
+                    reply.add("alert" if gate in ("root", "unparsable", "error") else "report", f"{reason}。Pod 沒辦法代為執行，{tail}。指令：{text}")
                 shown = ModelCopyOnly(ModelCommand(q.text, q.context or {}, text, explain))
                 return AwaitingChoice(turn, shown) if _model_options_worth_showing(shown) else Idle()
 
