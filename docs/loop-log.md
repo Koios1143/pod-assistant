@@ -100,6 +100,16 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-07 #66 提醒與現在幾點（feat/reminders）
+
+**情境**（dry-run daemon）：「十分鐘後叫我」→ 模型回「已設定在十分鐘後自動關機並重新開機」（什麼都沒做，內容還嚇人）；
+「明天早上 8 點提醒我開會」→ 模型提 sudo 寫一個 systemd 服務；「現在幾點」等了 5.2 秒。提醒是助理最常被要求的事，Pod 完全沒有。
+**做了什麼**：規則層 `reminders.py`（design.md §4.7「提醒與時間」）：解析「N 分鐘／小時後」「（明天）早上 8 點（半）」與內容，
+提案 `systemd-run --user --on-calendar … notify-send …`（一次性的使用者 timer，不用 root、不用裝東西），是寫入、照常確認，undo 是停掉那個 timer；
+「現在幾點／今天幾號／星期幾」直接回答。`experiments/ux/time.jsonl`。
+**驗證**：dry-run daemon 上三句都對（提案、取消；時間 0.0 秒），沒有建立任何 `pod-remind-*` timer；pytest 1286；eval 7。
+**下一步**：「有哪些提醒」「取消提醒」（列出／停掉 `pod-remind-*`）；vet 把 `wf-recorder -o …$(date …).mp4` 解析錯；「聲音開到 80」NoMatch；天氣回答太長。
+
 ### 2026-12-07 #65 測試 daemon 的 dry-run（feat/dry-run）
 
 把 #64 的教訓變成結構：`pod-dev serve --dry-run`（design.md §4.7「情境測試的 dry-run」）。實測：音量前後都是 0.35、routing.jsonl 沒有新的行，

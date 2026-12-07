@@ -21,7 +21,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal
 
-from . import actions, agent, bunker, embed, facts, feedback, followup, index, learn, lint, localize, plugins, tools, wiki
+from . import actions, agent, bunker, embed, facts, feedback, followup, index, learn, lint, localize, plugins, reminders, tools, wiki
 from . import conversation as conv
 from . import fallback as fb
 from . import judge as judging
@@ -31,6 +31,7 @@ from .executor import COLLECT_TIMEOUT, DEFAULT_TIMEOUT, OUTPUT_LIMIT, Argv, Comm
 from .playbook import case_holds, trim
 from .protocol import Choose, Indicator, Option, Panel, PanelCancel, PanelSubmit, Query, Say, Segment, ServerMessage, State
 from .recipe import (
+    RECIPE_ADAPTER,
     After,
     AnswerRecipe,
     AskStep,
@@ -495,6 +496,14 @@ class RouterBrain:
         if isinstance(st, AwaitingSlot) and self._answers(st, q.text):
             kind: conv.Kind = st.task.recipe.kind
             nxt = await self._fill(turn, reply, st, q.text)
+        elif (answer := reminders.time_answer(q.text, datetime.now())) is not None:
+            reply.add("report", answer)  # 規則層：現在幾點、今天幾號（#66）
+            nxt, kind = Idle(), "answer"
+        elif (rem := reminders.parse(q.text, at := datetime.now())) is not None:
+            # 規則層：提醒（reminders.py）。照常走 command 的提案與確認
+            recipe = RECIPE_ADAPTER.validate_python(reminders.recipe_dict(rem, at))
+            reply.add("report", f"要在 {reminders.describe(rem.when, at)} 提醒你：{rem.message}。")
+            nxt, kind = await self._command(turn, reply, Task(recipe, q.text, q.context or {}, {})), "command"
         elif self.private is not None and (handled := self._manage_learned(q.text, reply)) is not None:
             nxt, kind = handled, "answer"
         elif self.feedback is not None and feedback.is_wrong(q.text) and self._last_route is not None:
