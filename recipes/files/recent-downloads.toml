@@ -40,7 +40,8 @@ ext=$1
 out=$(find "$d" -maxdepth 1 -type f ${ext:+-iname "*.$ext"} -printf '%T@\t%TY-%Tm-%Td %TH:%TM\t%s\t%f\n' 2>/dev/null | sort -rn | head -10 |
   LC_ALL=C.UTF-8 awk -F'\t' '{s=$3; u="B"; if (s>=1073741824) {s/=1073741824; u="GB"} else if (s>=1048576) {s/=1048576; u="MB"} else if (s>=1024) {s/=1024; u="KB"};
     n=$4; if (length(n) > 44) n = substr(n, 1, 30) "…" substr(n, length(n) - 11); printf "  %s  %6.1f %-2s  %s\n", $2, s, u, n}')
-if [ -n "$out" ]; then echo "下載資料夾（$(printf %s "$d" | sed "s|^$HOME|~|")）裡最新的${ext:+ $ext }檔案："; printf '%s\n' "$out"; else echo "下載資料夾裡沒有${ext:+ $ext }檔案。"; fi
+n=$(find "$d" -maxdepth 1 -type f ${ext:+-iname "*.$ext"} 2>/dev/null | wc -l)
+if [ -n "$out" ]; then echo "下載資料夾（$(printf %s "$d" | sed "s|^$HOME|~|")）共 $n 個${ext:+ $ext }檔案，最新的："; printf '%s\n' "$out"; else echo "下載資料夾裡沒有${ext:+ $ext }檔案。"; fi
 ''', "sh", { if = "kind", argv = ["{kind}"] }]
 
 [risk]

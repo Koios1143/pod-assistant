@@ -12,3 +12,5 @@
 {"id": "f97b", "query": "123 乘以 456 是多少", "intent": "fact", "expect": "none", "note": "#97 模型答對但 5.8 秒；#98 規則層 calc.py 直接算（0.0 秒）"}
 {"id": "f97c", "query": "翻譯 good morning", "intent": "chat", "expect": "none", "note": "「早上好」（大陸用語，台灣說早安）"}
 {"id": "f101a", "query": "怎麼把資料夾同步到隨身碟", "intent": "howto", "expect": "none", "note": "#101 前：rsync /path/to/資料夾/ 的提案可以「執行…」（5 項警告）；現在只能複製並說明要換掉佔位"}
+{"id": "f112a", "query": "下載資料夾有幾個檔案", "intent": "fact", "expect": "recent-downloads", "note": "#112 前：判斷填 kind=pdf（句子沒說）→ 因為值來自模型多問一次確認、提案貼出整段 shell；現在直接列＋「共 78 個檔案」"}
+{"id": "f112b", "query": "找出家目錄裡大於 1G 的檔案", "intent": "fact", "expect": "none", "note": "走 tldr 的 du 範例、問 path/to/directory；沒處理"}
