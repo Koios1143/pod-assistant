@@ -100,6 +100,13 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-07 #63 refresh 用 daemon 的 PATH（fix/refresh-daemon-path）
+
+使用者啟用了 pod-refresh.timer（22:47）。第一次 timer 回報「移除 58 個指令」：快照是 loop 在終端機手動跑的（PATH 多了幾個資料夾）；
+再來手動跑又差 4 個（`uv run` 會把虛擬環境的 bin 加進 PATH）。refresh 改成一律讀 pod-daemon.service 的 Environment=PATH，
+快照與 tldr／navi 匯入的指令檢查都用它（recipe 也是在這個 PATH 下執行）。之後手動跑與 timer 跑結果一致（timer：沒有變化）。
+那 58 個指令的 tldr recipe 被拿掉是對的：daemon 的 PATH 上沒有它們。pytest 1258。
+
 ### 2026-12-07 #62 在 Pod 裡管理學來的作法（feat/manage-learned）
 
 「列出學過的作法」「忘掉 2」「忘掉剛剛學的」：規則層、不經路由（design.md §4.11）。第一版只說「忘掉」也會刪掉最新的一個——太容易誤觸，
