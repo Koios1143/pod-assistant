@@ -100,6 +100,16 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #106 WiFi 密碼（feat/wifi-password）
+
+**資源檢查**：dGPU 在用（instruct 剛用過，ttl 10 分鐘後卸載，照設計）；磁碟剩 31G。
+**情境**：#29 放棄的 wifi-show-password（加例句讓 eval 7 → 12–14）；情境回歸裡最後一句沒過的「WiFi 密碼給我」。
+**做了什麼**：curated `recipes/network/wifi-show-password.toml`：一行指令讀出目前連線的 psk（`nmcli -s`，不用 root）；
+雖然是讀取，`confirm = "always"`——密碼會出現在畫面上。例句少、避開「wifi」「網路」；常見說法由 `rules.PHRASES` 路由，
+「怎麼改／設定／忘記 wifi 密碼」不接（NAMED_ELSEWHERE）。
+**驗證**：eval 7，r008「WiFi 密碼是多少」的判斷改選這份（原本選 tldr 的 nmcli）；情境回歸（--rules）69 句**全部通過**；
+dry-run：提案 → 取消（沒有顯示密碼）；「怎麼改 wifi 密碼」不接；pytest 1428。
+
 ### 2026-12-08 #105 「你會做什麼」（feat/pod-help）
 
 **情境**：這幾十輪加了很多能力（提醒、算術、換算、桌布、亮度、音量、藍牙、port…），使用者不會知道；#83 的閒聊量測裡「你會做什麼」→

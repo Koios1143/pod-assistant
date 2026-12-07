@@ -31,13 +31,18 @@ PHRASES: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"清(?:一下|理)?\s*(?:垃圾|快取|暫存檔?|cache)|釋放(?:硬碟|磁碟)?空間|騰出空間", re.I), "cache-usage"),
     # #103：問「要不要更新」（不是「更新系統」這種要做的）：模型編了「沒有待更新的套件」
     (re.compile(r"(?:系統|套件)?\s*(?:要|需要|可以|有沒有|有)\s*(?:套件)?\s*(?:可以)?\s*更新(?:嗎|了沒|的)?[？?]?$|有幾個更新"), "pacman-pending"),
+    # #106：wifi 密碼（加例句會漂移，#29）
+    (re.compile(r"(?:wifi|wi-fi|無線網路|網路)\s*(?:的)?\s*密碼\s*(?:是|給我|多少|是多少|是什麼)?|密碼.{0,4}(?:wifi|wi-fi)", re.I), "wifi-show-password"),
     # #68：「聲音開到 80」加例句會讓 eval 7 → 10；數字照 volume-set 的 int slot 從句子抽（含中文數字）
     (re.compile(r"(?:聲音|音量)\s*(?:開|調|轉|設)(?:到|成|為)\s*(?:百分之)?(?:\d{1,3}|[零一二兩三四五六七八九十百]+|一半)"), "volume-set"),
 )
 
 
 # 句子另外點名了別的對象時，交給一般的路由（#102：「電腦好卡，記憶體是不是不夠」該是 memory-status，不是 top-processes）
-NAMED_ELSEWHERE = {"top-processes": re.compile(r"記憶體|RAM|硬碟|磁碟|空間|網路|wifi|溫度|風扇", re.I)}
+NAMED_ELSEWHERE = {
+    "top-processes": re.compile(r"記憶體|RAM|硬碟|磁碟|空間|網路|wifi|溫度|風扇", re.I),
+    "wifi-show-password": re.compile(r"改|換|設定|修改|重設|忘記|破解"),  # 「怎麼改 wifi 密碼」不是要看密碼
+}
 
 
 def match(text: str) -> Hit | None:
