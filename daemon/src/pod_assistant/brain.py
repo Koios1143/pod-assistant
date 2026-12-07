@@ -504,6 +504,11 @@ class RouterBrain:
             recipe = RECIPE_ADAPTER.validate_python(reminders.recipe_dict(rem, at))
             reply.add("report", f"要在 {reminders.describe(rem.when, at)} 提醒你：{rem.message}。")
             nxt, kind = await self._command(turn, reply, Task(recipe, q.text, q.context or {}, {})), "command"
+        elif reminders.howto(q.text):
+            reply.add("report", reminders.USAGE)  # 規則層：提醒怎麼用（#67；原本模型講不相干的通知服務）
+            nxt, kind = Idle(), "answer"
+        elif reminders.wants_list(q.text) or (target := reminders.cancel_target(q.text)) is not None:
+            nxt, kind = await self._reminders(turn, reply, None if reminders.wants_list(q.text) else target, q)
         elif self.private is not None and (handled := self._manage_learned(q.text, reply)) is not None:
             nxt, kind = handled, "answer"
         elif self.feedback is not None and feedback.is_wrong(q.text) and self._last_route is not None:
@@ -883,6 +888,22 @@ class RouterBrain:
         keys = scope.get("keys")
         reply.add("report", f"已{offer.label}。" + (f"（快捷鍵：{keys}）" if isinstance(keys, str) and keys else ""))
         return Idle()
+
+    async def _reminders(self, turn: str, reply: Reply, target: str | None, q: Query) -> tuple[TaskState, conv.Kind]:
+        """「有哪些提醒」（target None）與「取消開會的提醒」（#67）：查 Pod 建立的 timer（唯讀，直接查）；取消照常提案、確認。"""
+        res = await self._run(Argv(tuple(reminders.LIST_ARGV)), Path.home(), COLLECT_TIMEOUT)
+        at = datetime.now()
+        items = reminders.active(res.stdout, at) if res.ok else []
+        if target is None or not items:
+            reply.add("report", reminders.listing(items, at))
+            return Idle(), "answer"
+        chosen = reminders.pick(items, target)
+        if not chosen:
+            reply.add("query", reminders.listing(items, at) + "\n要取消哪一個？說「取消○○的提醒」，或「取消全部提醒」。")
+            return Idle(), "answer"
+        recipe = RECIPE_ADAPTER.validate_python(reminders.cancel_recipe_dict(chosen, at))
+        reply.add("report", reminders.cancel_summary(chosen, at))
+        return await self._command(turn, reply, Task(recipe, q.text, q.context or {}, {})), "command"
 
     async def _command(self, turn: str, reply: Reply, task: Task) -> TaskState:
         r = task.recipe
