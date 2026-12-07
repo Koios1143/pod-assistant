@@ -396,6 +396,14 @@ active 或 away 時按 **Ctrl+L**（或 `qs -p ui ipc call pod log`）開關一�
 一律不執行、回「（dry-run：沒有執行）」；也不寫路由紀錄、回饋、學來的作法、不消耗「更新」的提示。
 起因：loop #64 在測試 daemon 上說「音量調到 40%」，真的改了使用者的音量；測試 daemon 也一直把句子寫進使用者的 routing.jsonl。
 
+### 提醒與時間（2026-12-07 #66）
+
+規則層（`reminders.py`，在 recipe 路由之前）：「十分鐘後叫我」「明天早上 8 點提醒我開會」解析成時間與內容，
+產生一份 curated、write 的 recipe `pod/reminder`：`systemd-run --user --unit pod-remind-<時間> --on-calendar … notify-send -a Pod -u critical …`。
+一次性的使用者 timer：不用 root、不用裝東西、時間到跳桌面通知；重開機就沒了（說明裡講）。照常提案、確認，undo 是 `systemctl --user stop <unit>.timer`。
+「現在幾點」「今天幾號」「星期幾」整句符合時直接回答。原本這兩類交給模型：模型說做了沒做的事（「已設定關機」）或提 sudo。
+解析不到的（「怎麼設定提醒」）照常路由。
+
 ### context 預算
 
 - `qwen3-4b-instruct` 改成 `--parallel 4 --ctx-size 32768`：每個 slot 8192 token（原本 16 × 2048 放不下聊天紀錄）。
