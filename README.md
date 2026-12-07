@@ -93,6 +93,8 @@ Recipe 一開始由 [tldr](https://github.com/tldr-pages/tldr)、[navi](https://
 
 ## 執行
 
+完整步驟（套件、模型下載、tldr、第一次建 recipe 與索引、Hyprland 設定）見 [`docs/install.md`](docs/install.md)。
+
 需要：Arch Linux ＋ Hyprland、[Quickshell](https://quickshell.org/)（含 QtQuick3D）、[uv](https://docs.astral.sh/uv/)、
 自己編譯的 [llama.cpp](https://github.com/ggml-org/llama.cpp) 與 [llama-swap](https://github.com/mostlygeek/llama-swap)。
 
