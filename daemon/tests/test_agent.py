@@ -3,9 +3,10 @@ import time
 from pathlib import Path
 
 import pytest
-from test_brain import DIRECT, FakeExecutor, Harness, option_ids, say_of, texts
+from test_brain import DIRECT, FakeExecutor, Harness, option_ids, say_of, svg, texts  # noqa: F401（svg 是 fixture）
 
 from pod_assistant import agent, fallback as fb, tools
+from pod_assistant.executor import Result
 from pod_assistant.judge import JudgeError
 
 pytestmark = pytest.mark.asyncio
@@ -578,3 +579,25 @@ async def test_a_playbook_with_no_matching_rule_asks_the_local_model_about_the_c
     assert texts(say)[1] == "report:訊號很弱，靠近基地台再試。" and say.segments[1].source == "model"
     asked = script.of("final")[0]["messages"][-1]["content"]
     assert "lab 怎麼了" in asked and "〔scan〕" in asked and "error: link quality low" in asked and "ok" not in asked.split("〔log〕")[1]
+
+
+async def test_a_failed_command_is_explained_by_the_local_model(tmp_path, svg):
+    script = Script(finals=[{"kind": "propose", "say": [{"tag": "report", "text": "SVG 檔案格式壞了。"}], "command": "file x.svg"}])
+    failing = Result(1, "", "converter: cannot parse file\n")
+    h = Harness(tmp_path, FakeExecutor({"converter": failing}), DIRECT, fallback=fb.FallbackLeg(fb.HttpModel(transport=script)))
+    await h.query("轉檔")
+    proposal = say_of(await h.query(str(svg)))
+    done = texts(say_of(await h.choose(proposal.turn, "run")))
+    assert done[0] == "alert:執行失敗（exit 1）。" and "cannot parse file" in done[1]
+    assert done[2] == "report:SVG 檔案格式壞了。" and done[3].startswith("report:模型建議的指令（沒有執行")
+    assert "cannot parse file" in script.of("final")[0]["messages"][-1]["content"]
+    assert h.executor.calls == [h.executor.calls[0]]  # 模型的指令沒有執行
+
+
+async def test_a_sudo_rerun_suggested_after_a_failure_is_not_shown(tmp_path, svg):
+    script = Script(finals=[{"kind": "propose", "say": [{"tag": "report", "text": "權限不足。"}], "command": "sudo converter x"}])
+    h = Harness(tmp_path, FakeExecutor({"converter": Result(1, "", "Permission denied\n")}), DIRECT, fallback=fb.FallbackLeg(fb.HttpModel(transport=script)))
+    await h.query("轉檔")
+    proposal = say_of(await h.query(str(svg)))
+    done = texts(say_of(await h.choose(proposal.turn, "run")))
+    assert done[-1] == "report:權限不足。" and not any("sudo" in t for t in done)
