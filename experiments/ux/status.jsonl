@@ -14,3 +14,5 @@
 {"id": "st74b", "query": "docker 有在跑嗎", "intent": "fact", "expect": "none", "note": "#74 前：沙箱看不到 docker.sock，說「沒有執行」（docker.service 是 active）；現在說查不到"}
 {"id": "st74c", "query": "我現在用的是哪個核心版本", "intent": "fact", "expect": "none", "note": "#74 看到：走 package-info、slot 填成「核心版本」，顯示一長串 shell；應該是 uname -r"}
 {"id": "st75a", "query": "有沒有裝 ffmpeg", "intent": "fact", "expect": "pacman-installed-check", "note": "#75 前：Direct 但回頭問「要查哪個套件」；現在 package=ffmpeg（pattern 抽取）"}
+{"id": "st103a", "query": "清一下垃圾", "intent": "do", "expect": "cache-usage", "note": "#103 前：模型提 sudo rm -rf ~/.cache/*；現在規則層 → cache-usage（先說各佔多少、huggingface 是 Pod 的模型不要刪）"}
+{"id": "st103b", "query": "系統要更新嗎", "intent": "fact", "expect": "pacman-pending", "note": "#103 前：模型編「沒有待更新的套件」（其實 hyprland 有新版，套件庫 10/31 同步）"}

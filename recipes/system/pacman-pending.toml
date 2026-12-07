@@ -1,0 +1,48 @@
+schema  = 1
+id      = "pacman-pending"
+kind    = "command"
+title   = "有哪些套件可以更新"
+summary = "列出有新版的官方套件（根據上次同步的套件庫，pacman -Qu，唯讀、不連網）"
+tags    = ["pacman", "update", "status"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "系統要更新嗎",
+  "有沒有套件可以更新",
+  "有幾個更新",
+]
+keywords = ["更新", "pacman", "套件"]
+
+[requires]
+cmd = ["pacman"]
+pkg = ["pacman"]
+
+# 2026-12-08 #103：模型跑 `pacman -Qs "*" | grep updated`，說「系統目前沒有待更新的套件」（編的）。
+# 不用 root 沒辦法同步套件庫，所以照實說是「上次同步」的結果；要最新的得先 sudo pacman -Sy 或裝 pacman-contrib 的 checkupdates
+[run]
+shell = '''
+db=/var/lib/pacman/sync/core.db
+when=$(date -d "@$(stat -c %Y "$db" 2>/dev/null || echo 0)" '+%m/%d %H:%M' 2>/dev/null)
+list=$(LC_ALL=C pacman -Qu 2>/dev/null)
+n=$(printf '%s\n' "$list" | grep -c .)
+if [ "$n" -eq 0 ]; then echo "根據上次同步的套件庫（$when），沒有可以更新的套件。"
+else echo "根據上次同步的套件庫（$when），有 $n 個套件可以更新："; printf '%s\n' "$list" | head -15 | sed 's/^/  /'; [ "$n" -gt 15 ] && echo "  …還有 $((n - 15)) 個"; fi
+echo "要更新說「更新系統」（需要 root，Pod 只顯示指令）；套件庫要同步過才是最新的。"
+'''
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+pacman 先把官方套件庫的清單同步到 /var/lib/pacman/sync/（pacman -Sy，需要 root），-Qu 再拿這台裝的版本和清單比。
+所以清單是「上次同步」那時候的；Arch 不建議只同步不更新（pacman -Sy 之後裝東西會變成部分更新），更新就一次 pacman -Syu。
+pacman-contrib 的 checkupdates 會把清單同步到暫存資料夾再比，不用 root、也不會造成部分更新。"""
+alternatives = [
+  { tool = "checkupdates", when = "想要最新的清單又不想用 root 時（要先裝 pacman-contrib）" },
+]
+see_also = ["archwiki:Pacman#Upgrading packages", "archwiki:System maintenance"]
