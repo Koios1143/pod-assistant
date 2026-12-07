@@ -21,7 +21,21 @@ PORT_OWNER = re.compile(r"(?:port|埠|連接埠)\s*(?P<a>\d{2,5})|(?P<b>\d{2,5})
 WHO = re.compile(r"誰|哪個|哪一個|什麼程式|什麼服務|佔|占|被用|在用|在聽|in use|using|listen", re.I)
 
 
+# 固定、常見、召回卻抓不到的說法 → recipe（2026-12-08 #95：experiments/ux 的預期跑 eval，這三句一直 NoMatch 交給模型）。
+# 只放意思明確的；「怎麼設定」這類問作法的句子不在這裡。
+PHRASES: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"(?:電腦|筆電|系統|整台)\s*(?:好|很|超|有點|變得?)\s*(?:卡|慢|lag|頓)"), "top-processes"),
+    (re.compile(r"(?:筆電|電腦|CPU|機器)\s*(?:現在)?\s*(?:好|很|超|有點)?\s*(?:燙|熱)(?:嗎|不|耶|欸)?[？?]?$", re.I), "temperatures"),
+    (re.compile(r"(?:wifi|wi-fi|無線網路)\s*(?:的)?\s*訊號", re.I), "network/connection-status"),
+)
+
+
 def match(text: str) -> Hit | None:
+    t = text.strip()
+    if not re.search(r"怎麼設定|如何設定|設定檔", t):
+        for pattern, recipe in PHRASES:
+            if pattern.search(t):
+                return Hit(recipe)
     if (m := PORT_OWNER.search(text)) and WHO.search(text) and not re.search(r"怎麼|如何|開放|防火牆|轉發|forward", text):
         port = int(m["a"] or m["b"])
         if 0 < port < 65536:

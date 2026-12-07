@@ -100,6 +100,16 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #95 情境預期的回歸檢查、常見說法的規則（feat/rule-table）
+
+**檢查**：`experiments/ux/*.jsonl` 裡寫了預期 recipe 的 69 句一起跑 `eval route --judge --file`：7 句沒走到預期——
+「電腦好卡」「筆電現在很燙嗎」「wifi 訊號強嗎」一直 NoMatch（交給模型）；「聲音開到 80」（#68 已知）；「WiFi 密碼給我」（recipe 沒寫，#29）；
+「誰在用 8080 port」（規則層處理，eval 不跑規則層，不算）。
+**做了什麼**：`rules.PHRASES`：電腦／筆電好卡、變慢 → top-processes；筆電／CPU 很燙、很熱 → temperatures；wifi 訊號 → network/connection-status
+（「熱水壺很燙嗎」「這個網頁好卡」「怎麼設定…」不算）。加例句會漂移（#29、#68、#71），固定說法放規則層。
+**驗證**：dry-run 三句都直接走 recipe（0.1–1.3 秒）；pytest 1382；eval 7。
+**之後**：每隔幾輪用同一個方法跑一次情境預期（`experiments/ux` 的 expect 不是 none 的句子），抓新 recipe 搶走舊句子的回歸。
+
 ### 2026-12-08 #94 現在的音量（feat/volume-status）
 
 **情境**（dry-run，多輪追問）：亮度→那音量呢、電池→那記憶體呢、藍牙有開嗎→那 wifi 呢。追問改寫都對；但「音量」只有 volume-set，
