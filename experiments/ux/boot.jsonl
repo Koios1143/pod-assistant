@@ -1,0 +1,4 @@
+{"id": "b01", "query": "為什麼我的開機變慢了", "intent": "diagnose", "expect": "boot-time", "note": "模型看 top 的 CPU 用量回答（#48）"}
+{"id": "b02", "query": "開機要等好久", "intent": "diagnose", "expect": "boot-time"}
+{"id": "b03", "query": "這次開機花了幾秒", "intent": "fact", "expect": "boot-time"}
+{"id": "b04", "query": "電腦好卡", "intent": "diagnose", "expect": "top-processes"}
