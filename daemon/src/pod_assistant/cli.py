@@ -138,9 +138,17 @@ def cmd_eval_recall(args: argparse.Namespace) -> int:
 def _semantic_for_eval(root: Path, recipes: list, url: str) -> route_eval.SemanticSearch | None:
     """查詢句的向量只算一次（掃門檻時同一句會查很多次）；llama-swap 不通就回 None。"""
     embedder = embed.HttpEmbedder(url)
-    sem, missing = embed.load_index(recipes, embedder.model, embed.VectorCache(embed.cache_path(root)))
+    cache = embed.VectorCache(embed.cache_path(root))
+    sem, missing = embed.load_index(recipes, embedder.model, cache)
     if missing:
-        print(f"注意：{len(missing)} 份 recipe 沒有完整向量，語意路看不到它們；先跑 pod-dev index build", file=sys.stderr)
+        # 2026-12-08 #106：新 recipe 沒有向量時語意路看不到它，量出來的代價偏低（量到 7，補上之後其實是 10）。
+        # 原本只在 stderr 提醒，很容易漏看；直接補算（通常只有幾份），補不了才提醒
+        try:
+            n = embed.fill_missing(recipes, embedder, cache)
+            print(f"補算了 {n} 份 recipe 的向量（新加或改過的）", file=sys.stderr)
+            sem, missing = embed.load_index(recipes, embedder.model, cache)
+        except embed.EmbedError as e:
+            print(f"注意：{len(missing)} 份 recipe 沒有完整向量，語意路看不到它們，結果偏低（補算失敗：{e}）", file=sys.stderr)
     leg = embed.SemanticLeg(embedder, sem)
     memo: dict[tuple[str, int], router.Ranked | None] = {}
 
@@ -225,6 +233,15 @@ def cmd_eval_route(args: argparse.Namespace) -> int:
         if mode != "fts":
             print()
             print("\n".join(route_eval.render_diff(baseline, rows, mode)))
+    return _cost_gate(args, rows)
+
+
+def _cost_gate(args: argparse.Namespace, rows: list) -> int:
+    """--max-cost：總代價超過就以 1 結束，驗證的指令串可以直接拿它當 commit 的條件（2026-12-08 #106：只印出數字，10 也照樣 push 了）。"""
+    cost = sum(r.cost for r in rows)
+    if args.max_cost is not None and cost > args.max_cost:
+        print(f"總代價 {cost} 超過 --max-cost {args.max_cost}", file=sys.stderr)
+        return 1
     return 0
 
 
@@ -275,7 +292,7 @@ def _eval_route_judge(args, root, entries, recipes, idx, known, th, semantic, ac
 
     print()
     print("\n".join(route_eval.render_slots(route_eval.slot_cases(rows, by_id, extract))))
-    return 0
+    return _cost_gate(args, rows)
 
 
 def _daemon_which(root: Path, args: argparse.Namespace):
@@ -536,6 +553,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--file", action="append", default=[], help="評估資料集（可重複，合起來評估）；預設 eval/router.jsonl")
     p.add_argument("--accept", help="第二種標記：JSON {句子 id: [也算對的 recipe id]}，給「recipe 尚未寫」的句子")
     p.add_argument("--judge", action="store_true", help="加上階段二的模型判斷（呼叫 llama-swap；回應會快取）")
+    p.add_argument("--max-cost", type=int, help="總代價超過這個數字就以 1 結束（給驗證的指令串當條件）")
     p.add_argument("--rules", action="store_true", help="先套規則層的直接路由（rules.py），和 daemon 一樣；預設不套，基準才能和以前比")
     p.add_argument("--judge-k", type=int, help="交給模型的候選數，預設 Thresholds.judge_k")
     p.add_argument("--judge-url", default=judge.DEFAULT_URL)

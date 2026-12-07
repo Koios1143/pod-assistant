@@ -100,6 +100,15 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #107 eval 自己補向量、--max-cost 門檻（feat/eval-fill-embeddings）
+
+**起因**：#106 量到 7、實際是 10——新 recipe 沒有向量，語意路看不到它；eval 其實有在 stderr 提醒「N 份 recipe 沒有完整向量」，但我只 grep 總代價那行，從沒看到。
+另外總代價只是印出來，指令串不會因為 10 而停下。
+**做了什麼**：`eval route` 發現缺向量就直接補算（通常幾份、幾秒），補不了才提醒；`--max-cost N`：總代價超過就以 1 結束。
+**驗證**：暫時改 pod/help 一句例句 → eval 印「補算了 1 份」再量；`--max-cost 7` 結束碼 0、`--max-cost 6` 是 1；這次的 commit 就是用
+`pytest && eval route --judge --accept … --max-cost 7 && commit` 串起來的；pytest 1428。
+**之後的驗證指令**：一律帶 `--max-cost 7`，讓門檻擋 commit。
+
 ### 2026-12-08 #106 WiFi 密碼（feat/wifi-password）
 
 **資源檢查**：dGPU 在用（instruct 剛用過，ttl 10 分鐘後卸載，照設計）；磁碟剩 31G。
