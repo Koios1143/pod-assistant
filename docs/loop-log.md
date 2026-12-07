@@ -7,7 +7,7 @@
 （「加上模型判斷」那一行的總代價）不高於基準；動到 UI 時用測試實例（`POD_SOCKET` ＋ `--fake`）實際操作並截圖。
 
 **基準**：使用者給的基準是 18，但 2026-12-07 開始時量到的是 **27**——加入 `clipboard-image-to-jpg` 之後就是 27
-（schema/recipe.md §12「加入 clipboard-image-to-jpg 之後的評估」）。所以以實際量到的值當基準，往 18 降。目前基準：**18**（#21，回到使用者給的基準）。
+（schema/recipe.md §12「加入 clipboard-image-to-jpg 之後的評估」）。所以以實際量到的值當基準，往 18 降。目前基準：**16**（#22，低於使用者給的 18）。
 
 ---
 
@@ -34,7 +34,7 @@
 12. ✋ 外觀可替換（Pod 042 為預設）→ 寫提案
 13. ✋ recipe 的提案顯示整段 shell（clipboard-* 兩份都有幾百字的指令）；改成先顯示 summary、▸ 解說 才看完整指令 → 使用者可見行為，寫提案
 14. ✋ §13 增補是否進 router、全部跑完（schema/recipe.md「待決定」）
-14a. 評估資料裡還沒寫、唯讀、常問的 recipe：~~disk-usage（#18）~~、~~systemd-failed-units（#19）~~、~~fact/gpu（#20）~~、~~port-owner（#21）~~、ufw-status（r052）、pacman-installed-check（r032）
+14a. 評估資料裡還沒寫、唯讀、常問的 recipe：~~disk-usage（#18）~~、~~systemd-failed-units（#19）~~、~~fact/gpu（#20）~~、~~port-owner（#21）~~、~~ufw-status（#22）~~、pacman-installed-check（r032）
 15. ✋ r003（追問）、r040（soffice 是否收進標記二）→ 動到 eval 標記
 
 ---
@@ -241,3 +241,10 @@ answer 不會這樣（原理只在 ▸ 解說）。
 - **驗證**：eval **20 → 18**（r033 Direct 正確，其他不變）；8080（llama-swap）、沒人聽的 port、別的使用者的 port（只看得到位址）三種都試過；
   測試實例：有數字直接執行、沒數字先問；pytest 1184 passed。
 - **下一步**：ufw-status（r052）、pacman-installed-check（r032）。
+
+### 2026-12-07 #22 ufw-status（feat/ufw-status）
+
+- **做了什麼**：`recipes/network/ufw-status.toml`（command、read）：ufw／firewalld／nftables／iptables 中有裝的服務，各說開著沒有、開機會不會啟動（systemctl，不需要 root）；
+  規則內容要 `sudo ufw status verbose`，Pod 只告訴指令、不代為執行（sudo 的規則）。id 依標記用 `ufw-status`，內容不限 ufw。
+- **驗證**：eval **18 → 16**（r052 Direct 正確，其他不變）；這台：ufw 開著、開機啟動；pytest 1184 passed。
+- **下一步**：pacman-installed-check（r032，需要 string slot `package`）。
