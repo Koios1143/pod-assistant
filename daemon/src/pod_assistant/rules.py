@@ -32,11 +32,15 @@ PHRASES: tuple[tuple[re.Pattern[str], str], ...] = (
 )
 
 
+# 句子另外點名了別的對象時，交給一般的路由（#102：「電腦好卡，記憶體是不是不夠」該是 memory-status，不是 top-processes）
+NAMED_ELSEWHERE = {"top-processes": re.compile(r"記憶體|RAM|硬碟|磁碟|空間|網路|wifi|溫度|風扇", re.I)}
+
+
 def match(text: str) -> Hit | None:
     t = text.strip()
     if not re.search(r"怎麼設定|如何設定|設定檔", t):
         for pattern, recipe in PHRASES:
-            if pattern.search(t):
+            if pattern.search(t) and not (recipe in NAMED_ELSEWHERE and NAMED_ELSEWHERE[recipe].search(t)):
                 return Hit(recipe)
     if (m := PORT_OWNER.search(text)) and WHO.search(text) and not re.search(r"怎麼|如何|開放|防火牆|轉發|forward", text):
         port = int(m["a"] or m["b"])
