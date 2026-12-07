@@ -380,3 +380,15 @@ def test_a_program_written_as_a_path_is_warned_not_missing(command):
 def test_a_bare_program_name_that_is_not_installed_is_still_missing():
     v = fb.vet("nothere --x", lambda n: False, home=HOME)
     assert isinstance(v, fb.CopyOnly) and v.gate == "missing"
+
+
+@pytest.mark.parametrize("command", ["journalctl -b 2>&1 | tail -n 5", "dmesg >&2", "ls 1>&2", "ls 2>&-", "ls /x 2>/dev/null", "ls /x &> /dev//null"])
+def test_fd_duplication_and_dev_null_are_not_file_writes(command):
+    v = warned(command)
+    assert not mentions(v, "會寫入", "會覆寫"), v
+    assert fb.SHELL_SYNTAX in v.warnings
+
+
+@pytest.mark.parametrize(("command", "target"), [("ls 2>&1 >log.txt", "log.txt"), ("ls >& log.txt", "log.txt"), ("ls 2> 1", "1"), ("ls > /dev/nullx", "/dev/nullx")])
+def test_redirects_to_files_still_warn(command, target):
+    assert f"會寫入 {target}" in warned(command).warnings

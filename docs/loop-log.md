@@ -13,7 +13,7 @@
 
 ## 待辦（依優先度；✋ ＝ 需要使用者決定，loop 不做）
 
-1. 白名單判斷的小錯：vet 把 `2>&1` 當成「寫入檔案 1」（CLAUDE.md 3a）
+1. ~~vet 把 `2>&1` 當成「寫入檔案 1」~~（#2 完成）
 2. fallback 把「你（模型）沒有網路」說成「這台電腦沒有網路」（CLAUDE.md 3a）：提示措辭，要量
 3. wifi-diagnose 的 not_in_range 問了問題卻沒有選項（CLAUDE.md 7）
 4. curated recipe：nvidia-dgpu-status、top-processes、envycontrol（demo 第 3 句）、hdmi-extend-display（CLAUDE.md 4）；
@@ -44,3 +44,12 @@
   放了「截圖存成檔案」時 r010「截圖存去哪了」變成 Direct 到這份（拿掉）。shell 以假的 `wl-paste` 在暫存 HOME 試過成功與失敗兩條路；
   另開 `pod-dev serve --socket` 實例送「剛截的圖存成檔案」，得到提案並選取消。
 - **下一步**：待辦 1（vet 的 `2>&1`）。
+
+### 2026-12-07 #2 vet 的檔案描述子重新導向（feat/vet-fd-redirects）
+
+- **做了什麼**：`fallback._warnings`：`>&` 後面接數字或 `-`（`2>&1`、`>&2`、`1>&2`、`2>&-`）是複製或關閉檔案描述子，不再產生「會寫入 1」；
+  寫到 `/dev/null`（正規化後比對）不再產生「會寫入／會覆寫 /dev/null」。指令仍然是 Warned（shell 語法的警告還在），確認次數不變。
+- **為什麼**：模型很常寫 `… 2>&1 | tail`、`2>/dev/null`，確認畫面上的假警告讓真的警告被忽略。
+- **驗證**：pytest 1152 passed（新增 10 個：上述形式沒有寫入警告；`2>&1 >log.txt`、`>& log.txt`（bash 裡是寫檔）、`2> 1`、`> /dev/nullx` 仍然警告）；
+  eval 24（不變，vet 不影響路由）。
+- **下一步**：待辦 2（fallback 把「模型沒有網路」說成「這台沒有網路」）。

@@ -1136,6 +1136,9 @@ def _warnings(
         out.append(SHELL_SYNTAX)
     for t, target in zip(tokens, tokens[1:]):
         if t in REDIRECTS:
+            # 2>&1、>&2、2>&- 是複製或關閉檔案描述子，不寫檔；/dev/null 是丟掉輸出
+            if t == ">&" and (target.isdigit() or target == "-") or _norm(_resolve(target, home, cwd)) == "/dev/null":
+                continue
             out.append(f"會寫入 {target}")
             if t in OVERWRITING_REDIRECTS and os.path.lexists(_resolve(target, home, cwd)):
                 out.append(f"會覆寫已有的檔案 {target}")
