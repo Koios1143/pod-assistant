@@ -1,0 +1,45 @@
+schema  = 1
+id      = "pacman-log-query"
+kind    = "command"
+title   = "某個套件是什麼時候裝的、更新過幾次"
+summary = "從 pacman 的紀錄查一個套件第一次安裝、最近更新與移除的時間（指令名稱會換成它所屬的套件）"
+tags    = ["pacman", "package", "history"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "steam 是什麼時候裝的",
+  "我哪一天裝了 docker",
+  "vlc 最近一次更新是什麼時候",
+  "這個套件裝多久了",
+  "when did i install firefox",
+]
+keywords = ["什麼時候裝", "哪一天裝", "安裝時間", "更新", "pacman.log", "紀錄"]
+negative = ["我有裝 vlc 嗎", "最近裝了哪些套件"]
+
+[slots.package]
+type     = "string"
+required = true
+ask      = "要查哪個套件或指令？"
+pattern  = "[A-Za-z0-9@._+-]+"
+pattern_hint = "套件或指令的名稱（英文、數字與 -._+@）"
+
+# /var/log/pacman.log 是 pacman 自己寫的紀錄（每個人都讀得到）；名稱不是套件時，依序試：指令屬於哪個套件、已安裝套件裡唯一以它開頭的（obs → obs-studio）
+[run]
+shell = '''p={package}; log=/var/log/pacman.log; name=$p; if ! pacman -Qq -- "$p" >/dev/null 2>&1; then if c=$(command -v -- "$p" 2>/dev/null) && own=$(pacman -Qqo -- "$c" 2>/dev/null); then name=$own; else m=$(pacman -Qq | grep -E "^$(printf '%s' "$p" | sed 's/[.+]/\\&/g')(-|$)"); [ "$(printf '%s\n' "$m" | grep -c .)" -eq 1 ] && name=$m; fi; fi; [ "$name" != "$p" ] && echo "「$p」屬於套件 $name。"; hist=$(grep -E "\[ALPM\] (installed|upgraded|downgraded|reinstalled|removed) $(printf '%s' "$name" | sed 's/[.+]/\\&/g') \(" "$log" 2>/dev/null); if [ -z "$hist" ]; then if pacman -Qq -- "$name" >/dev/null 2>&1; then echo "$name 有裝，但 pacman 的紀錄裡找不到（紀錄可能被輪替或清掉了）；安裝時間：$(LC_ALL=C pacman -Qi -- "$name" | sed -n 's/^Install Date *: //p')"; else echo "沒有裝「$p」，pacman 的紀錄裡也沒有它。"; fi; exit 0; fi; first=$(printf '%s\n' "$hist" | grep -m1 ' installed '); last=$(printf '%s\n' "$hist" | tail -1); n=$(printf '%s\n' "$hist" | grep -c -E ' (upgraded|downgraded) '); d() { printf '%s' "$1" | sed -E 's/^\[([0-9-]+)T([0-9:]{5}).*\] \[ALPM\] ([a-z]+) [^ ]+ \((.*)\)$/\1 \2 \3 \4/' | awk '{a=$3; sub(/installed/, "安裝", a); sub(/upgraded/, "更新", a); sub(/downgraded/, "降版", a); sub(/reinstalled/, "重新安裝", a); sub(/removed/, "移除", a); $3=""; sub(/^[^ ]+ [^ ]+  /, ""); gsub(/ -> /, " → "); print a "（" $0 "）"}'; }; [ -n "$first" ] && echo "第一次安裝：$(printf '%s' "$first" | sed -E 's/^\[([0-9-]+)T([0-9:]{5}).*/\1 \2/')，$(d "$first")"; echo "最近一次：$(printf '%s' "$last" | sed -E 's/^\[([0-9-]+)T([0-9:]{5}).*/\1 \2/')，$(d "$last")"; echo "之後更新過 $n 次。"'''
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+pacman 每次安裝、更新、移除都會寫一行到 /var/log/pacman.log（時間、動作、版本），所以查得到第一次安裝的日期；
+pacman -Qi 的 Install Date 是「這個版本」裝上去的時間，更新過就會變。指令名稱和套件名稱不一定一樣（obs 屬於 obs-studio）。"""
+alternatives = [
+  { tool = "grep 'installed 套件' /var/log/pacman.log", when = "想自己看原始紀錄" },
+  { tool = "pacman -Qi 套件", when = "想看目前版本的安裝時間、大小、相依" },
+]
+see_also = ["man:pacman(8)", "archwiki:Pacman/Tips and tricks"]

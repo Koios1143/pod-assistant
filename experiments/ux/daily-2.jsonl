@@ -41,3 +41,5 @@
 {"id": "d241", "query": "怎麼看系統的錯誤 log", "intent": "howto", "expect": "system/journal-errors", "note": "#127 模型給 journalctl -u <service_name> 佔位；#129 curated"}
 {"id": "d242", "query": "現在有哪些容器在跑", "intent": "fact", "expect": "system/docker-status", "note": "#128"}
 {"id": "d243", "query": "系統最近有什麼錯誤", "intent": "fact", "expect": "system/journal-errors", "note": "#129"}
+{"id": "d244", "query": "git 是哪一天裝的", "intent": "fact", "expect": "pacman-log-query", "note": "#130"}
+{"id": "d245", "query": "steam 是什麼時候裝的", "intent": "fact", "expect": "pacman-log-query", "note": "#130（也是例句）"}

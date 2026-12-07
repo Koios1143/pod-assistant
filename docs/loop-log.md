@@ -138,13 +138,21 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #130 什麼時候裝的（feat/pacman-log-query）
+
+**情境**：r030「我是什麼時候裝 obs 的」（評估資料，預期 pacman-log-query，之前沒寫）交給模型 5.7 秒，只答了版本。
+**做了什麼**：curated read `pacman-log-query`（id 照評估資料）：讀 /var/log/pacman.log，給第一次安裝、最近一次（更新／移除）與更新次數；
+名稱不是套件時依序試「指令屬於哪個套件」「已安裝套件裡唯一以它開頭的」（obs → obs-studio）；紀錄裡沒有時退回 pacman -Qi 的 Install Date。
+**驗證**：`index build` 後 eval 7（r030 從「NoMatch 正確」變成 Direct 正確，代價本來就是 0；r023、r032 照舊）；情境回歸 0；dry-run obs／git 0.2–0.5 秒，
+「我有裝 vlc 嗎」「最近裝了哪些套件」照舊；pytest 全過。
+
 ### 2026-12-08 #129 系統的錯誤 log（feat/journal-errors）
 
 **情境**：#127 的「怎麼看系統的錯誤 log」：模型給 `journalctl -u <service_name> --since …`（佔位，只能複製）。
 **做了什麼**：curated read `system/journal-errors`：`journalctl -b -p err -o json`，照來源分組（次數多的在前，最多 10 個），每組附最近一則訊息與時間。
 解說寫 -p／-b、很多「錯誤」是無害的、-t／-f／-b -1。recipe 裡的 Python 用 % 格式化（`{名稱}` 會被當成 recipe 的模板，lint 會擋）。
 **驗證**：第一版情境回歸代價 2（b03「這次開機花了幾秒」被拉走：標題和例句有「這次開機」），拿掉後 0；eval 7；dry-run 兩句 0.1 秒、「有沒有服務啟動失敗」照舊；pytest 全過。
-**看到但沒做**：「我是什麼時候裝 obs 的」（r030，預期 pacman-log-query）交給模型，只答了版本、沒答時間——這句在評估基準的 7 裡。
+**看到但沒做**：「我是什麼時候裝 obs 的」（r030，預期 pacman-log-query）交給模型，只答了版本、沒答時間（#130 已做）。
 
 ### 2026-12-08 #128 docker 有沒有在跑（feat/docker-status）
 
