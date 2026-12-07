@@ -465,6 +465,13 @@ def cmd_serve(args: argparse.Namespace) -> int:
             root, enriched=args.enrich, fallback_model=fallback.MODELS[args.fallback_model] if args.fallback_model else None,
             fallback_tools=args.fallback_tools == "on",
         )
+        if args.dry_run:
+            # 情境測試用：唯讀照常，會改東西的不執行；也不碰使用者的紀錄（路由、回饋、學來的作法、更新的提示）
+            brain.dry_run = True
+            brain.routing = None
+            brain.feedback = None
+            brain.private = None
+            print("dry-run：會改東西的指令不執行，不寫任何紀錄", file=sys.stderr)
         print(f"已載入 {len(brain.recipes)} 份 recipe", file=sys.stderr)
     server.run(brain, Path(args.socket) if args.socket else None)
     return 0
@@ -572,6 +579,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = top.add_parser("serve", help="啟動 daemon：召回＋門檻＋模型判斷的 router 大腦，NoMatch 時改由本地模型回答")
     p.add_argument("--fake", action="store_true", help="改用劇本式假大腦（UI 開發用）")
+    p.add_argument("--dry-run", action="store_true", help="情境測試用：唯讀的指令照常執行，會改東西的不執行；不寫路由紀錄、回饋與學來的作法")
     p.add_argument("--socket", help="預設為 $XDG_RUNTIME_DIR/pod/daemon.sock")
     p.add_argument("--enrich", action="store_true", help="套用 private_data/enrich/ 的 LLM 增補（§13；評估變差，預設不套用）")
     p.add_argument("--fallback-model", choices=["qwen3-4b-instruct", "qwen3-4b-thinking", "hermes-3-8b", "qwen35-9b-fable", "qwen35-4b"], default=None, help="NoMatch 時回答的模型；預設見 fallback.DEFAULT")

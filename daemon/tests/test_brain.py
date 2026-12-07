@@ -818,3 +818,15 @@ async def test_no_rewrite_without_a_previous_turn_or_for_a_full_sentence(tmp_pat
     await h.query("那狀態呢")  # 沒有上一句
     await h.query("我想知道目前電腦整體的狀態怎麼樣")  # 不是短追問
     assert calls == []
+
+
+async def test_dry_run_runs_reads_but_never_a_write(tmp_path, svg):
+    """2026-12-07 #64：情境測試在測試 daemon 上改了使用者的音量。dry-run 的 daemon 不執行會改東西的指令、不記操作紀錄。"""
+    h = Harness(tmp_path, FakeExecutor({"statuser": "ok\n", "converter": writes_output}), DIRECT)
+    h.brain.dry_run = True
+    assert texts(say_of(await h.query("狀態"))) == ["report:ok"]  # read 照常
+    await h.query("轉檔")
+    proposal = say_of(await h.query(str(svg)))
+    done = say_of(await h.choose(proposal.turn, "run"))
+    assert h.executor.calls == [["statuser"]] and h.actions() == []
+    assert not any(t.startswith("alert:") for t in texts(done))
