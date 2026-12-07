@@ -100,6 +100,13 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #91 現在在播什麼（feat/now-playing）
+
+**情境**：#90 的「現在在播什麼歌」→ 模型在沙箱裡跑 playerctl（要 D-Bus）失敗，說查不到。
+**做了什麼**：curated read `recipes/audio/now-playing.toml`：`playerctl -a metadata` 列出每個播放器的狀態（正在播／暫停中）、演出者與歌名，沒有播放器時說清楚。
+playerctl 的 `{{title}}` 格式會被 recipe 模板當成 slot（lint 報 4 個 template-ref）：用 `L='{{'; R='}}'` 組出來，寫進 schema/recipe.md 的待決定（模板沒有跳脫）。
+**驗證**：沒有播放器時的訊息與有資料時的排版（假資料餵 awk）都看過；dry-run：兩句 → now-playing，「下一首」仍是媒體鍵；eval 逐句不變、7；pytest 1372。
+
 ### 2026-12-08 #90 打開瀏覽器（feat/open-browser）
 
 **情境**（dry-run）：下一首、暫停（Hyprland 媒體鍵，0.0 秒）、開計算機（快捷鍵）都好；
