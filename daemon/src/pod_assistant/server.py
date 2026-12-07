@@ -8,7 +8,7 @@ from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Protocol
 
-from .protocol import Ack, Choose, ClientMessage, Dismiss, Error, Hello, Query, Say, ServerMessage, State, parse_line, serialize
+from .protocol import Ack, Choose, ClientMessage, Dismiss, Error, Hello, Indicator, Query, Say, ServerMessage, State, parse_line, serialize
 
 log = logging.getLogger("pod.server")
 
@@ -104,7 +104,7 @@ class Server:
                 except ValueError as e:
                     await self.broadcast_to(writer, Error(message=str(e)))
                     continue
-                if msg is not None and not isinstance(msg, (Say, State, Error)):
+                if msg is not None and not isinstance(msg, (Say, State, Error, Indicator)):
                     await self._handle(msg, writer)
         except ConnectionError:
             pass

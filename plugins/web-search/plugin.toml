@@ -1,0 +1,21 @@
+schema  = 1
+name    = "web-search"
+title   = "網路搜尋"
+summary = "工具模式可以用 DuckDuckGo 查網路、讀網頁（最新版本、新聞、天氣）。執行時 Pod 旁邊顯示連網的圖示"
+capabilities = ["network"]
+
+[[tools]]
+name              = "web_search"
+description       = "用 DuckDuckGo 查網路，回傳前幾筆結果的標題、網址與摘要。只送出 query，不送這台電腦的任何資料。"
+param             = "query"
+param_description = "要查什麼，例如「linux kernel latest stable release」「台北 今天 天氣」；不要放個人資料、路徑、主機名稱"
+argv              = ["python3", "-I", "{plugin}/web.py", "search", "{query}"]
+timeout           = 15
+
+[[tools]]
+name              = "read_webpage"
+description       = "讀一個網頁的文字內容（去掉 HTML）。網址照 web_search 的結果寫；只能讀公開網站，不能讀本機或區域網路的位址。"
+param             = "url"
+param_description = "http 或 https 的網址"
+argv              = ["python3", "-I", "{plugin}/web.py", "read", "{url}"]
+timeout           = 20

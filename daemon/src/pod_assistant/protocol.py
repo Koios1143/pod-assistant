@@ -70,12 +70,20 @@ class Error(_Message):
     message: str
 
 
+class Indicator(_Message):
+    """連網、錄影的 plugin 工作期間的可見指示（支柱 3）：on 之後一定有同一個 kind 的 off。"""
+
+    type: Literal["indicator"] = "indicator"
+    kind: Literal["network", "record"]
+    on: bool
+
+
 ClientMessage = Hello | Query | Choose | Ack | Dismiss
-ServerMessage = Say | State | Error
+ServerMessage = Say | State | Error | Indicator
 Message = ClientMessage | ServerMessage
 
 _adapter: TypeAdapter[Message] = TypeAdapter(Annotated[Message, Field(discriminator="type")])
-_known_types = {"hello", "query", "choose", "ack", "dismiss", "say", "state", "error"}
+_known_types = {"hello", "query", "choose", "ack", "dismiss", "say", "state", "error", "indicator"}
 
 
 def parse_line(line: str | bytes) -> Message | None:

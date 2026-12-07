@@ -63,6 +63,9 @@
 
 **建議**：先只做 plugin 載入與 opt-in（不含 UI 視窗、不含錄影），用 `screenshot` 當第一個 plugin 驗證架構，`web-search` 第二個（同時驗證指示圖示）。
 
+**已實作（2026-12-07，預設啟用）**：載入、停用設定、indicator 協定與 UI、web-search plugin（design.md §4.9）。和提案不同：
+第一個 plugin 改成 web-search（同時驗證工具、連網與指示）；screenshot 要接 router 語料，留到下一步。
+
 ---
 
 ## P4 完整對話 log 另開視窗（支柱 8）

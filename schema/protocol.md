@@ -27,6 +27,7 @@ pod-daemon 是 server；Quickshell UI、`pod` CLI 都是 client。
 | `say` | `turn`、`segments`、選填 `options` | Pod 要說的話。`segments` 是 `[{tag, text}]`，tag 同 recipe 的 `say`（report／proposal／alert／query）。有 `options` 時，UI 在最後一段之後顯示選項並等待 `choose` |
 | `state` | `pod` | Pod 的狀態，決定動畫：`idle`、`thinking`、`working`、`report`、`alert` |
 | `error` | `message` | daemon 端的錯誤（不是 Pod 的台詞） |
+| `indicator` | `kind`（`network` \| `record`）、`on` | 連網、錄影的 plugin 工作期間的可見指示（支柱 3，design.md §4.9）：`on: true` 之後一定有同一個 `kind` 的 `on: false`。UI 畫指示（Pod 旁的「⇅ 連網中」、螢幕右上角的紅點），plugin 自己關不掉 |
 
 - `turn` 由 daemon 指定，是字串。一個 turn 從一則 `query`（或 daemon 主動提醒）開始，
   可以有多則 `say`，例如先提案、`choose` 執行後再回報結果
