@@ -95,6 +95,30 @@ answer 不會這樣（原理只在 ▸ 解說）。
 
 ## 紀錄
 
+### 2026-12-07 起：使用情境 loop（#39 之後）
+
+使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
+只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
+
+### 2026-12-07 #39 目前連到哪個網路（feat/connection-status）＋ SearXNG
+
+**情境**：使用者實際問「目前我連接到哪個 WiFi」→ Direct 到 wifi-diagnose（故障診斷的 playbook，不是查狀態）；
+「目前我連到哪個網路」→ 工具模式，模型寫了 `nmcli -f SSID,DEVICE,CONNECTION,STATE,IP4-ADDRESS dev wifi`（沒有這些欄位）、失敗，
+回答「目前連到的網路無法確認，NetworkManager 顯示無有效 Wi-Fi 連線狀態」——把「指令失敗」說成「沒有連線」。
+
+**做了**：curated `network/connection-status`（read）：Wi-Fi 的 SSID、訊號、IP，有線有沒有接上，NetworkManager 的連線檢查；
+略過 docker 的 veth 這類虛擬介面。eval 7 → 7；`experiments/ux/network.jsonl` 8 句裡使用者的說法都 Direct 正確。
+
+**試了沒合併**：`wifi-show-password`（第三次）。門檻改了之後候選排得進前三，但判斷模型遇到候選裡有 `tldr/mdk4`（deauthentication 攻擊）
+就一律選 none（[show-password, mdk4] 兩個候選也是；換成 connection-status 就選對）——看起來是把「WiFi 密碼是多少」當成破解別人的密碼。
+改標題成「這台已存的」沒用；在判斷提示加「不處理只限那一份」讓 r017 變差，撤回。r008 目前由 tldr 的 nmcli 頁答對，不急。
+可能的方向：召回時把 imported 的攻擊類 tldr（mdk4、aireplay-ng…）降權，或判斷前排除
+
+**SearXNG**（使用者同意）：docker 容器 `searxng`（`127.0.0.1:8888`，設定 `~/.config/searxng/settings.yml`，開 JSON 輸出），
+`private_data/config.toml` 的 `[web-search] searxng`。查得到了（Google CSE 等引擎；DuckDuckGo 那一路在 SearXNG 裡也逾時）
+
+**另外看到的**：「搜尋一下明天天氣」模型自己把地點寫成台北（使用者沒說）→ 下一輪
+
 ### 2026-12-07 #33–#38 依使用者的決定實作 P1–P8
 
 使用者回覆了全部提案（docs/proposals.md 開頭）。這一段不是 loop 自己挑的，是照決定做的；每件仍在 feat/ branch 上驗證後合併。
