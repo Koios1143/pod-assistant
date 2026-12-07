@@ -215,6 +215,28 @@ def without_unsaid_years(name: str, arguments: str, said: str) -> str:
     return json.dumps({**args, "query": cleaned}, ensure_ascii=False) if cleaned and cleaned != q else arguments
 
 
+def _ran(trace: Sequence["ToolCall"]) -> set[str]:
+    out = set()
+    for c in trace:
+        if c.name == "run_readonly" and c.ok:
+            try:
+                cmd = json.loads(c.args).get("command")
+            except (ValueError, AttributeError):
+                continue
+            if isinstance(cmd, str):
+                out.add(" ".join(cmd.split()))
+    return out
+
+
+def without_rerun_proposal(advice: Advice, trace: Sequence["ToolCall"]) -> Advice:
+    """工具輪已經用 run_readonly 跑過同一條指令、查到的結果寫在回答裡了，模型又把它 propose 一次（2026-12-07 #44：
+    「下載資料夾裡最大的檔案」先答「unicorns-….zip，221M」，再提同一條 find，還有 3 個警告要確認）。FINAL 寫了「查到的用 answer」，4B 不守。
+    指令（空白正規化後）和成功跑過的相同時，改成 answer。"""
+    if advice.kind != "propose" or advice.command is None or " ".join(advice.command.split()) not in _ran(trace):
+        return advice
+    return replace(advice, kind="answer", command=None)
+
+
 def web_sources(trace: Sequence["ToolCall"]) -> str | None:
     """這一句實際查過的網路來源（成功的 web_search 查詢與讀過的網址），由程式寫，不靠模型記得寫出處。"""
     searched, read = [], []
@@ -573,7 +595,7 @@ class Agent:
             msgs += [{"role": "assistant", "content": content}, check]
             advice = parse_reply(reply_content(await asyncio.to_thread(_post_json, post, final | {"messages": msgs}), self.spec))
         latency = (self.clock() - start) * 1000
-        advice = with_web_sources(advice, trace)
+        advice = with_web_sources(without_rerun_proposal(advice, trace), trace)
         return replace(advice, latency_ms=latency, model=self.spec.name, route=route, tools=tuple(trace))
 
     async def _check_missing(
