@@ -100,6 +100,23 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-07 #53 輸入檔要存在；壓縮資料夾（fix/input-path-exists、feat/compress-folder）
+
+**做了**
+- 輸入檔（沒有 default 樣板的 path slot）要存在的檢查移到 `slots.parse_value`：句子、使用者的回答、判斷都經過它。
+  「要轉哪個文件？」→「報告最終版.docx」（不存在）→「找不到 …」再問一次（原本照收，執行時才失敗）
+- 情境（測試 daemon 22:03–22:10）：開終端機、GPU 溫度、清暫存檔、找昨天下載的 pdf、壓縮 Downloads、CPU 溫度。
+  「幫我把 Downloads 資料夾壓縮起來」**直接**命中 clipboard-save-image（FTS 31.3：「幫我…起來」「資料夾」）→ 提案存剪貼簿的圖。
+  新增 curated `zip-folder`（`python3 -m zipfile`，不用裝 zip）與 `compress-folder`（tar.gz）；句子裡在目前資料夾存在的英文名稱（Downloads）
+  也會填進唯一的輸入 path slot（原本要有 / . ~，而且整份 recipe 只能有一個 path slot）。
+  評估資料 r013（壓成 zip 傳給助教，原本指向還沒寫的 zip-folder）現在 Direct 正確；eval 7；`experiments/ux/files.jsonl` 5 句都對
+
+**其他看到的**（下一步）
+- 「幫我清一下暫存檔」→ 模型提 `hyprctl dispatch … toggle_special("hideall")`（完全不相關）。「暫存檔」意思不明（~/.cache、/tmp、pacman 快取）：
+  curated 的唯讀報告（各自多大）＋ 清理的提案
+- 「CPU 溫度」→ 叫使用者裝 lm_sensors；直接讀 /sys/class/hwmon 就有（coretemp、nvme、acpitz）。GPU 的 nvidia-smi 會叫醒獨顯
+- 「幫我找昨天下載的 pdf」→「沒有找到」（模型查了什麼？要看 trace）
+
 ### 2026-12-07 #52 長的解說開在文件面板（feat/explain-panel）
 
 接 #51 的下一步：模型寫的 ▸ 解說（btrfs 快照：三段、幾百字）塞在對話框裡要按很多次 Enter，也不能選取複製。
