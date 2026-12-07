@@ -40,6 +40,8 @@
 14c. wifi-show-password：#29 試了三版都讓代價變差（7 → 14／14／12），不合併。原因：加了含「wifi／網路」的文件改變 FTS 的 IDF，r006 的 wifi-diagnose 掉到 T_abs 30 以下（29.6）；
     判斷對「wifi」選了它、對「WiFi 密碼是多少」反而選 none。r008 現在由 tldr 的 nmcli 頁（標記二接受）答對，不急。要再試得先處理門檻對語料變動太敏感的問題
 15. ✋ r003（追問）、r040（soffice 是否收進標記二）→ 動到 eval 標記
+16. ✋ （#121）這台關了螢幕之後按鍵不會亮回來（`misc.key_press_enables_dpms`、`mouse_move_enables_dpms` 都是 false、沒有 hypridle）。
+    要不要寫進 hyprland.lua 的 misc？Pod 的 display/screen-off 只在執行時暫時打開（到重新載入設定為止）；Pod 不改 repo 外的設定
 
 ---
 
