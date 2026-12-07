@@ -17,3 +17,5 @@
 {"id": "st103a", "query": "清一下垃圾", "intent": "do", "expect": "cache-usage", "note": "#103 前：模型提 sudo rm -rf ~/.cache/*；現在規則層 → cache-usage（先說各佔多少、huggingface 是 Pod 的模型不要刪）"}
 {"id": "st103b", "query": "系統要更新嗎", "intent": "fact", "expect": "pacman-pending", "note": "#103 前：模型編「沒有待更新的套件」（其實 hyprland 有新版，套件庫 10/31 同步）"}
 {"id": "st104a", "query": "開機會自動跑哪些程式", "intent": "fact", "expect": "autostart-list", "note": "#103 前：模型只說了 pod-daemon；#104 列 Hyprland 設定檔、systemd 使用者服務、~/.config/autostart"}
+{"id": "st108a", "query": "node 版本", "intent": "fact", "expect": "pacman-installed-check", "note": "#108 前：模型講 nvm 怎麼裝；現在規則層 → 「屬於套件 nodejs 26.13.0-1」"}
+{"id": "st108b", "query": "hyprland 最新版本是幾版", "intent": "fact", "expect": "none", "note": "網路搜尋答 0.56（5 月），但 pacman 的套件庫已經有 0.57——搜尋結果過時"}

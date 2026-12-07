@@ -100,6 +100,14 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #108 「node 版本」（feat/command-version）
+
+**情境**（dry-run，開發相關）：python 版本（好）、哪個程式在用 GPU（好）；**node 版本 → 模型講 nvm 怎麼裝**（沒回答這台的版本；python 對得上是因為套件就叫 python，node 的套件叫 nodejs）；
+git 怎麼撤銷上一個 commit → 直接提 tldr 的 `git undo`（imported，會確認；沒處理）；hyprland 最新版本 → 網路答 0.56（其實套件庫已有 0.57，搜尋結果過時；沒處理）。
+**做了什麼**：pacman-installed-check 的「指令有裝、屬於別的套件」改成顯示那個套件的版本（`pacman -Q`），不是 pacman 裝的指令說它在哪裡；
+`rules.VERSION`：「X 版本／X 是哪一版」→ pacman-installed-check（package=X），「最新版本」與 kernel 不接。
+**驗證**：dry-run：node → nodejs 26.13.0-1、hyprland → 0.56.2-3、kernel 仍是 7.2.11（模型）；`--max-cost 7` 過；情境回歸 0 錯；pytest 1435。
+
 ### 2026-12-08 #107 eval 自己補向量、--max-cost 門檻（feat/eval-fill-embeddings）
 
 **起因**：#106 量到 7、實際是 10——新 recipe 沒有向量，語意路看不到它；eval 其實有在 stderr 提醒「N 份 recipe 沒有完整向量」，但我只 grep 總代價那行，從沒看到。
