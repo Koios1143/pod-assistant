@@ -100,6 +100,18 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-07 #59 自我更新 1：pod-dev refresh（feat/refresh）
+
+使用者在 #58 提的要求（design.md §4.11）的第一步。
+- `pod-dev refresh`：比對 PATH 上的指令與 hyprland.lua 的雜湊，只重跑有變的匯入（tldr＋navi／hyprland）、補 embedding、記摘要、有變時重新啟動 daemon；
+  daemon 在下一次沒有選項的回覆最後說一次〔更新〕。第一次跑只記快照
+- 實際跑：10 月之後新增的指令讓 tldr 匯入 8550 → 9248 份，embedding 新算 1529 句（78 秒），eval 仍是 7
+- pytest +4（第一次只記快照、Hyprland 改過重新匯入並只說一次、新指令列出、附註的內容）
+- **需要使用者再確認**：啟用 timer（`systemctl --user link … && enable --now pod-refresh.timer`）被權限擋下——常駐的背景工作由使用者決定，
+  指令寫在 install.md「自動跟上」
+
+**下一步**：自我更新 2——學習迴圈（確認過、執行成功的模型指令 → 「要記成作法嗎？」→ private_data/recipes/learned/ 的 draft recipe）
+
 ### 2026-12-07 #58 輸入法（feat/input-method）；使用者的新要求：自我更新
 
 **做了**：curated `fcitx5-switch-im`（從 fcitx5 的設定讀切換鍵與裝了哪些輸入法；這台是 Ctrl+Space 與右 Shift，不是模型說的 Shift+Space）、
