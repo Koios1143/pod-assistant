@@ -541,7 +541,8 @@ class RouterBrain:
         if isinstance(st, AwaitingSlot) and self._answers(st, q.text):
             kind: conv.Kind = st.task.recipe.kind
             nxt = await self._fill(turn, reply, st, q.text)
-        elif (answer := reminders.time_answer(q.text, datetime.now())) is not None:
+        elif (answer := reminders.time_answer(q.text, datetime.now()) or reminders.world_time(q.text, datetime.now().astimezone())
+              or reminders.days_until(q.text, datetime.now())) is not None:
             reply.add("report", answer)  # 規則層：現在幾點、今天幾號（#66）
             nxt, kind = Idle(), "answer"
         elif (result := calc.answer(q.text) or calc.convert(q.text)) is not None:
