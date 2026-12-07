@@ -334,6 +334,17 @@ QML 把 `eyeLight_material.emissiveFactor` 綁到同一個節點。
   而且和 active 時一樣，使用者讀完之前不退回 `idle`；段落先不打字，叫回來時才開始打
 - 協定不用改：待命不送任何訊息
 
+### 對話紀錄面板（2026-12-07，支柱 8，docs/proposals.md P4）
+
+active 或 away 時按 **Ctrl+L**（或 `qs -p ui ipc call pod log`）開關一個浮動的長方形面板（`ui/PodPanel.qml`，§4.8 的第一種面板），
+列出這次叫出以來的每一句：你說的、Pod 的每一段（含前綴）、選了哪個選項。可以捲動、用滑鼠選取、Ctrl+C 複製；
+拖標題列移動、拖右下角縮放（位置只在這次叫出期間有效）；Esc、✕ 或再按 Ctrl+L 關掉，鍵盤回到對話框。
+
+- 紀錄由 **UI 自己記**（它本來就收到每一則 `say`、知道自己送出的句子與選項），所以協定不用加 `history`（提案原本的設計）。
+  和 daemon 的對話一樣只在記憶體、Esc 退場清掉；別的 client（`pod` CLI）送的句子只會看到 Pod 的回答
+- 面板是 layer 視窗（`pod-assistant-panel`，OnDemand），Hyprland 不會把它排進 tiling；map 時拿到鍵盤。
+  鍵盤在面板或對話框都算「在 Pod 這裡」，移到別的視窗才是 away，這時面板也一起半透明
+
 ### 這次的對話（daemon）
 
 `daemon/src/pod_assistant/conversation.py`：每一輪記下使用者的句子、Pod 回的段落、這一輪是什麼（recipe 的 kind、clarify、
