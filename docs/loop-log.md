@@ -100,6 +100,15 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #93 提醒的提案不放一長串指令（feat/pod-proposal-text）
+
+**情境**（測試實例 UI＋dry-run，只用 IPC：在測試實例上送 Enter 的 wtype 被權限擋下，改用 `ipc call pod log` 看完整對話）：
+「十分鐘後提醒我關火」的提案是「執行 systemd-run --user --unit pod-remind-… --description 'Pod 提醒：關火' --on-calendar '…' --timer-property=AccuracySec=1s notify-send …」，
+前一段已經用白話說了「要在 今天 01:11（10 分鐘後）提醒你：關火」。
+**做了什麼**：Pod 自己依句子產生的 recipe（id 以 pod/ 開頭、curated：設定／取消提醒）的提案改成「要這樣設定嗎？（完整指令在 ▸ 解說）」，
+▸ 解說照常附完整指令；其他 recipe 與模型的指令仍然在提案裡顯示完整指令（design.md §4.5）。
+**驗證**：截圖確認對話紀錄；測試確認解說（開在面板裡）有完整指令；pytest 1373；eval 7。
+
 ### 2026-12-08 #92 對話框裡的長檔名（feat/long-names）
 
 **情境**（測試實例 UI＋dry-run daemon，截圖只在本機看）：disk-usage-top 的多行輸出排版正常（等寬、「還有 4 行，Ctrl+L 看完整的」）；

@@ -363,6 +363,19 @@ X11_ONLY = frozenset({
 SOURCE_NAMES = {"tldr": "tldr 的範例指令", "navi": "navi 的範例指令", "learned": "之前學來、還沒確認過的作法"}
 
 
+def _is_pod_own(recipe: RecipeBase) -> bool:
+    """Pod 自己依這句話產生的 recipe（pod/reminder、pod/reminder-cancel）：前一段已經用白話說了要做什麼。"""
+    return recipe.id.startswith("pod/") and recipe.trust == "curated"
+
+
+def _proposal_text(recipe: RecipeBase, cmds: tuple[Command, ...]) -> str:
+    """提案的一段。Pod 自己的作法（設定提醒）不把一長串 systemd-run 放在對話框裡（#93），完整指令在 ▸ 解說；
+    其餘照舊顯示完整指令（使用者確認的就是這一串）。"""
+    if _is_pod_own(recipe):
+        return "要這樣設定嗎？（完整指令在 ▸ 解說）"
+    return f"執行 {display(cmds)}"
+
+
 def _untrusted_note(recipe: RecipeBase) -> str:
     """imported／draft 的作法：說清楚是範例、參數沒檢查過（原本是「trust 是 imported……這一步還沒有實作」，#80 改成白話）。"""
     what = SOURCE_NAMES.get(recipe.source.type, f"{recipe.source.type} 的作法")
@@ -834,7 +847,7 @@ class RouterBrain:
                     reply.add("report", "已取消。")
                     return Idle()
                 if option == "explain":
-                    await self._explain(turn, reply, explain_lines(p.explain, p.commands, include_concept=True, show_command=False))
+                    await self._explain(turn, reply, explain_lines(p.explain, p.commands, include_concept=True, show_command=_is_pod_own(p.task.recipe)))
                     reply.add("proposal", "是否執行？")
                     return AwaitingChoice(turn, replace(p, explained=True))
                 if option == "run":
@@ -975,7 +988,7 @@ class RouterBrain:
             case Gate.AUTO:
                 return _offer_note(turn, await self._execute(turn, reply, p), r.explain, cmds)
             case Gate.CONFIRM:
-                reply.add("proposal", f"執行 {display(cmds)}")
+                reply.add("proposal", _proposal_text(r, cmds))
                 return AwaitingChoice(turn, p)
 
     def _manual(self, reply: Reply, cmds: tuple[Command, ...]) -> None:
