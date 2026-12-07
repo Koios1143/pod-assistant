@@ -146,7 +146,7 @@ async def test_a_warned_command_explains_the_full_text(tmp_path):
     say = say_of(await h.query("最大的資料夾"))
     assert option_ids(say) == ["run", "copy", "explain", "cancel"]
     explained = say_of(await h.choose(say.turn, "explain"))
-    assert texts(explained) == ["report:完整指令：du -sh ~/* | sort -h", "report:（以下由本地模型撰寫，未經確認）du 算大小", "proposal:是否執行？"]
+    assert texts(explained) == ["report:（以下由本地模型撰寫，未經確認）du 算大小", "report:完整指令：du -sh ~/* | sort -h", "proposal:是否執行？"]
     assert option_ids(explained) == ["run", "copy", "cancel"]
 
 

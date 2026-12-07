@@ -94,7 +94,7 @@ async def test_ordinary_command_needs_confirmation_and_is_logged_as_model_fallba
     assert ex.calls == []
     assert h.routing()[0]["fallback"]["vet"] == {"gate": "confirm"}
     explained = say_of(await h.choose(say.turn, "explain"))
-    assert texts(explained) == ["report:完整指令：ls -la", "report:（以下由本地模型撰寫，未經確認）-l 長格式", "proposal:是否執行？"]
+    assert texts(explained) == ["report:（以下由本地模型撰寫，未經確認）-l 長格式", "report:完整指令：ls -la", "proposal:是否執行？"]
     done = say_of(await h.choose(say.turn, "run"))
     assert ex.calls == [["ls", "-la"]]
     assert texts(done) == ["report:a\nb"]
