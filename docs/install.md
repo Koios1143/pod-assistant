@@ -80,7 +80,8 @@ kill %1
 ```
 
 plugin（`plugins/`）預設全部啟用；`web-search` 會連到 DuckDuckGo，執行時 Pod 旁邊顯示「⇅ 連網中」。
-關掉或改用自己的 SearXNG 見 design.md §4.9（`private_data/config.toml`）。
+關掉或改用自己的 SearXNG 見 design.md §4.9（`private_data/config.toml`）。`weather`（wttr.in）沒說地點時會問；要有預設城市就在
+`private_data/config.toml` 加 `[weather]` 段落與 `city = "新竹"`。
 
 遠端 AI（地堡）預設沒有；要用時在 `private_data/config.toml` 加 `[bunker]`（OpenAI 相容 API，key 從 `pass` 或 `secret-tool` 取），見 design.md §4.10。
 
