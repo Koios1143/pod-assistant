@@ -50,7 +50,7 @@ def test_not_a_time_question(text):
 async def test_reminder_is_proposed_and_runs_systemd_run_only_after_confirmation(tmp_path):
     h = Harness(tmp_path, FakeExecutor(), DIRECT)
     say = say_of(await h.query("十分鐘後提醒我關火"))
-    assert texts(say)[0].startswith("report:要在 今天 ") and texts(say)[0].endswith("提醒你：關火。")
+    assert texts(say)[0].startswith("report:要在 ") and texts(say)[0].endswith("提醒你：關火。")
     assert option_ids(say)[0] == "run" and h.executor.calls == []
     await h.choose(say.turn, "run")
     argv = h.executor.calls[0]

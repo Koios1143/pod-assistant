@@ -109,6 +109,10 @@ rfkill 硬體／軟體封鎖；控制器關著 → 「打開藍牙」；沒有�
 **驗證**：eval 逐句比對只有 r023 從 NoMatch 變成 Direct 正確，總代價 7；dry-run 上兩句都走到 checked_ok（0.1 秒）；pytest 1348。
 **下一步**：wifi-diagnose 也有同樣的死路（interpret 沒實作）；docker 查不到時改用 systemctl is-active；其他 string slot 的 pattern。
 
+**#77 的修正（fix/bluetooth-diagnose-r022）**：合併時的指令串用 `pytest | tail` 判斷成功，沒擋下兩個問題就 push 了：
+(1) r022「耳機接上去沒聲音」被 bluetooth-diagnose 接走（Direct 錯誤，7 → 10；第一次逐句比對時沒有出現）——拿掉例句「耳機配對了但是連不起來」，回到 7、只有 r023 變好；
+(2) #66 的提醒測試寫死「今天」，23:53 加 10 分鐘跨過午夜就失敗——改成不看日期。之後的驗證指令一律 `set -o pipefail`。
+
 ### 2026-12-07 #76 bluetooth-status（feat/bluetooth-status）
 
 **情境**：#74 的「我的藍牙耳機有連上嗎」交給模型時，模型在沙箱裡查不到（bluetoothctl 要 D-Bus），只能說查不到。
