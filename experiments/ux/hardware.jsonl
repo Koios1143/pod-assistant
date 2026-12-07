@@ -1,0 +1,5 @@
+{"id": "h01", "query": "CPU 溫度", "intent": "fact", "expect": "temperatures", "note": "模型叫使用者裝 lm_sensors（#53）"}
+{"id": "h02", "query": "GPU 溫度多少", "intent": "fact", "expect": "temperatures"}
+{"id": "h03", "query": "筆電現在很燙嗎", "intent": "fact", "expect": "temperatures"}
+{"id": "h04", "query": "風扇轉好大聲", "intent": "diagnose", "expect": "top-processes"}
+{"id": "h05", "query": "明天天氣幾度", "intent": "fact", "expect": "none", "note": "不是電腦的溫度"}

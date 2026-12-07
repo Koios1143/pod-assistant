@@ -1,0 +1,81 @@
+schema  = 1
+id      = "temperatures"
+kind    = "command"
+title   = "CPU、硬碟與獨顯的溫度"
+summary = "看 CPU、NVMe 硬碟、記憶體的溫度與風扇轉速（直接讀感測器，不用裝 lm_sensors）；獨顯醒著時一併看，休眠中不叫醒它"
+tags    = ["temperature", "sensors", "hardware", "status"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "CPU 溫度幾度",
+  "電腦現在多燙",
+  "顯卡溫度",
+  "硬碟溫度正常嗎",
+  "風扇轉速多少",
+  "cpu temperature",
+]
+keywords = ["溫度", "幾度", "燙", "熱", "風扇", "temperature", "sensors"]
+negative = [
+  "台北今天幾度",
+  "明天天氣如何",
+]
+
+# 2026-12-07 #53：「CPU 溫度」→ 模型叫使用者裝 lm_sensors；核心的 hwmon 本來就有（coretemp／k10temp、nvme、spd5118）。
+# 獨顯：nvidia-smi 會叫醒休眠中的獨顯（tools.AUTONOMOUS_EXCLUDED），所以只在 runtime_status 已經是 active 時讀。
+[run]
+shell = '''
+c() { echo $(( $1 / 1000 )); }
+verdict() { if [ "$1" -ge 90 ]; then echo '，很燙'; elif [ "$1" -ge 80 ]; then echo '，偏熱'; fi; }
+nl='
+'
+cpu= gpu= disk= mem= fan=
+for h in /sys/class/hwmon/hwmon*; do
+  n=$(cat "$h/name" 2>/dev/null)
+  case "$n" in
+    coretemp|k10temp|zenpower)
+      for t in "$h"/temp*_input; do
+        case "$(cat "${t%_input}_label" 2>/dev/null)" in
+          "Package id 0"|Tctl|Tdie) v=$(c "$(cat "$t")"); cpu="CPU：${v}°C$(verdict "$v")";;
+        esac
+      done;;
+    nvme)
+      v=$(c "$(cat "$h/temp1_input" 2>/dev/null || echo 0)"); m=$(basename "$(readlink -f "$h/device")" 2>/dev/null)
+      disk="${disk}NVMe 硬碟 ${m}：${v}°C$( [ "$v" -ge 70 ] && echo '，偏熱')$nl";;
+    spd5118|jc42)
+      mem="${mem}記憶體模組：$(c "$(cat "$h/temp1_input" 2>/dev/null || echo 0)")°C$nl";;
+  esac
+  for f in "$h"/fan*_input; do
+    [ -r "$f" ] || continue; r=$(cat "$f"); [ "$r" -gt 0 ] 2>/dev/null && fan="${fan}風扇：$r RPM$nl"
+  done
+done
+for d in /sys/bus/pci/devices/*; do
+  [ "$(cat "$d/vendor" 2>/dev/null)" = 0x10de ] || continue
+  case "$(cat "$d/class" 2>/dev/null)" in 0x03*) ;; *) continue;; esac
+  if [ "$(cat "$d/power/runtime_status" 2>/dev/null)" = active ] && command -v nvidia-smi >/dev/null; then
+    v=$(nvidia-smi --query-gpu=temperature.gpu --format=csv,noheader,nounits 2>/dev/null | head -1)
+    [ -n "$v" ] && gpu="獨顯：${v}°C$(verdict "$v")"
+  else
+    gpu='獨顯：休眠中（沒在用，不讀溫度以免叫醒它）'
+  fi
+done
+out=$(printf '%s\n%s\n%s%s%s' "$cpu" "$gpu" "$disk" "$mem" "$fan" | sed '/^$/d')
+[ -n "$out" ] && printf '%s\n' "$out" || echo '找不到溫度感測器（核心沒有載入對應的驅動）。'
+'''
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+核心把硬體的感測器放在 /sys/class/hwmon/：coretemp（Intel）或 k10temp（AMD）是 CPU，nvme 是 SSD，spd5118 是 DDR5 記憶體。
+CPU 滿載時 80–95°C 在筆電上很常見，超過約 100°C 會自動降頻保護；SSD 長時間超過 70°C 會變慢。
+獨顯閒置時會完全休眠（省電），這時讀它的溫度會把它叫醒，所以只在它本來就在跑時才讀。"""
+alternatives = [
+  { tool = "sensors", when = "有裝 lm_sensors、想看所有感測器的完整列表時" },
+  { tool = "nvidia-smi", when = "想看獨顯的完整狀態時（會叫醒休眠中的獨顯）" },
+]
+see_also = ["archwiki:Lm_sensors", "file:/sys/class/hwmon"]
