@@ -138,6 +138,17 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #131 「沒有偵測到電池」（feat/battery-phrasing）
+
+**情境**（dry-run 07:28–07:35）：幾個工作區、開了哪些視窗、切到工作區 3、Downloads 超過 30 天的檔案、mp4 轉 gif、壓縮 Documents、硬碟是 SSD 嗎、還有多少電。
+「還有多少電」→ NoMatch（cosine 0.78、FTS 只有 11）→ 工具模式讀 `/sys/class/power_supply/BAT0`（這台是 BAT1），讀不到就說「這台電腦沒有偵測到電池」。
+「我的硬碟是 SSD 嗎」→「無法確認」（兩顆都是 NVMe）。
+**做了什麼**：(1) battery-status 加例句「還有多少電」「快沒電了嗎」與關鍵字「多少電」「沒電」。(2) 本機事實（facts.py）多兩行：電池的 sysfs 路徑
+（type 是 Battery 的）、實體磁碟與種類（nvme → SSD／NVMe，rotational 0／1 → SSD／HDD；loop、zram 不列）。
+**驗證**：pytest 1461（新測試）；`index build` 後 eval 7、情境回歸 0；另外量「電腦還剩多少電」「我快沒電了嗎」「還有多少空間」都 Direct 正確；
+dry-run：還有多少電 0.1 秒、SSD 答對（7 秒）、「電池的電壓」讀 BAT1 答 16.6 V。
+**看到但沒做**：「我有幾個工作區」只說目前在工作區 2；「切到工作區 3」只說快捷鍵、沒切；「mp4 轉 gif」的 `input.mp4` 沒被當成佔位、「觀看為 GIF」用詞怪。
+
 ### 2026-12-08 #130 什麼時候裝的（feat/pacman-log-query）
 
 **情境**：r030「我是什麼時候裝 obs 的」（評估資料，預期 pacman-log-query，之前沒寫）交給模型 5.7 秒，只答了版本。
