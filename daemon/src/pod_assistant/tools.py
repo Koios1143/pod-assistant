@@ -322,7 +322,7 @@ async def _run_readonly(box: Toolbox, command: str, asked: Asked) -> ToolResult:
             )
         case Warned(command=cmd) if box.sandbox is not None:
             result = await box._run_sandboxed(cmd)
-            note = SANDBOX_NOTE if explains(result.stderr) else ""
+            note = "\n".join(n for n in (SANDBOX_NOTE if explains(result.stderr) else "", box.sandbox.hidden_note(command)) if n)
         case Warned(warnings=warnings):
             return ToolResult(f"{NOT_ALLOWED}（{warnings[0]}）。要做的事請用 propose 提給使用者確認。", False)
         case CopyOnly(reason=reason):

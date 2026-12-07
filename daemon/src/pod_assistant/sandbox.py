@@ -57,6 +57,19 @@ class Sandbox:
         bwrap = shutil.which("bwrap")
         return cls(bwrap, home or Path.home()) if bwrap else None
 
+    def hidden_note(self, command: str) -> str:
+        """指令提到 HIDDEN 裡、實際上有東西的路徑時，告訴模型那裡被遮住了（#120：「我的 ssh 金鑰在哪」回答「~/.ssh 為空」）。
+        只說有沒有東西，不說裡面有什麼。"""
+        hidden = []
+        for rel in HIDDEN:
+            path = self.home / rel
+            if rel in command and (path.is_file() or (path.is_dir() and any(path.iterdir()))):
+                hidden.append(f"~/{rel}")
+        if not hidden:
+            return ""
+        return (f"（注意：{'、'.join(hidden)} 在沙箱裡被換成空的，Pod 刻意不讀金鑰、密碼這類資料。那裡其實有東西："
+                "不要說成「沒有」或「是空的」；請使用者自己在終端機看，例如 ls -l ~/.ssh）")
+
     def wrap(self, cmd: Command) -> Argv:
         args = [
             self.bwrap, "--unshare-all", "--die-with-parent", "--new-session",

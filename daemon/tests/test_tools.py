@@ -306,3 +306,14 @@ async def test_which_says_a_package_is_installed_when_its_command_has_another_na
     r = await call(b, "which", cmd="systemd")
     assert "套件有裝" in r.text and "沒有安裝" not in r.text
     assert "沒有安裝" in (await call(b, "which", cmd="nosuch")).text
+
+
+async def test_a_hidden_directory_is_reported_as_hidden_not_empty(tmp_path):
+    # #120：沙箱把 ~/.ssh 換成空的，模型回答「~/.ssh 為空，沒有金鑰」
+    (tmp_path / ".ssh").mkdir()
+    (tmp_path / ".ssh" / "id_ed25519.pub").write_text("ssh-ed25519 AAAA x\n")
+    ex = FakeExecutor()
+    r = await call(box(tmp_path, ex, sandbox=Sandbox(FAKE_BWRAP, tmp_path)), "run_readonly", command="ls -la ~/.ssh")
+    assert "~/.ssh 在沙箱裡被換成空的" in r.text and "id_ed25519" not in r.text
+    r = await call(box(tmp_path, ex, sandbox=Sandbox(FAKE_BWRAP, tmp_path)), "run_readonly", command="ls -la ~/Pictures")
+    assert "沙箱裡被換成空的" not in r.text
