@@ -1,0 +1,38 @@
+schema  = 1
+id      = "power/poweroff"
+kind    = "command"
+title   = "關機"
+summary = "關機（systemctl poweroff）；不需要 root，一定先確認"
+tags    = ["power", "poweroff"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = ["關機", "幫我關機", "把電腦關掉", "今天先關機了", "shut down the computer"]
+keywords = ["關機", "關掉電腦", "shutdown", "poweroff"]
+negative = ["重開機", "把螢幕關掉", "讓電腦睡眠"]
+
+[requires]
+cmd = ["systemctl"]
+pkg = ["systemd"]
+
+# 2026-12-08 #125：「關機」交給模型，提的是 hl.dsp.exit()（登出 Hyprland，所有視窗都會關掉，不是關機）。logind 允許本機的使用者 poweroff（Can… = yes）
+[run]
+argv = ["systemctl", "poweroff"]
+
+[risk]
+level   = "system"
+confirm = "always"
+
+[after]
+say = [{ tag = "report", text = "要關機了。" }]
+
+[explain]
+concept = """
+systemctl poweroff 經過 systemd-logind：本機登入的使用者不用密碼（polkit 允許）。還沒存的檔案會不見，關機前先存檔；開著的程式會收到結束訊號、有機會自己存檔，但不保證。"""
+alternatives = [
+  { tool = "systemctl suspend", when = "只是暫時不用、想保留工作狀態" },
+]
+see_also = ["man:systemctl(1)"]

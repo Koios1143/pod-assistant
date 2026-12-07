@@ -138,6 +138,16 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #125 睡眠、關機、重開機（feat/suspend）
+
+**情境**（dry-run 05:09–05:30）：「讓電腦睡眠」模型寫 `sudo systemctl suspend`，Pod 說要 root、只能複製；
+「關機」模型提 `hyprctl dispatch 'hl.dsp.exit()'`——那是登出 Hyprland（所有視窗都關掉），不是關機。
+**查到的**：logind 的 CanSuspend／CanPowerOff／CanReboot 都是 yes：本機登入的使用者不用密碼（polkit），不需要 root。CanHibernate 是 na。
+**做了什麼**：curated `power/suspend`、`power/poweroff`、`power/reboot`（argv、system、confirm always）。suspend 的 after 說「電腦要睡了」
+（systemctl suspend 在真的睡著前就回來，不能說「醒來了」）；解說寫睡眠和休眠的差別、醒來不會自動鎖定、存檔提醒、soft-reboot。
+**驗證**：`index build` 後 eval 7；情境回歸 0；dry-run 關機／重開機／重啟／把電腦關掉／睡眠都直接提案；「重開 wifi」沒被搶；pytest 全過。
+**看到但沒做**：「重新啟動 Pod」判斷選了 power/reboot（要確認、提案顯示 systemctl reboot，使用者看得出來）；Pod 自己重新啟動沒有 recipe。
+
 ### 2026-12-08 #124 闔上蓋子（feat/lid-switch）
 
 **情境**：#123 的「怎麼讓筆電闔上蓋子不要睡眠」接到 hyprland 匯入的 lid switch bind（「要停用螢幕輸出嗎？」），答非所問。

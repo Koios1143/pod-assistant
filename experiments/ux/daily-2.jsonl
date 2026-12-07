@@ -26,4 +26,7 @@
 {"id": "d226", "query": "怎麼讓筆電闔上蓋子不要睡眠", "intent": "howto", "expect": "power/lid-switch", "note": "#123 接到 hyprland 的 lid switch bind；#124 curated"}
 {"id": "d227", "query": "wifi 好慢", "intent": "diagnose", "expect": "none", "note": "#123 看到的：模型報 CPU 負載、建議重新掃描，沒走 wifi-diagnose"}
 {"id": "d228", "query": "蓋上螢幕會休眠嗎", "intent": "fact", "expect": "power/lid-switch", "note": "#124"}
-{"id": "d229", "query": "讓電腦睡眠", "intent": "do", "expect": "none", "note": "#124 看到的：模型說 systemctl suspend 要 root（不用，polkit 允許本機的使用者），只能複製"}
+{"id": "d229", "query": "讓電腦睡眠", "intent": "do", "expect": "power/suspend", "note": "#124 模型說 systemctl suspend 要 root、只能複製；#125 curated"}
+{"id": "d230", "query": "關機", "intent": "do", "expect": "power/poweroff", "note": "#125 之前模型提 hl.dsp.exit()（登出 Hyprland）"}
+{"id": "d231", "query": "電腦重啟一下", "intent": "do", "expect": "power/reboot", "note": "#125"}
+{"id": "d232", "query": "重新啟動 Pod", "intent": "do", "expect": "none", "note": "#125 看到的：判斷選了 power/reboot（要確認、會顯示 systemctl reboot）；Pod 自己重新啟動沒有 recipe"}
