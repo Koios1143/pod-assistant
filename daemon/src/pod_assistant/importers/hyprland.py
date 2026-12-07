@@ -283,6 +283,7 @@ def _examples(group: BindGroup) -> list[str]:
         for p in (kind.phrase, *kind.synonyms):
             out.append(f"怎麼{p}")
         out += [f"{kind.phrase}的快捷鍵是什麼", f"{kind.phrase}要按什麼"]
+    out += kind.requests
     for key in group.keys[:2]:
         if key.isascii():
             out.append(f"按 {key} 會怎樣")
