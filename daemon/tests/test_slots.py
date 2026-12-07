@@ -80,3 +80,34 @@ def test_a_patterned_string_slot_takes_the_one_matching_word(text, value):
     from pod_assistant.slots import from_sentence
     slot = StringSlot(type="string", pattern="[A-Za-z0-9@._+-]+")
     assert from_sentence({"package": slot}, text, {}).get("package") == value
+
+
+@pytest.mark.asyncio
+async def test_a_question_while_waiting_for_a_value_is_a_new_request(tmp_path):
+    """2026-12-08 #97：gs 問 output.pdf，下一句「1 美元等於幾台幣」被當成檔名。"""
+    from test_brain import DIRECT, FakeExecutor, Harness, say_of, texts
+    gs = """schema = 1
+id = "tldr/gs/merge"
+kind = "command"
+title = "gs：合併 PDF"
+summary = "merge pdf"
+trust = "imported"
+[source]
+type = "tldr"
+[match]
+examples = ["合併 pdf"]
+keywords = ["pdf"]
+[slots.output]
+type = "string"
+required = true
+ask = "請提供 output.pdf"
+[run]
+argv = ["gs", "-sOutputFile={output}"]
+[risk]
+level = "write"
+"""
+    h = Harness(tmp_path, FakeExecutor(), DIRECT, texts=[gs])
+    asked = say_of(await h.query("合併 pdf"))
+    assert texts(asked)[-1].startswith("query:")
+    again = say_of(await h.query("1 美元等於幾台幣"))
+    assert any("放下那個問題" in t for t in texts(again))
