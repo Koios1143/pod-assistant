@@ -1,8 +1,8 @@
 schema  = 1
 id      = "boot-time"
 kind    = "command"
-title   = "開機花了多久、卡在哪裡"
-summary = "看這次開機各階段花的時間，以及開機的關鍵路徑上最慢的幾個服務（systemd-analyze，不需要 root）"
+title   = "開機多久了、開機花了多久、卡在哪裡"
+summary = "已經開機多久，以及這次開機各階段花的時間，以及開機的關鍵路徑上最慢的幾個服務（systemd-analyze，不需要 root）"
 tags    = ["boot", "systemd", "performance"]
 trust   = "curated"
 
@@ -28,11 +28,13 @@ negative = [
 cmd = ["systemd-analyze"]
 pkg = ["systemd"]
 
+# 2026-12-07 #70：「電腦開機多久了」問的是開了多久（uptime），所以第一行先回答它。
 # 2026-12-07 #48：模型看 top 的 CPU 用量回答「開機變慢」，跟開機無關。
 # blame 會列出不卡開機的服務（計時器觸發的 archlinux-keyring-wkd-sync 2 分 44 秒），所以「最慢的」從 critical-chain 取：
 # 那條鏈上的服務才真的讓桌面晚出現。
 [run]
 shell = '''
+awk -v since="$(uptime -s 2>/dev/null)" '{d=int($1/86400); h=int(($1%86400)/3600); m=int(($1%3600)/60); printf "已經開機 "; if (d) printf "%d 天 ", d; printf "%d 小時 %d 分鐘", h, m; if (since != "") printf "（上次開機：%s）", substr(since, 1, 16); print ""}' /proc/uptime
 LC_ALL=C systemd-analyze 2>/dev/null | head -1 | sed -E 's/^Startup finished in /這次開機：/; s/ \(firmware\)/（韌體）/; s/ \(loader\)/（開機程式）/; s/ \(kernel\)/（核心）/; s/ \(userspace\)/（系統服務）/; s/ \(initrd\)/（initrd）/; s/ = / ＝ 共 /'
 chain=$(LC_ALL=C systemd-analyze critical-chain --no-pager 2>/dev/null | grep -oE '[^ ─└├│]+\.(service|mount|target|socket|device) @[0-9.]+(min |s|ms)?[^+]*\+[0-9.]+(min [0-9.]+s|s|ms)' )
 if [ -n "$chain" ]; then
