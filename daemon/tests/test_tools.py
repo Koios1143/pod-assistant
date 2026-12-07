@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from test_brain import FakeExecutor
 
-from pod_assistant import tools
+from pod_assistant import fallback as fb, tools
 from pod_assistant.executor import ProcessExecutor, Result, Shell
 from pod_assistant.sandbox import NOTE, Sandbox
 
@@ -87,11 +87,28 @@ async def test_run_readonly_never_runs_copy_only_commands_even_with_a_sandbox(tm
     ("lsof -i :8080", "網路"), ("ss -tlnp | grep 8080", "網路"), ("cat /proc/net/tcp", "網路"), ("sh -c 'netstat -tln'", "網路"),
     ("df -h | grep home", "磁碟"), ("hyprctl clients | grep firefox", "服務"), ("bluetoothctl devices", "服務"),
     ("nvidia-smi --query-gpu=name --format=csv | head -1", "獨顯"),
+    ("nm-online", "網路"), ("ping -c1 archlinux.org", "網路"), ("ip addr show dev wlan0 2>&1 || echo none", "網路"),
 ])
 async def test_run_readonly_does_not_pass_off_the_sandbox_view_as_the_machine(tmp_path, command, blind):
     ex = FakeExecutor()
     r = await call(box(tmp_path, ex, sandbox=Sandbox(FAKE_BWRAP, tmp_path)), "run_readonly", command=command)
     assert r.text.startswith(tools.NOT_ALLOWED) and blind in r.text and ex.calls == []
+
+
+async def test_network_refusal_points_at_allowlisted_network_queries(tmp_path):
+    ex = FakeExecutor()
+    r = await call(box(tmp_path, ex, sandbox=Sandbox(FAKE_BWRAP, tmp_path)), "run_readonly", command="nm-online")
+    assert "nmcli general status" in r.text and "2>&1" in r.text
+    assert isinstance(fb.vet("nmcli general status", lambda _: True), fb.Ready)
+
+
+@pytest.mark.parametrize(("command", "noted"), [
+    ("nmcli -f SSID,SIGNAL dev wifi", True), ("nmcli --fields=SSID device wifi list", True), ("nmcli -t -f SSID dev wifi", True),
+    ("nmcli -f ACTIVE,SSID dev wifi", False), ("nmcli -f IN-USE,SSID dev wifi", False), ("nmcli dev wifi", False), ("nmcli device status", False),
+])
+async def test_wifi_scan_without_a_state_column_says_it_is_not_the_connection(tmp_path, command, noted):
+    r = await call(box(tmp_path, FakeExecutor()), "run_readonly", command=command)
+    assert (tools.WIFI_SCAN_NOTE in r.text) == noted, r.text
 
 
 async def test_run_readonly_keeps_ready_commands_outside_the_sandbox(tmp_path):

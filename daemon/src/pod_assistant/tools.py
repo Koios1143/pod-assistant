@@ -52,7 +52,7 @@ AUTONOMOUS_EXCLUDED = {"nvidia-smi": "nvidia-smi 會叫醒休眠中的獨顯"}
 # df 列出沙箱的 tmpfs），輸出看起來正常、答案是錯的。服務：socket 被藏起來，一定失敗，模型會把失敗說成這台電腦的問題
 # （2026-10-21 v5 量測：bluetoothctl 在沙箱裡失敗 → 提案 sudo systemctl enable bluetooth）
 SANDBOX_BLIND = {
-    **dict.fromkeys(("ip", "ss", "netstat", "lsof", "ifconfig", "iw", "arp", "route", "nstat"), "網路"),
+    **dict.fromkeys(("ip", "ss", "netstat", "lsof", "ifconfig", "iw", "arp", "route", "nstat", "nm-online", "ping"), "網路"),
     **dict.fromkeys(("df", "findmnt", "mount"), "掛載的磁碟"),
     **dict.fromkeys((
         "hyprctl", "wpctl", "pactl", "pw-cli", "pw-dump", "pw-link", "bluetoothctl", "busctl", "dbus-send", "gdbus", "systemctl",
@@ -61,6 +61,15 @@ SANDBOX_BLIND = {
     ), "桌面與系統服務（D-Bus、Hyprland、音訊）"),
     "nvidia-smi": "獨顯（沙箱裡沒有 /dev/nvidia*；在沙箱外執行會叫醒休眠中的獨顯）",
 }
+
+
+# 沙箱看不到的東西 → 白名單上查得到它的用法（拒絕訊息裡的建議；2026-12-07：「我現在有連上網路嗎」試了 nm-online、
+# 帶 2>&1 的 ip addr、/proc/net/route 都被擋，始終沒試 nmcli general status）
+BLIND_ALTERNATIVES = {
+    "網路": "例如 nmcli general status、nmcli device status、nmcli networking connectivity、ip addr、ip route、ss -tlnp",
+    "掛載的磁碟": "例如 df -h、lsblk",
+}
+BLIND_ALTERNATIVES_DEFAULT = "例如 hyprctl clients、wpctl status、systemctl --user status 服務、nmcli general status；或從 /sys、/proc 讀，例如 cat /sys/class/power_supply/BAT*/capacity"
 
 
 @dataclass(frozen=True)
@@ -278,13 +287,15 @@ async def _run_readonly(box: Toolbox, command: str, asked: Asked) -> ToolResult:
         case Ready(command=argv) if argv.args[0] in AUTONOMOUS_EXCLUDED:
             return ToolResult(f"{NOT_ALLOWED}；{AUTONOMOUS_EXCLUDED[argv.args[0]]}。需要的話用 propose 提給使用者。", False)
         case Ready(command=argv):
-            result, note = await box._run(argv.args), ""
+            result = await box._run(argv.args)
+            note = WIFI_SCAN_NOTE if _wifi_scan_without_state(argv.args) else ""
         case Warned() if box.sandbox is not None and (blind := _blind_spot(command)):
             program, hidden = blind
             return ToolResult(
                 f"{NOT_ALLOWED}：{program} 這種用法不在白名單上，要在沙箱裡執行，但沙箱看不到這台電腦的{hidden}，結果會是錯的。"
-                f"可以改用 {program} 在白名單上的用法（例如 ip addr、df -h、hyprctl clients、wpctl status、systemctl --user status 服務），"
-                "或從 /sys、/proc 讀（例如 cat /sys/class/power_supply/BAT*/capacity）；都不行就照實說沒有查到，或用 propose 讓使用者執行。", False,
+                f"可以改用白名單上的單純指令，會直接在沙箱外執行（{BLIND_ALTERNATIVES.get(hidden, BLIND_ALTERNATIVES_DEFAULT)}）；"
+                "不要加 2>&1、||、管線這類 shell 語法，加了就不是白名單上的用法。"
+                "都不行就照實說沒有查到，或用 propose 讓使用者執行。", False,
             )
         case Warned(command=cmd) if box.sandbox is not None:
             result = await box._run_sandboxed(cmd)
@@ -296,6 +307,8 @@ async def _run_readonly(box: Toolbox, command: str, asked: Asked) -> ToolResult:
     if result.timed_out:
         return ToolResult(f"超過 {box.timeout:g} 秒，已中止。", False)
     parts = [result.stdout.strip() or "（沒有輸出）"]
+    if result.ok and note:
+        parts.append(note)
     if not result.ok:
         parts.insert(0, f"exit {result.exit}")
         if result.stderr.strip():
@@ -303,6 +316,23 @@ async def _run_readonly(box: Toolbox, command: str, asked: Asked) -> ToolResult:
         if note:
             parts.append(note)
     return ToolResult("\n".join(parts), result.ok)
+
+
+# 2026-12-07：「wifi 現在連到哪個網路」，模型讀 `nmcli -f SSID,SIGNAL dev wifi` 的掃描列表，把訊號最強的說成連上的（3 次裡 2 次）
+WIFI_SCAN_NOTE = "（這是掃描到的 Wi-Fi 列表，看不出目前連到哪一個；要看連線狀態用 nmcli device status，或加上 ACTIVE 欄位：nmcli -f ACTIVE,SSID dev wifi）"
+
+
+def _wifi_scan_without_state(argv: tuple[str, ...]) -> bool:
+    """nmcli 的 wifi 掃描列表，但 -f／--fields 選的欄位沒有 IN-USE、ACTIVE（不選欄位時預設有 IN-USE）。"""
+    if argv[0] != "nmcli" or "wifi" not in argv:
+        return False
+    fields = None
+    for i, a in enumerate(argv):
+        if a in ("-f", "--fields") and i + 1 < len(argv):
+            fields = argv[i + 1]
+        elif a.startswith("--fields="):
+            fields = a.partition("=")[2]
+    return fields is not None and not {"IN-USE", "ACTIVE", "ALL", "all", "common"} & set(fields.split(","))
 
 
 def _blind_spot(command: str) -> tuple[str, str] | None:
