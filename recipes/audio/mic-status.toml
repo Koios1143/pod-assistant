@@ -1,0 +1,41 @@
+schema  = 1
+id      = "audio/mic-status"
+kind    = "command"
+title   = "麥克風現在有沒有靜音"
+summary = "預設麥克風是哪一個、有沒有靜音、收音音量多少（只讀，不會切換）"
+tags    = ["audio", "microphone", "status"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "麥克風是不是靜音",
+  "麥克風有開嗎",
+  "現在用的是哪個麥克風",
+  "別人聽不到我的聲音",
+  "is my mic muted",
+]
+keywords = ["麥克風", "mic", "收音", "靜音"]
+negative = ["把麥克風靜音", "麥克風關掉"]
+
+[requires]
+cmd = ["wpctl"]
+pkg = ["wireplumber"]
+
+[run]
+shell = '''v=$(wpctl get-volume @DEFAULT_AUDIO_SOURCE@ 2>/dev/null) || { echo "讀不到麥克風（PipeWire／WirePlumber 沒有在跑，或沒有麥克風）"; exit 0; }; dev=$(wpctl inspect @DEFAULT_AUDIO_SOURCE@ 2>/dev/null | sed -n 's/^.*node\.description = "\(.*\)"$/\1/p' | head -1); printf '%s\n' "$v" | awk -v dev="$dev" '{p = int($2 * 100 + 0.5); if ($0 ~ /MUTED/) print "麥克風：靜音中（" dev "）"; else print "麥克風：開著，收音音量 " p "%（" dev "）"}'; echo "要切換靜音：按麥克風靜音鍵，或說「把麥克風靜音」"'''
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+PipeWire 的「預設輸入」就是程式用的麥克風；wpctl get-volume @DEFAULT_AUDIO_SOURCE@ 讀它的音量與靜音狀態，不會改變任何東西。
+會議軟體自己也有靜音按鈕，那個 Pod 看不到：這裡顯示開著，對方還是聽不到時，看一下會議軟體裡有沒有按靜音、選的是不是這支麥克風。"""
+alternatives = [
+  { tool = "wpctl status", when = "想看所有輸入裝置、換預設的麥克風" },
+  { tool = "pavucontrol", when = "想用圖形介面看收音音量條" },
+]
+see_also = ["archwiki:WirePlumber"]

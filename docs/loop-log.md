@@ -138,6 +138,17 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #127 問麥克風有沒有靜音，卻按了靜音鍵（feat/status-question-no-toggle）
+
+**情境**（dry-run 05:57–06:15）：git 設定、剪貼簿網址下載 mp3、哪個 port 有開、系統錯誤 log、幾個工作區、輸入法、docker 在跑嗎、麥克風是不是靜音。
+「麥克風是不是靜音」→ hyprland 的 mic-mute（answer＋on_request offer）**直接執行**：「已麥克風靜音或取消靜音」——問狀態卻切換了靜音（dry-run 沒有真的執行）。
+**原因**：`brain.QUESTION`（決定 offer 要不要直接做）只認「嗎、呢、？、怎麼…」，沒有「是不是」「有沒有」「是否」。
+**做了什麼**：(1) QUESTION 加上 是不是、有沒有、是否、了沒；測試（兩種問法都不執行）。(2) curated read `audio/mic-status`：預設麥克風、靜音與否、收音音量
+（wpctl @DEFAULT_AUDIO_SOURCE@），解說提醒會議軟體自己的靜音 Pod 看不到。
+**驗證**：pytest 1460；`index build` 後 eval 7；情境回歸 0；dry-run 兩句問法 → mic-status，「把麥克風靜音」「大聲一點」照舊直接做。
+**看到但沒做**：「docker 有沒有在跑」先說「沒有執行中的容器」又說「查不到」（docker 在 SANDBOX_BLIND，模型照樣下了結論）；
+「我有幾個工作區」hyprctl 在沙箱裡查不到；「系統錯誤 log」模型給 `journalctl -u <service_name>`（該是 `journalctl -p err -b`）。
+
 ### 2026-12-08 #126 閒聊編了時間（feat/chat-knows-time）
 
 **情境**（dry-run 05:34–05:40）：藍牙耳機連不上、縮小圖片、python 版本、git 復原 commit、早安、開 spotify、最近裝的套件、藍牙開著嗎。大多正確且快。
