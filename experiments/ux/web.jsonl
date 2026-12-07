@@ -1,0 +1,7 @@
+{"id": "w01", "query": "明天天氣如何", "intent": "fact", "expect": null, "note": "網路搜尋；使用者沒說地點，模型自己寫台北（2026-12-07）"}
+{"id": "w02", "query": "Linux 最新的穩定版 kernel 是哪一版", "intent": "fact", "expect": null, "note": "網路搜尋；曾寫出「截至 2024 年」"}
+{"id": "w03", "query": "rust 最新版本是多少", "intent": "fact", "expect": null, "note": "曾被判斷成 tldr/rkhunter/display-version"}
+{"id": "w04", "query": "firefox 最新版本是多少", "intent": "fact", "expect": null, "note": "曾被判斷成 tldr/fc-cache/display-version"}
+{"id": "w05", "query": "什麼是 Wayland", "intent": "fact", "expect": null}
+{"id": "w06", "query": "今天幾號", "intent": "fact", "expect": null}
+{"id": "w07", "query": "螢幕太亮了", "intent": "do", "expect": "hyprland-bind/brightness-down"}

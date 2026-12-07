@@ -100,6 +100,29 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-07 #40 網路搜尋的實際表現、判斷選錯程式（feat/web-search-robust、feat/judge-program-mismatch）
+
+**情境**（測試 daemon，20:52–21:10 寫進 routing.jsonl；句子在 `experiments/ux/web.jsonl`）：明天天氣、最新 kernel、rust／firefox 最新版、
+什麼是 Wayland、今天幾號、螢幕太亮了。
+
+**看到的問題**
+1. web_search 回「沒有搜尋結果」→ 模型說查不到。SearXNG 的上游引擎逾時（預設只等 3 秒），plugin 把 0 筆當成成功
+2. 「rust 最新版本是多少」→ 判斷選 `tldr/rkhunter/display-version`，回一條 `sudo rkhunter --versioncheck`（完全不相關）；firefox 同類（fc-cache）
+3. kernel：「截至 2024 年，最新的穩定版是 7.3」——年份是模型自己加的
+4. 天氣：使用者沒說地點，模型查「台北」；回答「12 月最高 30°C」很可疑
+5. rust：「1.101.0 已於 2026 年 12 月 24 日發布」——今天是 12 月 7 日，把預定日期說成已發布；兩句都沒寫出處
+6. Wayland、今天幾號、螢幕太亮了：正常（Wayland 4 秒內兩段，精簡）
+
+**做了**
+- SearXNG：`outgoing.request_timeout` 6 秒；plugin 0 筆且有引擎沒回應時 1.5 秒後重查一次，還是沒有就回報失敗（觸發 `WEB_FAILED`，照實說查不到）
+- 判斷之後的程式檢查 `judge.unrelated_word`（schema/recipe.md「判斷之後：句子裡的英文詞要對得上」）：改判斷提示會讓 r006、r017 跟著翻（試了兩種寫法都是），
+  所以不改提示。eval 7 → 7；真實紀錄 6 個 imported 判斷擋 2 個，正好是兩個錯選。rust／firefox 現在走網路搜尋
+
+**下一步**
+- 3、5：最後一步的提示給「今天的日期」並要求「日期在今天之後的是預定、不是已發布」、寫出處；不要自己加「截至某年」
+- 4：天氣這類跟地點有關的，沒說地點就問（或從設定讀預設城市）
+- 回答的出處：在 ▸ 解說 列出查過的網址（目前 explain 由模型寫，常常沒有）
+
 ### 2026-12-07 #39 目前連到哪個網路（feat/connection-status）＋ SearXNG
 
 **情境**：使用者實際問「目前我連接到哪個 WiFi」→ Direct 到 wifi-diagnose（故障診斷的 playbook，不是查狀態）；
