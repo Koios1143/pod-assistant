@@ -25,7 +25,8 @@
 4a. ✋ command／playbook 執行前先把 `explain.concept` 整段說出來 → 提案見下方「等使用者決定」
 5. ~~開源準備：安裝步驟~~（#11 docs/install.md）；剩下：路徑仍寫死在 systemd unit 與 llama-swap.yaml（文件已列出要改哪裡）
 6. ~~UI 送出 `context`~~（#12 pod-summon、#13 UI）
-7. vet 的「4B 不照拒絕訊息的建議走」（CLAUDE.md 3a）：先量再說
+7. ~~4B 不照拒絕訊息的建議走~~（#14）
+7a. battery-status curated recipe（r024 的標記；模型猜 BAT0，這台是 BAT1）
 8. ✋ 支柱 6「thinking 或輸出時釋放鍵盤焦點」：目前 active 時 Pod 獨占鍵盤。改法會改變使用者可見行為 → 寫提案
 9. ✋ plugin 架構（web search、截圖、錄影、圖表；連網／錄影 opt-in ＋可見指示）→ 寫提案
 10. ✋ 完整對話 log 另外開視窗看（支柱 8；CLAUDE.md 6 的 backlog）→ 寫提案
@@ -173,3 +174,11 @@ answer 不會這樣（原理只在 ▸ 解說）。
   截圖上對話框顯示回覆；`POD_SUMMON` 指向不存在的程式 → query 沒有 context、Quickshell log 一行警告。兩個測試實例用 PID 關掉。pytest 1182 passed。
 - **注意**：使用者的 UI 要重新啟動才會用到（Quickshell 不會熱載入這個改動）；重新啟動前行為不變。
 - **下一步**：待辦 7（4B 不照拒絕訊息的建議走）。
+
+### 2026-12-07 #14 被拒絕之後提醒一次（feat/retry-after-refusal）
+
+- **做了什麼**：`agent._advise`：模型停止呼叫工具時，如果這一句的 `run_readonly` 全部失敗，加一則 `RETRY` 再跑一輪（只一次；有任何一次成功就不提醒）。
+- **為什麼**：CLAUDE.md 3a「4B 不照拒絕訊息的建議走」；#4 剩下的 3 次失敗都是 nm-online 被拒絕就停了。
+- **驗證**：test_agent 新增 2 個（提醒後改用白名單指令並成功；只提醒一次、成功過就不提醒）；pytest 1184 passed；eval 24；
+  測試實例 8 句 × 3 次前後對照：有線網路 1/3 → 3/3，其他不變（逐句紀錄在 routing.jsonl，含 SSID 不放進 repo）。
+- **下一步**：7a battery-status。

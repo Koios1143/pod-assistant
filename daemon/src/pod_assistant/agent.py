@@ -118,6 +118,9 @@ REPEATED = ToolResult("同樣的呼叫前面已經做過，結果在上面。", 
 # llama-server 的 tool_choice required 只保證最後有呼叫：grammar 允許呼叫之前先寫任意文字，模型寫回答就寫到 step_tokens 或被串流中止
 # （2026-10-21：Qwen3-4B 52 句裡 11 句、Qwen3.5 9B 51 句裡 47 句第一輪沒有呼叫）。第一輪沒有呼叫時加上 NUDGE 再試一次
 NUDGE = "還沒有呼叫任何工具。這一輪請呼叫至少一個工具查這台電腦，不要寫回答。"
+# 2026-12-07：被拒絕（沙箱看不到、不在白名單）之後，模型常常不照拒絕訊息建議的用法再試就停了（「我現在有連上網路嗎」
+# 試了 nm-online 被拒絕就回答查不到）。一句話的 run_readonly 全部沒成功時，提醒一次
+RETRY = "剛才的 run_readonly 都沒有成功。照拒絕訊息建議的用法再查一次（白名單上的單純指令會直接執行，不要加 shell 語法）；真的沒有別的方法時再回「查完了」。"
 OUT_OF_TIME = ToolResult("時間到了，這個呼叫沒有執行。依目前查到的回答。", False)
 
 
@@ -141,6 +144,12 @@ def named_programs(advice: Advice) -> list[str]:
     texts = [seg.text for seg in advice.say] + [advice.explain or ""]
     found = [a or b for t in texts for a, b in WRITTEN.findall(t)]
     return [w for w in dict.fromkeys([*head, *found]) if w not in NOT_PROGRAMS]
+
+
+def _only_failed_readonly(trace: Sequence["ToolCall"]) -> bool:
+    """呼叫過 run_readonly，而且一次都沒成功。"""
+    runs = [c for c in trace if c.name == "run_readonly"]
+    return bool(runs) and not any(c.ok for c in runs)
 
 
 def _data(name: str, text: str) -> str:
@@ -394,7 +403,7 @@ class Agent:
         asked = Asked(query, context, route)
         trace: list[ToolCall] = []
         done: set[tuple[str, str]] = set()
-        nudged = False
+        nudged = retried = False
         for n in range(self.config.max_rounds):
             if self.clock() - start > self.config.tools_deadline or not self._fits_another_round(used):
                 break
@@ -414,6 +423,11 @@ class Agent:
                 msgs.append({"role": "user", "content": NUDGE})
                 used += estimate_tokens(NUDGE) + MESSAGE_OVERHEAD
                 nudged = True
+                continue
+            if not step.calls and not retried and _only_failed_readonly(trace):
+                msgs.append({"role": "user", "content": RETRY})
+                used += estimate_tokens(RETRY) + MESSAGE_OVERHEAD
+                retried = True
                 continue
             if not step.calls:
                 break

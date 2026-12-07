@@ -1120,6 +1120,10 @@ firefox 那句在這次量測中途變成由判斷 Direct 到 `tldr/fc-cache/dis
 `nmcli … dev wifi` 的 `-f` 沒選 IN-USE／ACTIVE 時，結果後面附「這是掃描列表，看不出連到哪一個」（加之前模型把訊號最強的說成連上的，3 次裡 2 次）。
 6 句網路狀態題各 3 次：答對 7/18 → 15/18，沒有答錯的（輸出有 SSID 與 IP，放在 `private_data/experiments/network-status-*.jsonl`）。
 
+被拒絕之後的提醒（2026-12-07，loop #14）：一句話的 `run_readonly` 全部沒成功、模型又不再呼叫工具時，加一則 `agent.RETRY`（照拒絕訊息建議的用法再查一次）再給它一輪，只提醒一次。
+8 句（網路 6、電池、音量）× 3 次：「有線網路有接上嗎」nm-online 被拒絕後改查 `nmcli device status` 1/3 → 3/3；其他句子不變。
+「電池還剩多少」會改試 `cat /sys/class/power_supply/BAT0/capacity`，但這台是 BAT1（模型猜的編號），仍然查不到 → 要 curated recipe。
+
 擋不住的：讀取 HIDDEN 以外的檔案（只到本地模型）、CPU 與記憶體（只有 10 秒逾時與輸出上限；fork bomb 會在逾時時跟著 PID namespace 一起被殺掉）、
 `keyctl add … @s` 寫進 daemon 的 session keyring（只在記憶體；使用者的 `@u` 寫不到；要擋得加 seccomp）。
 實測擋得住的繞路：`/proc/<主機 pid>/root`、`cwd`、`fd/*` 都是 Permission denied（連直接的父行程也是），藏起來的 socket 從這裡繞不回去；setuid 程式不會提權（NoNewPrivs）。
