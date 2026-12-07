@@ -100,6 +100,20 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-07 #54 溫度、暫存檔（feat/temperatures、feat/cache-usage）
+
+接 #53 看到的問題。
+- curated `temperatures`：直接讀 /sys/class/hwmon（coretemp／k10temp、nvme、spd5118、風扇），獨顯只在已經醒著時用 nvidia-smi 讀，
+  休眠中就說休眠、不叫醒。順序 CPU → 獨顯 → 硬碟 → 記憶體 → 風扇。「CPU 溫度」「GPU 溫度多少」Direct 正確；「筆電現在很燙嗎」到 top-processes（也合理）
+- curated `cache-usage`（唯讀）：~/.cache、pacman 快取、/tmp、journal 的大小與最大的幾個快取。**這台的 ~/.cache/huggingface 是 Pod 自己的模型（8.5 GB）**，
+  標「不要刪」；清理方法寫在解說（paccache、uv cache clean、go clean -cache、journalctl --vacuum-size），由使用者決定
+- curated `pacman-clean-cache`（sudo，只顯示 `sudo paccache -rk2`）：評估資料 r028 原本指向它（還沒寫），cache-usage 加進來後 r028 被接走（代價 10），
+  補上後 Direct 正確、回到 7。這台沒有 paccache，會照實說要先裝 pacman-contrib
+- 情境檔的 `"expect": null` 是無效的（評估資料只收 "none"），改掉；`experiments/ux/*.jsonl` 現在都能跑
+
+**下一步**
+- 「幫我找昨天下載的 pdf」→「沒有找到」：看 trace，可能要 curated 的「最近下載的檔案」（find ~/Downloads -newermt）
+
 ### 2026-12-07 #53 輸入檔要存在；壓縮資料夾（fix/input-path-exists、feat/compress-folder）
 
 **做了**
