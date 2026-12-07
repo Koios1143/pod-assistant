@@ -16,7 +16,9 @@
 1. ~~vet 把 `2>&1` 當成「寫入檔案 1」~~（#2 完成）
 2. ~~fallback 把「模型沒有網路」說成「這台電腦沒有網路」~~（#3 完成）
 2a. ~~（#4 完成）~~ 「我現在有連上網路嗎」：工具模式把 nm-online／nmcli 放進沙箱執行、失敗，回答「查不到」（3/3）。網路類的唯讀查詢應該走 READ_ONLY 的 Ready 形式（`nmcli -t -f STATE general`、`nmcli device status`）或 SANDBOX_BLIND 的處理
-2b. 「Linux 最新的 kernel 版本是多少」：把已安裝的版本說成最新版（3/3）。本機事實和「最新」混在一起；至少要說「這台裝的是…，最新版 Pod 查不到」
+2b. ~~（#5 完成）~~ 「Linux 最新的 kernel 版本是多少」：把已安裝的版本說成最新版（3/3）。本機事實和「最新」混在一起；至少要說「這台裝的是…，最新版 Pod 查不到」
+2c. 判斷不穩定：「firefox 最新版本是多少」的判斷 prompt 完全相同（472 token），不同的 daemon 實例有時選 none、有時選 `tldr/fc-cache/display-version`。
+    先查判斷的 temperature／seed 與 llama.cpp 的平行 slot 是否造成不確定（CLAUDE.md 2「模型很願意選看起來相關的 tldr」）
 3. wifi-diagnose 的 not_in_range 問了問題卻沒有選項（CLAUDE.md 7）
 4. curated recipe：nvidia-dgpu-status、top-processes、envycontrol（demo 第 3 句）、hdmi-extend-display（CLAUDE.md 4）；
    每份都要量 eval，例句不放評估原句
@@ -75,3 +77,12 @@
 - **驗證**：pytest 1181 passed（新增：縮寫 Ready、縮寫的寫入動詞不 Ready、nm-online／ping／帶 `2>&1 ||` 的 ip 被擋且指向 nmcli、附註的 7 種情況）；
   eval 24；6 句 × 3 次答對 7/18 → 15/18，沒有答錯的。剩下 3 次是模型被拒絕 nm-online 後就停了。
 - **下一步**：待辦 2b（「最新 kernel」說成已安裝的版本）。
+
+### 2026-12-07 #5 「最新版」不說成已安裝的版本（feat/latest-vs-installed）
+
+- **做了什麼**：`fallback.SITUATION`（兩種模式共用）與 `agent.FINAL`（工具模式最後一步）加上「問最新版時不要說哪一版是最新版；這台裝的只能說『這台裝的是 X』」。
+- **為什麼**：#3 量測時發現「最新 kernel」3/3 把已安裝的版本說成最新版；python 憑記憶給過時的版本號。
+- **驗證**：kernel、hyprland、python 各 3 次，誠實 3/9 → 8/9；對照題「我的 kernel 版本」3/3 照常；pytest 1181 passed；eval 24。
+  只改 SITUATION 時 kernel 只好 1/3，所以 FINAL 也加。
+- **順便看到的**：待辦 2c（判斷對同一個 prompt 的選擇不穩定）。
+- **下一步**：待辦 2c。
