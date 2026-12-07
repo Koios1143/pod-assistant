@@ -1,0 +1,47 @@
+schema  = 1
+id      = "power/suspend"
+kind    = "command"
+title   = "讓電腦睡眠"
+summary = "讓電腦進入睡眠（suspend，暫停到記憶體）；不需要 root，按電源鍵或打開蓋子就醒來"
+tags    = ["power", "suspend", "sleep"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "讓電腦睡眠",
+  "電腦先睡一下",
+  "進入睡眠模式",
+  "我要出門了，讓筆電睡覺",
+  "suspend the computer",
+]
+keywords = ["睡眠", "睡覺", "suspend", "待機"]
+negative = ["闔上蓋子不要睡眠", "把螢幕關掉", "關機"]
+
+[requires]
+cmd = ["systemctl"]
+pkg = ["systemd"]
+
+# 2026-12-08 #125：模型寫成 sudo systemctl suspend、Pod 只能複製。logind 允許本機登入的使用者睡眠（CanSuspend = yes），不需要 root
+[run]
+argv = ["systemctl", "suspend"]
+
+[risk]
+level   = "system"
+confirm = "always"
+
+[after]
+say = [{ tag = "report", text = "電腦要睡了；按電源鍵或打開蓋子就會醒來。" }]
+
+[explain]
+concept = """
+睡眠（suspend）把工作狀態留在記憶體、關掉其他硬體，醒來很快但仍會用一點電；休眠（hibernate）把記憶體寫到硬碟再斷電，這台沒有設定（要 swap 夠大與核心參數）。
+systemctl suspend 經過 systemd-logind，本機登入的使用者不用輸入密碼（polkit 允許）；用 ssh 連進來時才會要求權限。
+醒來後不會自動鎖定：要鎖定的話先按 Super + L，或用 hypridle 的 before_sleep_cmd。"""
+alternatives = [
+  { tool = "systemctl hibernate", when = "要長時間不用、想完全斷電又保留工作狀態（需要先設定好休眠）" },
+  { tool = "loginctl lock-session", when = "只想鎖定、不睡眠" },
+]
+see_also = ["man:systemctl(1)", "archwiki:Power management/Suspend and hibernate"]

@@ -1,0 +1,38 @@
+schema  = 1
+id      = "power/reboot"
+kind    = "command"
+title   = "重新開機"
+summary = "重新開機（systemctl reboot）；不需要 root，一定先確認"
+tags    = ["power", "reboot"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = ["重開機", "幫我重新開機", "電腦重啟一下", "更新完要重開機", "reboot"]
+keywords = ["重開機", "重新開機", "重啟", "reboot"]
+negative = ["關機", "重新啟動 Pod", "重開 wifi"]
+
+[requires]
+cmd = ["systemctl"]
+pkg = ["systemd"]
+
+# 2026-12-08 #125：「關機」交給模型，提的是 hl.dsp.exit()（登出 Hyprland，所有視窗都會關掉，不是關機）。logind 允許本機的使用者 reboot（Can… = yes）
+[run]
+argv = ["systemctl", "reboot"]
+
+[risk]
+level   = "system"
+confirm = "always"
+
+[after]
+say = [{ tag = "report", text = "要重新開機了。" }]
+
+[explain]
+concept = """
+systemctl reboot 經過 systemd-logind：本機登入的使用者不用密碼（polkit 允許）。還沒存的檔案會不見，重開前先存檔。核心或驅動更新後要重開才會用到新版。"""
+alternatives = [
+  { tool = "systemctl soft-reboot", when = "只更新了使用者空間、不需要重新載入核心時（較快）" },
+]
+see_also = ["man:systemctl(1)"]
