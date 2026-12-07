@@ -552,7 +552,6 @@ async def test_judge_pick_is_handled_as_direct_with_its_checked_slots(tmp_path, 
     assert judge.calls and "demo-convert" in judge.calls[0][1] and len(judge.calls[0][1]) == 3
     png = svg.with_suffix(".png")
     assert texts(say) == [
-        "report:判斷你要的是「demo-convert」。",
         f"proposal:執行 converter -w 64 -o '{png}' '{svg}'",
     ]
     [line] = h.routing()
@@ -566,7 +565,7 @@ async def test_judge_slot_that_fails_the_checks_is_dropped_and_asked(tmp_path):
     judge = FakeJudge(Verdict("demo-convert", {"input": str(tmp_path / "missing.svg")}))
     h = Harness(tmp_path, FakeExecutor(), UNSURE, judge=judge)
     say = say_of(await h.query("轉檔 狀態"))
-    assert texts(say) == ["report:判斷你要的是「demo-convert」。", "query:要轉哪個 SVG 檔？"]
+    assert texts(say) == ["query:要轉哪個 SVG 檔？"] and say.segments[0].note == "判斷：demo-convert"
     assert "input" in h.routing()[0]["judge"]["dropped"]
 
 
@@ -646,7 +645,7 @@ async def test_unserializable_judge_value_does_not_abort_the_turn(tmp_path):
     judge = FakeJudge(Verdict("demo-convert", {"width": object()}))
     h = Harness(tmp_path, FakeExecutor(), UNSURE, judge=judge)
     say = say_of(await h.query("轉檔 狀態"))
-    assert texts(say)[0] == "report:判斷你要的是「demo-convert」。"
+    assert say.segments[0].note == "判斷：demo-convert"
     assert not h.routing_path.exists() or h.routing_path.read_text() == ""
 
 
@@ -688,7 +687,7 @@ async def test_judge_cannot_invent_a_path_the_user_never_mentioned(tmp_path):
     judge = FakeJudge(Verdict("demo-convert", {"input": "secret.svg"}))
     h = Harness(tmp_path, FakeExecutor(), UNSURE, judge=judge)
     say = say_of(await h.query("轉檔 狀態", {"window.cwd": str(work)}))
-    assert texts(say) == ["report:判斷你要的是「demo-convert」。", "query:要轉哪個 SVG 檔？"]
+    assert texts(say) == ["query:要轉哪個 SVG 檔？"] and say.segments[0].note == "判斷：demo-convert"
     assert "input" in h.routing()[0]["judge"]["dropped"]
 
 

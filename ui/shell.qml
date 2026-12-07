@@ -242,7 +242,7 @@ Scope {
                 rows.push('<p><font color="' + Theme.muted + '">▸ ' + esc(e.text) + "</font></p>");
             else for (const g of e.segments)
                 rows.push('<p><font color="' + (g.tag === "alert" ? Theme.alert : Theme.accent) + '">' + (tagNames[g.tag] || g.tag) + "</font>"
-                    + (sourceNames[g.source] ? '<font color="' + Theme.muted + '">〔' + sourceNames[g.source] + "〕</font>" : "")
+                    + ((sourceNames[g.source] || g.note) ? '<font color="' + Theme.muted + '">〔' + esc(sourceNames[g.source] || g.note) + "〕</font>" : "")
                     + '<font color="' + (g.tag === "alert" ? Theme.alert : Theme.accent) + '">：</font>'
                     + (/\n {2,}/.test(g.text) ? '<font face="' + Theme.mono + '">' + esc(g.text) + "</font>" : esc(g.text)) + "</p>");
         }
@@ -528,7 +528,7 @@ Scope {
                 busy: root.phase === "busy"
                 statusLine: root.statusLine
                 prefix: root.current ? root.tagNames[root.current.tag] : ""
-                sourceNote: root.current ? (root.sourceNames[root.current.source] || "") : ""
+                sourceNote: root.current ? (root.sourceNames[root.current.source] || root.current.note || "") : ""
                 shownText: root.current ? root.current.text.substring(0, root.shown) : ""
                 lineDone: root.lineDone
                 options: root.phase === "options" ? root.options : []
