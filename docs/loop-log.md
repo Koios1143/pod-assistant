@@ -27,20 +27,22 @@
 6. ~~UI 送出 `context`~~（#12 pod-summon、#13 UI）
 7. ~~4B 不照拒絕訊息的建議走~~（#14）
 7a. ~~battery-status~~（#15）
-8. ✋ 支柱 6「thinking 或輸出時釋放鍵盤焦點」：目前 active 時 Pod 獨占鍵盤。改法會改變使用者可見行為 → 寫提案
-9. ✋ plugin 架構（web search、截圖、錄影、圖表；連網／錄影 opt-in ＋可見指示）→ 寫提案
-10. ✋ 完整對話 log 另外開視窗看（支柱 8；CLAUDE.md 6 的 backlog）→ 寫提案
-11. ✋ 遠端（地堡）opt-in 的設定與預覽遮蔽 → 寫提案
-12. ✋ 外觀可替換（Pod 042 為預設）→ 寫提案
+8. ✋ 支柱 6 釋放鍵盤焦點 → docs/proposals.md P2
+9. ✋ plugin 架構 → P3
+10. ✋ 完整對話 log → P4
+11. ✋ 地堡 → P6
+12. ✋ 外觀可替換 → P5
 13. ✋ recipe 的提案顯示整段 shell（clipboard-* 兩份都有幾百字的指令）；改成先顯示 summary、▸ 解說 才看完整指令 → 使用者可見行為，寫提案
 14. ✋ §13 增補是否進 router、全部跑完（schema/recipe.md「待決定」）
 14a. 評估資料裡還沒寫、唯讀、常問的 recipe：~~disk-usage（#18）~~、~~systemd-failed-units（#19）~~、~~fact/gpu（#20）~~、~~port-owner（#21）~~、~~ufw-status（#22）~~、~~pacman-installed-check（#23）~~
-14b. ✋ Direct 但必填的 string slot 沒填到時一律 ask（「有沒有裝 cowsay」要兩輪）。§12 量過「交給模型抽 slot」、當時不採用；常見的「有沒有裝 X」「X 是哪個版本」值得重量 → 提案
+14b. ✋（P7）Direct 但必填的 string slot 沒填到時一律 ask（「有沒有裝 cowsay」要兩輪）。§12 量過「交給模型抽 slot」、當時不採用；常見的「有沒有裝 X」「X 是哪個版本」值得重量 → 提案
 15. ✋ r003（追問）、r040（soffice 是否收進標記二）→ 動到 eval 標記
 
 ---
 
 ## 等使用者決定
+
+P2–P7 在 docs/proposals.md（釋放鍵盤、plugin 架構、對話 log、外觀、地堡、Direct 的 string slot）。
 
 ### P1 原理先說還是放進 ▸ 解說（2026-12-07，#10）
 
@@ -260,3 +262,10 @@ answer 不會這樣（原理只在 ▸ 解說）。
   加了兩句同一句型、不同軟體的例句（「有沒有裝 zoom」「有裝 discord 嗎」）讓階段一直接 Direct——**和 r032 是同一個句型**，這點要知道。
   daemon 實際上 Direct 時不抽 string slot，「有沒有裝 cowsay」會先問「要查哪個套件或指令？」再回答（兩輪），見待辦 14b。pytest 1184 passed。
 - **下一步**：14a 剩下的都寫完了。接著：寫 ✋ 項目的提案（P2 起），或其他「尚未寫」的 recipe。
+
+### 2026-12-07 #24 提案（docs/proposals）
+
+- **做了什麼**：docs/proposals.md：P2 送出後釋放鍵盤（建議：等超過 1.5 秒才自動待命）、P3 plugin 架構（plugin.toml、capabilities、opt-in、可見指示；
+  建議先做載入與 opt-in、以 screenshot 驗證）、P4 對話 log 視窗（協定加 history）、P5 外觀 skin 目錄、P6 地堡（只由使用者觸發、先預覽遮蔽）、
+  P7 Direct 時抽 string slot（先量測）。每份都附現況、選項與建議，沒有實作。
+- **下一步**：可以不等使用者的：P7 的量測（不改行為）；評估資料裡剩下會寫入的 recipe（zip-folder、unzip-extract、image-resize、ytdlp-audio…）。
