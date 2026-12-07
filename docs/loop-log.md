@@ -7,7 +7,7 @@
 （「加上模型判斷」那一行的總代價）不高於基準；動到 UI 時用測試實例（`POD_SOCKET` ＋ `--fake`）實際操作並截圖。
 
 **基準**：使用者給的基準是 18，但 2026-12-07 開始時量到的是 **27**——加入 `clipboard-image-to-jpg` 之後就是 27
-（schema/recipe.md §12「加入 clipboard-image-to-jpg 之後的評估」）。所以以實際量到的值當基準，往 18 降。目前基準：**13**（#25，低於使用者給的 18）。
+（schema/recipe.md §12「加入 clipboard-image-to-jpg 之後的評估」）。所以以實際量到的值當基準，往 18 降。目前基準：**11**（#26，低於使用者給的 18）。
 
 ---
 
@@ -278,3 +278,10 @@ answer 不會這樣（原理只在 ▸ 解說）。
 - **驗證**：eval **16 → 13**（r040 Direct 正確；r041「合成一個 pdf」沒被搶）；soffice 實際轉過 txt → pdf（1.2 秒）；
   測試實例帶 `selection.file` 情境：slot 自動填好、顯示完整指令、選取消；pytest 1184 passed。
 - **下一步**：image-resize（r042）、ytdlp-audio（r038）、pacman-upgrade（r029，sudo：只顯示）。
+
+### 2026-12-07 #26 image-resize（feat/image-resize）
+
+- **做了什麼**：`recipes/convert/image-resize.toml`（command、write）：`magick 原檔 -resize {percent}% 原檔名-{percent}pct.副檔名`，percent 預設 50（「一半」不是數字，規則抽不到，所以預設就是一半），
+  原檔不動、undo 刪輸出、`after.check` 確認輸出存在。
+- **驗證**：eval **13 → 11**（r042 Direct 正確，其他不變）；渲染出的指令在 400×300 的測試圖上執行得到 200×150；測試實例帶選取的圖片看到正確的提案；pytest 1184 passed。
+- **下一步**：ytdlp-audio（r038，會連網下載——使用者觸發並確認的指令，不是 plugin；見 P3）、pacman-upgrade（r029，sudo 只顯示）。
