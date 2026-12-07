@@ -831,3 +831,15 @@ async def test_dry_run_runs_reads_but_never_a_write(tmp_path, svg):
     assert h.executor.calls == [["statuser"]] and h.actions() == []
     assert not any(t.startswith("alert:") for t in texts(done))
 
+
+
+async def test_a_judged_imported_howto_without_its_values_goes_to_the_model(tmp_path):
+    # #122：「怎麼讓 zsh 有自動補全」→ 判斷選了 pueue-completions，再問「要填什麼？（範例是 …）」
+    from pod_assistant.brain import _judged_howto_needs_slots
+    h = Harness(tmp_path, FakeExecutor(), UNSURE)
+    curated = h.brain.recipes["demo-convert"]
+    imported = curated.model_copy(update={"trust": "imported"})
+    assert _judged_howto_needs_slots(imported, {}, "怎麼把 svg 轉成 png")
+    assert not _judged_howto_needs_slots(imported, {}, "把 svg 轉成 png")  # 不是問作法：照舊問
+    assert not _judged_howto_needs_slots(curated, {}, "怎麼把 svg 轉成 png")  # curated 的 ask 是寫好的問題
+    assert not _judged_howto_needs_slots(imported, {"input": tmp_path / "a.svg"}, "怎麼把 a.svg 轉成 png")

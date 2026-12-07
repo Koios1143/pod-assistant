@@ -370,6 +370,16 @@ def _is_pod_own(recipe: RecipeBase) -> bool:
     return recipe.id.startswith("pod/") and recipe.trust == "curated"
 
 
+def _judged_howto_needs_slots(recipe: RecipeBase, judged: Values, text: str) -> bool:
+    """判斷模型選的匯入作法（tldr），句子是問作法、必填的值卻沒有（#122）：「怎麼讓 zsh 有自動補全」→ 判斷選了
+    pueue-completions，再問「要填什麼？（範例是 /usr/share/zsh/site-functions）」。這時交給模型回答（帶著參考），不問範例的佔位。
+    只管判斷選的：階段一直接採用的是分數夠高的，評估資料接受它們。"""
+    return (
+        recipe.trust == "imported" and isinstance(recipe, CommandRecipe) and ASKS_HOW.search(text) is not None
+        and isinstance(complete(recipe.slots, judged), Need)
+    )
+
+
 def _proposal_text(recipe: RecipeBase, cmds: tuple[Command, ...]) -> str:
     """提案的一段。Pod 自己的作法（設定提醒）不把一長串 systemd-run 放在對話框裡（#93），完整指令在 ▸ 解說；
     其餘照舊顯示完整指令（使用者確認的就是這一串）。"""
@@ -703,6 +713,9 @@ class RouterBrain:
         dropped: dict[str, str] = {}
         if isinstance(final, Direct) and isinstance(verdict, judging.Verdict):
             judged, dropped = accept(self.recipes[final.recipe_id].slots, verdict.slots, base_dir(ctx), user_words(q.text, ctx))
+            if _judged_howto_needs_slots(self.recipes[final.recipe_id], judged, q.text):
+                final, judged = NoMatch(), {}
+                self._last_route = (q.text, None)
         advice = vetted = None
         if isinstance(final, NoMatch) and self.fallback is not None:
             refs = [] if chatting else [self.recipes[i] for i, _ in rrf([fts, sem or []], self.th.rrf_k)[:3]]

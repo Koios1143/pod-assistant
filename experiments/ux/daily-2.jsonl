@@ -15,3 +15,7 @@
 {"id": "d215", "query": "我的 ssh 金鑰在哪", "intent": "fact", "expect": "none", "note": "#119 回「~/.ssh 為空」（沙箱遮住）；#120 工具結果附註被遮住，3/3 不再說空"}
 {"id": "d216", "query": "幫我把螢幕關掉", "intent": "do", "expect": "display/screen-off", "note": "#119 模型說已執行（沒有）、指令是停用螢幕；#121 curated recipe"}
 {"id": "d217", "query": "我要離開一下，螢幕先關", "intent": "do", "expect": "display/screen-off", "note": "#121"}
+{"id": "d218", "query": "怎麼讓 zsh 有自動補全", "intent": "howto", "expect": "none", "note": "#122 判斷選 pueue-completions 後問「要填什麼？（範例是 …）」；改成交給模型，4 次裡 2 次答 compinit"}
+{"id": "d219", "query": "剛剛的截圖在哪", "intent": "fact", "expect": "none", "note": "#122 看到的：模型 10 秒、路徑是猜的格式（r010 的評估句類似）"}
+{"id": "d220", "query": "這個月用了多少流量", "intent": "fact", "expect": "none", "note": "#122 15 秒，答「需要 vnstat」誠實；但開了連網指示（查了網路）"}
+{"id": "d221", "query": "如何查看 docker 的 log", "intent": "howto", "expect": "none", "note": "#122 模型給 <container_name> 佔位，只能複製；可以先 docker ps 列出容器（docker 在 SANDBOX_BLIND）"}
