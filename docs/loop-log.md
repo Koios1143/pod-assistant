@@ -100,6 +100,16 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #90 打開瀏覽器（feat/open-browser）
+
+**情境**（dry-run）：下一首、暫停（Hyprland 媒體鍵，0.0 秒）、開計算機（快捷鍵）都好；
+**打開瀏覽器 →「這台電腦目前沒有安裝任何瀏覽器套件」**（錯：模型只用 which 查了 firefox、chromium、brave，預設的是 zen）；
+現在在播什麼歌 → playerctl 在沙箱裡用不了，說查不到；這張圖片多大 → 沒有情境只能問。
+**做了什麼**：curated `recipes/desktop/open-browser.toml`：`gtk-launch` 開 xdg-settings 的預設瀏覽器，經 `hyprctl dispatch` 啟動（瀏覽器是 Hyprland 的子行程，不是 daemon 的）；
+confirm never（使用者明確要打開，只是開程式）。
+**驗證**：dry-run：「打開瀏覽器」「我要上網」→ open-browser（dry-run 沒有真的開）；展開後的指令用 echo 確認是 `gtk-launch zen`；eval 逐句不變、7；pytest 1372。
+**下一步**：now-playing（playerctl metadata，唯讀）；「我要上網」也可能是網路斷了——看真實紀錄再說。
+
 ### 2026-12-08 #89 換桌布（feat/wallpaper-set）
 
 **接續 #88**：hyprpaper 0.8 換桌布的 shell 寫法——原始碼（v0.8.4，clone 到 scratchpad、只讀）裡沒有 listactive 這些字，它們在 Hyprland 的 hyprctl；

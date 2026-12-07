@@ -1,0 +1,41 @@
+schema  = 1
+id      = "desktop/open-browser"
+kind    = "command"
+title   = "打開瀏覽器"
+summary = "開啟預設的網頁瀏覽器（xdg-settings 設定的那個）"
+tags    = ["desktop", "browser", "launch"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "打開瀏覽器",
+  "開一下瀏覽器",
+  "我要上網",
+  "open the browser",
+]
+keywords = ["瀏覽器", "browser", "上網"]
+
+[requires]
+cmd = ["xdg-settings", "gtk-launch", "hyprctl"]
+pkg = ["xdg-utils", "gtk3", "hyprland"]
+
+# 2026-12-08 #90：模型只查了 firefox、chromium、brave，回答「這台沒有安裝任何瀏覽器」（預設的是 zen）。
+# 用 hyprctl dispatch 啟動：瀏覽器是 Hyprland 的子行程，不是 daemon 的（和匯入的快捷鍵一樣）
+[run]
+shell = '''b=$(xdg-settings get default-web-browser) && hyprctl dispatch "hl.dsp.exec_cmd(\"gtk-launch ${b%.desktop}\")"'''
+
+[risk]
+level = "write"
+confirm = "never"   # 使用者明確說要打開；只是開一個程式
+
+[after]
+say = [{ tag = "report", text = "打開瀏覽器了。" }]
+
+[explain]
+concept = """
+預設瀏覽器記在 xdg-settings（其實是 ~/.config/mimeapps.list 的 https 連結由哪個 .desktop 開）；
+gtk-launch 照 .desktop 檔啟動那個程式。換預設瀏覽器：xdg-settings set default-web-browser 某某.desktop。"""
+see_also = ["archwiki:Default applications", "tldr:xdg-settings"]

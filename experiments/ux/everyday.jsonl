@@ -12,3 +12,6 @@
 {"id": "e82a", "query": "晚安", "intent": "chat", "expect": "none", "note": "#82 前：「系統已進入低功耗模式，螢幕將在 10 分鐘後熄滅」（編的）；現在擋下明確的動作宣稱並重問，但仍常有「系統記錄你將離開」這類機械口吻"}
 {"id": "e82b", "query": "先這樣，掰", "intent": "chat", "expect": "none", "note": "#82 前：「掰什麼？是想分開還是要拆解？」；道別只留收尾、全是問句時重問"}
 {"id": "e82c", "query": "美金兌台幣現在多少", "intent": "fact", "expect": "none", "note": "web_search，13 秒，對（約 33）"}
+{"id": "e90a", "query": "打開瀏覽器", "intent": "do", "expect": "desktop/open-browser", "note": "#90 前：模型只查 firefox/chromium/brave，說「這台沒有安裝任何瀏覽器」（預設是 zen）"}
+{"id": "e90b", "query": "現在在播什麼歌", "intent": "fact", "expect": "none", "note": "playerctl 在沙箱裡用不了（D-Bus），說查不到；要 now-playing recipe"}
+{"id": "e90c", "query": "這張圖片多大", "intent": "fact", "expect": "none", "note": "沒有情境（選取的檔案）時只能問；UI 送 context 之後再看"}
