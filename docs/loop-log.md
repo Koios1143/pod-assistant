@@ -100,6 +100,14 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #86 disk-usage-top（feat/disk-usage-top）
+
+**情境**：#85 的「哪個資料夾最佔空間」→ 模型跑 `du -sh /home/*`，只得到「/home/koios 148G」；r027「什麼東西佔了最多空間」指向還沒寫的 disk-usage-top。
+**做了什麼**：curated read `recipes/system/disk-usage-top.toml`：家目錄總量＋最大的 10 個資料夾（含 .cache 這類隱藏的，`du -xd1`，約 1.5 秒），解說提到 ncdu／gdu 與「清快取」。
+**驗證**：eval 逐句只有 r027 從 NoMatch 變成 Direct 正確，總代價 7；dry-run：「哪個資料夾最佔空間」「空間都被什麼吃掉了」→ disk-usage-top，「硬碟還剩多少空間」仍是 disk-usage；pytest 1372。
+（紀錄裡不寫資料夾名稱。）
+**下一步**：游標大小（hyprctl setcursor）；桌布（hyprpaper）。
+
 ### 2026-12-08 #85 which 的錯誤事實、Pod 自己的事（feat/which-package）
 
 **情境**（dry-run）：上週下載的 pdf（好，0.0 秒）；桌布在哪裡設定 → 快捷鍵的設定檔（錯，桌布是 hyprpaper）；哪個資料夾最佔空間 → 只得到 /home/koios 148G；
