@@ -81,3 +81,19 @@ def test_eval_route_scores_every_entry_and_treats_unwritten_like_none(capsys):
     out = capsys.readouterr().out
     assert "[預期的 recipe 尚未寫]" in out and "[none ＋ 尚未寫，一起算]" in out
     assert out.count("\n  r0") == 60
+
+
+def test_import_finds_commands_on_the_daemons_path_not_the_terminals(tmp_path, monkeypatch):
+    import argparse
+    from pod_assistant import cli
+    (tmp_path / "config" / "systemd").mkdir(parents=True)
+    daemon_bin, term_bin = tmp_path / "dbin", tmp_path / "tbin"
+    for d, name in ((daemon_bin, "on-daemon"), (term_bin, "terminal-only")):
+        d.mkdir()
+        (d / name).write_text("#!/bin/sh\n")
+        (d / name).chmod(0o755)
+    (tmp_path / "config" / "systemd" / "pod-daemon.service").write_text(f"[Service]\nEnvironment=PATH={daemon_bin}\n")
+    monkeypatch.setenv("PATH", f"{term_bin}:{daemon_bin}")
+    which = cli._daemon_which(tmp_path, argparse.Namespace(terminal_path=False))
+    assert which("on-daemon") and which("terminal-only") is None
+    assert cli._daemon_which(tmp_path, argparse.Namespace(terminal_path=True))("terminal-only")

@@ -278,6 +278,15 @@ def _eval_route_judge(args, root, entries, recipes, idx, known, th, semantic, ac
     return 0
 
 
+def _daemon_which(root: Path, args: argparse.Namespace):
+    """匯入只收「daemon 找得到」的指令：用 pod-daemon.service 的 PATH，不是終端機的（2026-12-08 #80：終端機的 PATH 多了幾個資料夾，
+    手動匯入把 tldr 從 9206 份變成 9248 份，蓋掉了 refresh 建的，eval 跟著動）。--terminal-path 改用呼叫者的 PATH。"""
+    import shutil
+    from .refresh import daemon_path
+    path = None if args.terminal_path else daemon_path(root)
+    return lambda name: shutil.which(name, path=path)
+
+
 def cmd_import(args: argparse.Namespace) -> int:
     root = _require_root()
     if root is None:
@@ -293,9 +302,9 @@ def cmd_import(args: argparse.Namespace) -> int:
         if not (pages / "common").is_dir():
             print(f"找不到 tldr 頁面目錄：{pages}（需要 common/ 子目錄）", file=sys.stderr)
             return 2
-        result = tldr.import_tldr(pages, zh_root=Path(args.pages_zh))
+        result = tldr.import_tldr(pages, _daemon_which(root, args), zh_root=Path(args.pages_zh))
     else:
-        result = navi.import_navi([Path(p) for p in args.cheats] or None)
+        result = navi.import_navi([Path(p) for p in args.cheats] or None, _daemon_which(root, args))
     out = Path(args.out) if args.out else lint.private_recipes_dir(root) / args.source
     for note in result.notes:
         print(note)
@@ -540,6 +549,8 @@ def build_parser() -> argparse.ArgumentParser:
         p = imp.add_parser(name, help=helptext)
         p.add_argument("--out", help=f"輸出目錄（整個目錄會被換掉）；預設 <專案根目錄>/private_data/recipes/{name}/")
         p.set_defaults(func=cmd_import)
+        if name != "hyprland":
+            p.add_argument("--terminal-path", action="store_true", help="只收這個終端機的 PATH 上有的指令（預設用 daemon 的 PATH，和 refresh 一樣）")
         if name == "hyprland":
             p.add_argument("--config", help="預設 ~/.config/hypr/hyprland.lua")
         elif name == "tldr":
