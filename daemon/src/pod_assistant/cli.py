@@ -219,7 +219,7 @@ def cmd_eval_route(args: argparse.Namespace) -> int:
             print("\n".join(route_eval.render_grid(points)))
             chosen = points[0].th
         recalls = route_eval.rank_all(entries, idx, chosen, None if mode == "fts" else semantic)
-        rows = route_eval.evaluate(entries, recalls, known, chosen, mode, accept=accept)
+        rows = route_eval.evaluate(entries, recalls, known, chosen, mode, accept=accept, use_rules=args.rules)
         print()
         print("\n".join(route_eval.render(rows, chosen, verbose=not args.quiet, mode=mode)))
         if mode != "fts":
@@ -256,7 +256,7 @@ def _eval_route_judge(args, root, entries, recipes, idx, known, th, semantic, ac
             else:
                 judged_th = points[0].th
     base = route_eval.evaluate(entries, recalls, known, stage1_th, mode, accept=accept)
-    rows = route_eval.evaluate(entries, recalls, known, judged_th, mode, verdicts, accept)
+    rows = route_eval.evaluate(entries, recalls, known, judged_th, mode, verdicts, accept, use_rules=args.rules)
     print()
     print("\n".join(route_eval.render(base, stage1_th, verbose=False, mode=mode, label="（只有階段一）")))
     print()
@@ -264,7 +264,7 @@ def _eval_route_judge(args, root, entries, recipes, idx, known, th, semantic, ac
     print()
     print("\n".join(route_eval.render_diff(base, rows, "加上模型判斷", "只有階段一")))
     print()
-    all_judged = route_eval.evaluate(entries, recalls, known, th, mode, verdicts, accept)
+    all_judged = route_eval.evaluate(entries, recalls, known, th, mode, verdicts, accept, use_rules=args.rules)
     print("\n".join(route_eval.render_judge(all_judged, fresh_ms)))
 
     def extract(e, recipe):
@@ -536,6 +536,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--file", action="append", default=[], help="評估資料集（可重複，合起來評估）；預設 eval/router.jsonl")
     p.add_argument("--accept", help="第二種標記：JSON {句子 id: [也算對的 recipe id]}，給「recipe 尚未寫」的句子")
     p.add_argument("--judge", action="store_true", help="加上階段二的模型判斷（呼叫 llama-swap；回應會快取）")
+    p.add_argument("--rules", action="store_true", help="先套規則層的直接路由（rules.py），和 daemon 一樣；預設不套，基準才能和以前比")
     p.add_argument("--judge-k", type=int, help="交給模型的候選數，預設 Thresholds.judge_k")
     p.add_argument("--judge-url", default=judge.DEFAULT_URL)
     p.add_argument("--judge-cache", help="預設 private_data/index/judge-cache.json")

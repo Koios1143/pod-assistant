@@ -45,7 +45,7 @@ async def test_the_rule_runs_the_recipe_with_the_port(tmp_path):
 @pytest.mark.parametrize("text, recipe", [
     ("電腦好卡", "top-processes"), ("電腦變慢了怎麼辦", "top-processes"), ("筆電現在很燙嗎", "temperatures"), ("CPU 好熱", "temperatures"),
     ("wifi 訊號強嗎", "network/connection-status"), ("聲音開到 80", "volume-set"), ("聲音調到五十", "volume-set"), ("聲音好大", None),
-    ("熱水壺很燙嗎", None), ("這個網頁好卡", None), ("卡住了", None), ("wifi 密碼", None),
+    ("熱水壺很燙嗎", None), ("這個網頁好卡", None), ("卡住了", None), ("wifi 密碼", None), ("電腦好卡，記憶體是不是不夠", None),
 ])
 def test_phrase_rules(text, recipe):
     hit = rules.match(text)

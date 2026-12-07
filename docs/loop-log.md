@@ -100,6 +100,15 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #102 eval 也能套規則層，抓到規則搶走的句子（feat/eval-rules）
+
+**起因**：#95 的回歸檢查（experiments/ux 裡有預期的句子跑 eval）每次都列出「電腦好卡」「誰在用 8080 port」這些——它們由規則層處理，但 eval 不跑規則層，檢查等於失效。
+**做了什麼**：`pod-dev eval route --rules`：先套 `rules.match`（命中而且 recipe 存在就是 Direct），和 daemon 一樣；預設不套，基準 7 才能和以前比（加了也是 7）。
+用它馬上抓到一個 #95 的錯：「電腦好卡，記憶體是不是不夠」被規則送去 top-processes（原本的路由是 memory-status）——
+`rules.NAMED_ELSEWHERE`：句子另外點名記憶體、硬碟、網路、溫度…時「好卡」的規則不接。
+**驗證**：`eval route --judge --rules --file <experiments/ux 有預期的 69 句>`：只剩「WiFi 密碼給我」（recipe 沒寫）；pytest 1422；eval 7（有沒有 --rules 都是 7）。
+**之後的回歸檢查**：一律加 `--rules`。
+
 ### 2026-12-08 #101 有佔位的指令只能複製（feat/placeholder-gate）
 
 **情境**：「怎麼把資料夾同步到隨身碟」→ `rsync -av /path/to/資料夾/ /media/usb/` 的提案可以「▸ 執行…」（5 項警告、再確認一次就會跑）；提示說了不要用佔位，模型照樣寫。
