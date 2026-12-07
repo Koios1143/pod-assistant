@@ -544,8 +544,8 @@ class RouterBrain:
         elif (answer := reminders.time_answer(q.text, datetime.now())) is not None:
             reply.add("report", answer)  # 規則層：現在幾點、今天幾號（#66）
             nxt, kind = Idle(), "answer"
-        elif (result := calc.answer(q.text)) is not None:
-            reply.add("report", result)  # 規則層：簡單的算術（calc.py，#98）
+        elif (result := calc.answer(q.text) or calc.convert(q.text)) is not None:
+            reply.add("report", result)  # 規則層：簡單的算術與單位換算（calc.py，#98、#99）
             nxt, kind = Idle(), "answer"
         elif (rem := reminders.parse(q.text, at := datetime.now())) is not None:
             # 規則層：提醒（reminders.py）。照常走 command 的提案與確認
