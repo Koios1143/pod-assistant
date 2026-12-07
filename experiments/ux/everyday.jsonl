@@ -20,3 +20,4 @@
 {"id": "e100a", "query": "翻譯 good morning", "intent": "chat", "expect": "none", "note": "#100 前：答完再補「若需在系統中自動顯示此訊息，可在 hyprland 的啟動指令碼…」；現在只有答案"}
 {"id": "e100b", "query": "什麼是 RAID", "intent": "fact", "expect": "none", "note": "#100 前：答完反問「你是想了解 RAID 的層級還是…」；現在只有答案"}
 {"id": "e105a", "query": "你會做什麼", "intent": "fact", "expect": "pod/help", "note": "#105 前：模型回「會根據使用者的請求執行指令、查詢系統狀態」；現在列出可以照著說的例句（都在前幾輪驗證過）"}
+{"id": "e111a", "query": "今天要考試", "intent": "chat", "expect": "none", "note": "#84 判成任務、回 gtest；#111 分類後的生活詞檢查 → 閒聊（1 秒）"}

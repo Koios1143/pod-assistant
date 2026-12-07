@@ -661,3 +661,17 @@ def test_a_placeholder_the_user_said_is_not_one():
     v = fb.vet("ssh username@lab", lambda n: True, said="ssh 的 username 要填什麼")
     assert not (isinstance(v, fb.CopyOnly) and v.gate == "placeholder")
     assert not isinstance(fb.vet("sort < notes.txt", lambda n: True), fb.CopyOnly)
+
+
+@pytest.mark.parametrize("text, life", [
+    ("今天要考試", True), ("肚子好餓", True), ("下週要報告", True),
+    ("考試的成績怎麼查", False), ("明天要考試，提醒我早點睡", False), ("風扇好吵", False), ("切成省電模式", False), ("pytest 報告在哪", False),
+])
+def test_life_statements_are_chat(text, life):
+    assert fb.looks_like_life(text) is life
+
+
+def test_no_labelled_local_or_knowledge_sentence_is_taken_as_life():
+    from pathlib import Path
+    rows = [json.loads(line) for line in (Path(__file__).resolve().parents[2] / "eval" / "route-kind.jsonl").read_text(encoding="utf-8").splitlines() if line.strip()]
+    assert not [r["query"] for r in rows if r["kind"] != "chat" and fb.looks_like_life(r["query"])]
