@@ -15,6 +15,7 @@ import tomllib
 import re
 import socket
 import sys
+import time
 import urllib.parse
 import urllib.request
 from html.parser import HTMLParser
@@ -114,10 +115,20 @@ def config() -> dict:
 
 
 def searxng(base: str, query: str) -> str:
+    """上游引擎常常逾時或要求驗證（2026-12-07：同一句隔一分鐘從 0 筆變 20 筆）。0 筆而且有引擎沒回應時等一下再查一次；
+    還是沒有就當成失敗（讓模型照實說查不到），不說成「沒有搜尋結果」。"""
     url = base.rstrip("/") + "/search?" + urllib.parse.urlencode({"q": query[:200], "format": "json"})
-    body, _ = fetch(url, trusted=True)
+    for attempt in range(2):
+        data = json.loads(fetch(url, trusted=True)[0])
+        if data.get("results") or not data.get("unresponsive_engines"):
+            break
+        if attempt == 0:
+            time.sleep(1.5)
+    else:
+        down = "、".join(f"{e[0]}（{e[1]}）" for e in data["unresponsive_engines"][:4])
+        raise Refused(f"搜尋引擎暫時沒有回應：{down}")
     out = []
-    for r in json.loads(body).get("results", [])[:RESULTS]:
+    for r in data.get("results", [])[:RESULTS]:
         out.append(f"[{len(out) + 1}] {r.get('title', '').strip()}\n{r.get('url', '')}\n{(r.get('content') or '').strip()}".rstrip())
     return "\n\n".join(out) if out else "沒有搜尋結果。"
 
