@@ -1,0 +1,10 @@
+{"id": "hp01", "query": "電池還剩多少", "intent": "fact", "expect": "battery-status", "note": "pod/help 的例句（#109：help 裡的每一句都要真的能用，回歸檢查一起跑）"}
+{"id": "hp02", "query": "哪個資料夾最佔空間", "intent": "fact", "expect": "disk-usage-top", "note": "pod/help 的例句"}
+{"id": "hp03", "query": "誰在用 8080 port", "intent": "fact", "expect": "port-owner", "note": "pod/help 的例句（規則層）"}
+{"id": "hp04", "query": "藍牙耳機有連上嗎", "intent": "fact", "expect": "bluetooth-status", "note": "pod/help 的例句"}
+{"id": "hp05", "query": "系統要更新嗎", "intent": "fact", "expect": "pacman-pending", "note": "pod/help 的例句（規則層）"}
+{"id": "hp06", "query": "亮度調到 50", "intent": "do", "expect": "brightness-set", "note": "pod/help 的例句"}
+{"id": "hp07", "query": "聲音開到 30", "intent": "do", "expect": "volume-set", "note": "pod/help 的例句（規則層）"}
+{"id": "hp08", "query": "把這張圖設成桌布", "intent": "do", "expect": "desktop/wallpaper-set", "note": "pod/help 的例句"}
+{"id": "hp09", "query": "把這個資料夾壓成 zip", "intent": "do", "expect": "zip-folder", "note": "pod/help 的例句"}
+{"id": "hp10", "query": "打開瀏覽器", "intent": "do", "expect": "desktop/open-browser", "note": "pod/help 的例句"}

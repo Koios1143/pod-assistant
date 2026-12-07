@@ -100,6 +100,14 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #109 pod/help 的例句要一直能用（feat/help-examples-check）
+
+**先查了**：#108 的「hyprland 最新版本」答 0.56——這次重跑兩次都答 0.57（SearXNG 的結果裡就有 0.57，沒有 publishedDate 可以附），重現不了；日期兩次不同，記下來。
+**做了什麼**：`experiments/ux/help.jsonl`：pod/help 的每一句例句＋預期的 recipe（10 句，`eval route --judge --rules --file` 全對）；
+`tests/test_help_examples.py`：help 裡的例句不是規則層能解析的（提醒、算術、換算）就必須列在 help.jsonl——之後改 help 卻沒驗證，pytest 會失敗（試過加一句「幫我訂便當」會擋下）。
+**驗證**：`--max-cost 7` 過；pytest 1436。
+**之後**：回歸檢查把 help.jsonl 一起跑（它也在 experiments/ux/ 底下，原本的做法就會收進去）。
+
 ### 2026-12-08 #108 「node 版本」（feat/command-version）
 
 **情境**（dry-run，開發相關）：python 版本（好）、哪個程式在用 GPU（好）；**node 版本 → 模型講 nvm 怎麼裝**（沒回答這台的版本；python 對得上是因為套件就叫 python，node 的套件叫 nodejs）；
