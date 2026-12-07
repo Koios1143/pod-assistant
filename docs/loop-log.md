@@ -20,7 +20,7 @@
 2c. ~~（#6 查過，重現不出來，不改程式）~~ 判斷不穩定：「firefox 最新版本是多少」的判斷 prompt 完全相同（472 token），不同的 daemon 實例有時選 none、有時選 `tldr/fc-cache/display-version`。
     先查判斷的 temperature／seed 與 llama.cpp 的平行 slot 是否造成不確定（CLAUDE.md 2「模型很願意選看起來相關的 tldr」）
 3. ~~wifi-diagnose 的 not_in_range 問了問題卻沒有選項~~（#7 完成）
-4. curated recipe：~~nvidia-dgpu-status（#9 完成）~~、~~top-processes（#16）~~、~~envycontrol（demo 第 3 句，#8 完成）~~、hdmi-extend-display（CLAUDE.md 4）；
+4. curated recipe：~~nvidia-dgpu-status（#9 完成）~~、~~top-processes（#16）~~、~~envycontrol（demo 第 3 句，#8 完成）~~、~~hdmi-extend-display（#17）~~（CLAUDE.md 4）；
    每份都要量 eval，例句不放評估原句
 4a. ✋ command／playbook 執行前先把 `explain.concept` 整段說出來 → 提案見下方「等使用者決定」
 5. ~~開源準備：安裝步驟~~（#11 docs/install.md）；剩下：路徑仍寫死在 systemd unit 與 llama-swap.yaml（文件已列出要改哪裡）
@@ -200,3 +200,14 @@ answer 不會這樣（原理只在 ▸ 解說）。
 - **驗證**：eval 22（r034、r035 從「尚未寫」變成 Direct 正確）。第一版 r035「風扇好吵」沒接到（代價 24），加上「風扇一直轉很大聲」「筆電好燙」兩句例句（不是評估原句）與 keyword「風扇」。
   pytest 1184 passed。順便看到：`qs -c nierbar`（使用者自己的 bar，不是 Pod）閒置時約 30% CPU，不在這個 repo 的範圍，記下來給使用者參考。
 - **下一步**：hdmi-extend-display（r017、r018），要先看 monitors.lua 的實際設定。
+
+### 2026-12-07 #17 hdmi-extend-display（feat/hdmi-extend）
+
+- **做了什麼**：`recipes/display/hdmi-extend-display.toml`（answer）：外接螢幕用延伸模式（nwg-displays 拖到旁邊、不勾 Mirror）；警告內顯＋獨顯各接一個螢幕時鏡像會閃；
+  offer「開啟 nwg-displays」（`hyprctl dispatch exec`，Pod 不等它關掉）；解說 monitors.lua 的格式與「Apply 會覆寫」。
+  這台的 monitors.lua 目前就是 eDP-1 與 HDMI-A-1 互相 mirror，正是 r018 的情況；recipe 沒有寫死這台的設定。
+- **為什麼**：r017、r018 的標記；demo 與日常（上課接投影機）都會用到。
+- **驗證**：eval 22（r017、r018 Direct 正確，其他不變）。中間兩版的教訓：例句「鏡像到外接螢幕的時候畫面會閃」和 r019「外接螢幕沒有畫面」cosine 0.849，
+  把 r019（另一份還沒寫的 recipe）搶走（代價 25）；換掉 title 讓判斷改選 kscreen-doctor（28）。逐句算 cosine 找到原因後修正。pytest 1184 passed；測試實例端到端看過回答與選項。
+- **下一步**：CLAUDE.md 4 的 curated recipe 都寫完了。待辦還剩：P1（✋）、其他 ✋ 提案；可以做的：寫 ✋ 項目的提案（plugin 架構、焦點釋放、完整對話 log、外觀替換、地堡），
+  或繼續補評估資料裡「尚未寫」的 recipe（先看哪些句子最常見）。

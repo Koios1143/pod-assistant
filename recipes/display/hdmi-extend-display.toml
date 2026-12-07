@@ -1,0 +1,52 @@
+schema  = 1
+id      = "hdmi-extend-display"
+kind    = "answer"
+title   = "接 HDMI 螢幕或投影機：延伸而不是鏡像"
+summary = "HDMI 螢幕、投影機用延伸模式；鏡像在部分混合顯卡的筆電上會閃爍。用 nwg-displays 調整，設定存在 monitors.lua"
+tags    = ["display", "monitor", "hdmi", "projector", "hyprland"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "外接螢幕要怎麼設定成延伸桌面",
+  "接投影機要怎麼用",
+  "HDMI 接上去要怎麼延伸桌面",
+  "HDMI 鏡像模式一直閃",
+  "投影出去的畫面閃個不停",
+  "怎麼讓兩個螢幕顯示不同的東西",
+  "how to set up an external monitor over hdmi",
+]
+keywords = ["HDMI", "投影機", "延伸", "鏡像", "閃爍", "mirror", "nwg-displays"]
+negative = [
+  "螢幕調暗一點",
+  "怎麼截圖",
+]
+
+[requires]
+cmd = ["nwg-displays"]
+pkg = ["nwg-displays"]
+
+[answer]
+say = [
+  { tag = "report", text = "外接螢幕請用延伸模式：開 nwg-displays，把 HDMI 的螢幕拖到筆電螢幕旁邊、不要勾 Mirror，按 Apply。" },
+  { tag = "alert",  text = "鏡像（mirror）在內顯接筆電螢幕、獨顯接 HDMI 的筆電上常常閃爍；畫面一直閃時就是這個原因，改成延伸。" },
+]
+
+[answer.offer]
+label = "開啟 nwg-displays"
+run   = { argv = ["hyprctl", "dispatch", "exec", "nwg-displays"], risk = "read" }
+
+[explain]
+concept = """
+Hyprland 的螢幕設定寫在 hyprland.lua require 的 monitors.lua（nwg-displays 產生；舊版設定檔是 monitors.conf）：
+每個輸出一段 hl.monitor{ output, mode, position, scale }，鏡像時多一行 mirror = "另一個輸出"。
+延伸模式時兩個螢幕各自有位置（例如 HDMI 的 position = "1920x0" 放在右邊），視窗可以拖過去。
+鏡像要兩邊用同一張卡的畫面；內顯與獨顯各接一個螢幕時，畫面要在兩張卡之間複製，同步不好就會閃。
+nwg-displays 按 Apply 會重寫 monitors.lua，手動改的內容會被蓋掉。"""
+alternatives = [
+  { tool = "hyprctl monitors", when = "只想看現在接了哪些螢幕、解析度與位置時" },
+]
+see_also = ["file:~/.config/hypr/monitors.lua", "archwiki:Hyprland"]
