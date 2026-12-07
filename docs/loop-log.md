@@ -100,6 +100,15 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-07 #77 bluetooth-diagnose（feat/bluetooth-diagnose）
+
+**情境**：r023「藍牙耳機連不上」是評估資料指向、還沒寫的 recipe（之前 NoMatch → 模型）。
+**做了什麼**：curated playbook `recipes/bluetooth/bluetooth-diagnose.toml`（全部唯讀、規則判斷）：bluetooth.service 沒在跑 → 給 sudo 指令（不代為執行）；
+rfkill 硬體／軟體封鎖；控制器關著 → 「打開藍牙」；沒有配對過的裝置 → 怎麼配對；log 裡 A2DP profile 失敗 → pipewire-audio；Page Timeout → 耳機沒開或連在手機上。
+都沒命中時原本走到 interpret，回「規則沒有找到已知的原因……本地模型還沒有接上這個功能」就結束、沒有下一步：加一個 checked_ok 結論，說檢查過哪些、接下來試什麼。
+**驗證**：eval 逐句比對只有 r023 從 NoMatch 變成 Direct 正確，總代價 7；dry-run 上兩句都走到 checked_ok（0.1 秒）；pytest 1348。
+**下一步**：wifi-diagnose 也有同樣的死路（interpret 沒實作）；docker 查不到時改用 systemctl is-active；其他 string slot 的 pattern。
+
 ### 2026-12-07 #76 bluetooth-status（feat/bluetooth-status）
 
 **情境**：#74 的「我的藍牙耳機有連上嗎」交給模型時，模型在沙箱裡查不到（bluetoothctl 要 D-Bus），只能說查不到。

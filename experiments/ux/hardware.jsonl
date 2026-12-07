@@ -3,3 +3,4 @@
 {"id": "h03", "query": "筆電現在很燙嗎", "intent": "fact", "expect": "temperatures"}
 {"id": "h04", "query": "風扇轉好大聲", "intent": "diagnose", "expect": "top-processes"}
 {"id": "h05", "query": "明天天氣幾度", "intent": "fact", "expect": "none", "note": "不是電腦的溫度"}
+{"id": "h77a", "query": "藍牙耳機連不上", "intent": "diagnose", "expect": "bluetooth-diagnose", "note": "#77：服務→rfkill→電源→配對→log；都正常時說檢查過什麼與下一步（原本走到 interpret 就結束）"}
