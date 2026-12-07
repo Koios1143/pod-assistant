@@ -520,3 +520,22 @@ def test_request_body_shapes():
     thinking = fb.request_body(fb.THINKING, "q", {}, [])
     assert instruct["reasoning_format"] == "none" and thinking["reasoning_format"] == "deepseek"
     assert instruct["response_format"]["json_schema"]["schema"] == fb.response_schema()
+
+
+@pytest.mark.parametrize("last, dropped", [
+    ("是否需要查詢其他城市的天氣？", True),
+    ("這台電腦目前裝的是哪一版核心？", True),
+    ("若需確認這台的版本，要我幫你查嗎？", True),
+    ("可以貼上錯誤訊息嗎？", False),  # 要資訊才答得下去的反問留著
+])
+def test_trailing_offer_questions_are_dropped_after_an_answer(last, dropped):
+    data = {"kind": "answer", "say": [{"tag": "report", "text": "最新的是 7.3.8。"}, {"tag": "query", "text": last}]}
+    advice = fb.parse_reply(json.dumps(data, ensure_ascii=False))
+    assert [s.text for s in advice.say] == (["最新的是 7.3.8。"] if dropped else ["最新的是 7.3.8。", last])
+
+
+def test_a_lone_question_and_chat_keep_their_question():
+    alone = {"kind": "answer", "say": [{"tag": "query", "text": "是否要查台北？"}]}
+    chat = {"kind": "chat", "say": [{"tag": "report", "text": "嗨。"}, {"tag": "query", "text": "你想聊什麼？"}]}
+    assert len(fb.parse_reply(json.dumps(alone, ensure_ascii=False)).say) == 1
+    assert len(fb.parse_reply(json.dumps(chat, ensure_ascii=False)).say) == 2
