@@ -100,6 +100,16 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #85 which 的錯誤事實、Pod 自己的事（feat/which-package）
+
+**情境**（dry-run）：上週下載的 pdf（好，0.0 秒）；桌布在哪裡設定 → 快捷鍵的設定檔（錯，桌布是 hyprpaper）；哪個資料夾最佔空間 → 只得到 /home/koios 148G；
+**怎麼讓 Pod 開機自動啟動 → 「查不到 systemd」並反問**：工具模式的 `which systemd` 回「沒有安裝」（本體在 /usr/lib/systemd/，指令是 systemctl）；
+修好 which 之後，模型還是教使用者自己寫 /etc/systemd/system/pod-assistant.service——它不知道 Pod 本來就會自動啟動；滑鼠游標 → 「遊標」「窗體管理器」。
+**做了什麼**：`which` 找不到指令時看 pacman 的本機資料庫，有同名套件就說「套件有裝，提供的指令名稱不同」；
+curated answer `recipes/pod/autostart.toml`（Pod 會隨 Hyprland 啟動、服務叫 pod-daemon，offer 看服務狀態）；台灣用語補「滑鼠遊標／遊標大小／遊標主題 → 游標」「窗體管理器 → 視窗管理器」（「旅遊標準」不受影響）。
+**驗證**：dry-run：「這台有 systemd 嗎」→ 有；Pod 兩句 → pod/autostart（0.0 秒）；eval 逐句不變、7；pytest 1372。
+**下一步**：游標大小（hyprctl setcursor）；家目錄底下哪個資料夾最大；桌布（hyprpaper）。
+
 ### 2026-12-08 #84 「今天要考試」被當成任務（試過不採用，只有紀錄）
 
 **情境**：#83 的閒聊量測裡，「今天要考試」3/4 次被三類分類判成 local／knowledge，工具模式搜到 gtest、llvm-lit，回答「可以用 gtest 執行測試」。
