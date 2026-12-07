@@ -60,3 +60,11 @@ class JsonlLog:
         fd = os.open(self.path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)  # 句子與路徑是個人資料
         with os.fdopen(fd, "a", encoding="utf-8") as f:
             f.write(line)
+
+
+class StderrLog:
+    """pod-dev serve --dry-run 的路由紀錄：印到 daemon 的 stderr，不寫進使用者的 routing.jsonl（情境測試時看得到工具軌跡，#72）。"""
+
+    def append(self, record: ActionRecord | RoutingRecord) -> None:
+        import sys
+        print("route " + json.dumps(asdict(record), ensure_ascii=False), file=sys.stderr, flush=True)

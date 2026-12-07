@@ -145,3 +145,4 @@ async def test_router_brain_over_the_socket(tmp_path):
         c.writer.close()
     finally:
         await s.stop()
+

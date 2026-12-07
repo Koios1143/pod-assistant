@@ -394,6 +394,7 @@ active 或 away 時按 **Ctrl+L**（或 `qs -p ui ipc call pod log`）開關一�
 
 `pod-dev serve --dry-run`：唯讀的指令照常執行（看得到真的結果），會改東西的（風險不是 read 的 recipe、要求就做的快捷鍵、模型指令、複製到剪貼簿）
 一律不執行、回「（dry-run：沒有執行）」；也不寫路由紀錄、回饋、學來的作法、不消耗「更新」的提示。
+路由紀錄（含工具軌跡）印到 daemon 的 stderr（`route {json}`，#72），不寫檔。
 起因：loop #64 在測試 daemon 上說「音量調到 40%」，真的改了使用者的音量；測試 daemon 也一直把句子寫進使用者的 routing.jsonl。
 
 ### 提醒與時間（2026-12-07 #66）

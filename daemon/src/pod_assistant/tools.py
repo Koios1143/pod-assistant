@@ -304,7 +304,7 @@ async def _run_readonly(box: Toolbox, command: str, asked: Asked) -> ToolResult:
                 f"{NOT_ALLOWED}：{program} 這種用法不在白名單上，要在沙箱裡執行，但沙箱看不到這台電腦的{hidden}，結果會是錯的。"
                 f"可以改用白名單上的單純指令，會直接在沙箱外執行（{BLIND_ALTERNATIVES.get(hidden, BLIND_ALTERNATIVES_DEFAULT)}）；"
                 "不要加 2>&1、||、管線這類 shell 語法，加了就不是白名單上的用法。"
-                "都不行就照實說沒有查到，或用 propose 讓使用者執行。", False,
+                "都不行就說「Pod 查不到」（不要說成「沒有」：沙箱裡什麼都沒有不代表這台沒有），或用 propose 讓使用者執行。", False,
             )
         case Warned(command=cmd) if box.sandbox is not None:
             result = await box._run_sandboxed(cmd)
