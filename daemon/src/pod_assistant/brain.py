@@ -281,6 +281,9 @@ def options_for(pending: Pending) -> list[Option]:
 
 
 BUNKER = Option(id="bunker", label="請求地堡支援")
+LIST_LEARNED = re.compile(r"(?:學過|學來|學到|記下|記住)的?(?:作法|做法|指令)|學了哪些")
+FORGET_LEARNED = re.compile(r"(?:忘掉|忘記|刪掉|不要記)(?:剛剛|剛才|上一個|最後一個)?(?:學的|記的)?(?:作法|做法)?\s*(?:第\s*)?(?P<n>\d+)?\s*(?:個)?(?:作法|做法)?[。！]?")
+FORGET_WORDS = ("學的", "記的", "作法", "做法")  # 只說「忘掉」「刪掉」不動作：要有編號或提到學來的作法
 # ▸ 解說 超過這麼多字就開在文件面板：對話框一段最多 8 行（約 300 字），原理加參數多半在這以內
 EXPLAIN_IN_BOX = 360
 EXPLAIN_IN_PANEL = "解說比較長，開在旁邊的面板裡（可以捲動、選取複製；Esc 關閉）。"
@@ -488,6 +491,8 @@ class RouterBrain:
         if isinstance(st, AwaitingSlot) and self._answers(st, q.text):
             kind: conv.Kind = st.task.recipe.kind
             nxt = await self._fill(turn, reply, st, q.text)
+        elif self.private is not None and (handled := self._manage_learned(q.text, reply)) is not None:
+            nxt, kind = handled, "answer"
         elif self.feedback is not None and feedback.is_wrong(q.text) and self._last_route is not None:
             # 「不對」：記下上一句答錯了；同一句話之後不再直接走那份 recipe（design.md §4.11）
             prev, rid = self._last_route
@@ -598,6 +603,8 @@ class RouterBrain:
         ctx = q.context or {}
         fts = self.index.search(q.text, self.th.recall_k, self.th.prior)
         sem = await asyncio.to_thread(self.semantic.search, q.text, self.th.recall_k) if self.semantic else None
+        if sem is not None:  # 剛忘掉的作法：語意索引在背景重建完之前還查得到
+            sem = [(i, s) for i, s in sem if i in self.recipes]
         stage1 = decide(Recall(fts, sem), self.th)
         chatting = self.fallback is not None and conv.follows_chat(self.conversation.last_kind, isinstance(stage1, Clarify))
         verdict = None
@@ -1004,6 +1011,52 @@ class RouterBrain:
         if turn and self.private is not None and learn.learnable(mp.cmd.text):
             explain = mp.cmd.explain.concept.removeprefix(MODEL_EXPLAIN) if mp.cmd.explain and mp.cmd.explain.concept else None
             return AwaitingChoice(turn, LearnOffer(mp.cmd.query, mp.cmd.text, level, explain))
+        return Idle()
+
+    def _learned(self) -> list[RecipeBase]:
+        return sorted((r for r in self.recipes.values() if r.source.type == "learned"), key=lambda r: r.id)
+
+    def _manage_learned(self, text: str, reply: Reply) -> TaskState | None:
+        """規則層（不經 recipe 路由）：「列出學過的作法」「忘掉 2」「忘掉剛剛學的」（design.md §4.11）。不是這類句子回 None。"""
+        t = text.strip()
+        if LIST_LEARNED.search(t):
+            items = self._learned()
+            if not items:
+                reply.add("report", "還沒有學過任何作法。模型的指令執行成功後選「記成作法」，就會記在這裡。")
+                return Idle()
+            lines = [f"{n}. {r.title}　→　{r.run.shell or ' '.join(map(str, r.run.argv))}" for n, r in enumerate(items, 1)]
+            reply.add("report", f"學過的作法（{len(items)} 個）：\n" + "\n".join(lines))
+            reply.add("report", "要忘掉其中一個，說「忘掉 2」；剛學的那個可以說「忘掉剛剛學的」。")
+            return Idle()
+        m = FORGET_LEARNED.fullmatch(t)
+        if m is None or not (m["n"] or any(w in t for w in FORGET_WORDS)):
+            return None
+        items = self._learned()
+        if not items:
+            reply.add("report", "還沒有學過任何作法，沒有東西可以忘。")
+            return Idle()
+        if m["n"]:
+            n = int(m["n"])
+            if not 1 <= n <= len(items):
+                reply.add("alert", f"沒有第 {n} 個；學過的作法有 {len(items)} 個（說「列出學過的作法」看編號）。")
+                return Idle()
+            target = items[n - 1]
+        else:
+            target = items[-1]  # 剛剛學的：id 是時間，最大的就是最新的
+        assert self.private is not None
+        path = self.private / "recipes" / learn.DIR / (target.id.split("/", 1)[1] + ".toml")
+        try:
+            path.unlink()
+        except FileNotFoundError:
+            pass
+        except OSError as e:
+            reply.add("alert", f"刪不掉 {path}：{e}")
+            return Idle()
+        del self.recipes[target.id]
+        self.index.remove(target.id)
+        if self.on_learned is not None:
+            self.on_learned(target)  # 用目前的 recipe 重建語意索引
+        reply.add("report", f"忘掉了：「{target.title}」。")
         return Idle()
 
     def _learn(self, reply: Reply, lo: LearnOffer) -> None:

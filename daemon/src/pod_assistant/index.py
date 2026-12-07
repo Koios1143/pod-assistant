@@ -160,6 +160,10 @@ class RecipeIndex:
         )
         self._db.commit()
 
+    def remove(self, recipe_id: str) -> None:
+        self._db.execute("DELETE FROM recipes WHERE recipe_id = ?", (recipe_id,))
+        self._db.commit()
+
     def search(self, query: str, k: int = 5, prior: TrustPrior = TrustPrior()) -> list[tuple[str, float]]:
         """回傳 [(recipe_id, score)]，分數越大越相關（bm25 取負再乘 trust 倍數）；沒有任何 token 可查就回空。"""
         expr = match_expr(self._tok.query_tokens(query))
