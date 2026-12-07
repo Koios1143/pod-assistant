@@ -100,6 +100,20 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-07 #55 最近下載的檔案（feat/recent-downloads）
+
+**情境**：#53 的「幫我找昨天下載的 pdf」。trace：模型跑 `find ~/Downloads -name "*.pdf" -mtime -1`，沒結果，照實說沒有——是對的（最近一次下載是 12/2），
+但使用者真正要的是「最近那個 pdf」。
+
+**做了**：curated `recent-downloads`（read）：下載資料夾（xdg-user-dir）最新的 10 個檔案，日期、大小；句子說了類型（enum：pdf、zip、png、jpg、docx、pptx、xlsx、mp4、mp3、tar.gz）
+就只列那種。類型用 argv 的條件式當 `$1` 傳進 `sh -c`——shell 模板沒有可選的寫法（沒有值就 Unbound），這樣腳本也不含使用者的值。
+eval 7；`experiments/ux/files.jsonl` 10/10。
+
+**順帶確認**：互動 shell 的 `find` 是 bfs 的 alias（不吃 `-newermt '2 days ago'`）；recipe 透過 `sh -c` 用的是 GNU find，不受影響。
+
+**下一步**
+- 選取檔案的情境（pod-summon 的 selection.file）在 UI 上實際跑一次「把這個轉成 pdf」，看情境是否真的帶到（#13 之後沒有再跑過真的 UI＋真的 daemon）
+
 ### 2026-12-07 #54 溫度、暫存檔（feat/temperatures、feat/cache-usage）
 
 接 #53 看到的問題。
