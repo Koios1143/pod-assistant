@@ -136,6 +136,15 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #118 哪個套件裝的（feat/pacman-owner）
+
+**情境**：#117 的「怎麼查某個指令是哪個套件裝的」：模型答 `pacman -Qs $(which pactl)`（錯，-Qs 是搜尋名稱與說明），10.9 秒。
+**做了什麼**：curated read `recipes/system/pacman-owner.toml`：指令名稱先 `command -v` 找路徑，再 `pacman -Qqo`，附套件版本與說明；
+內建指令、找不到、檔案不存在、不屬於任何套件（pip／cargo 裝的）各有一句。解說寫 -Qo、-F（還沒裝的）、-Ql（反查）。
+問作法的句子變成「要查哪個指令或檔案？」，回答後直接查——比教一段指令更省事，解說留著讓使用者學到 -Qo。
+**驗證**：`index build` 後 eval 7（19 句不同全部變好、0 變差）；情境回歸（--rules）代價 0；dry-run nvidia-smi → nvidia-utils、rg → ripgrep 0.1 秒，
+「我有裝 vlc 嗎」照舊走 pacman-installed-check；pytest 1454。
+
 ### 2026-12-08 #117 即時資訊被當成閒聊（feat/realtime-to-tools）
 
 **情境**（dry-run 03:09–03:25）：硬碟空間、哪個套件裝的、壓縮 zip、venv、新聞、我好累、可更新的套件、顯卡在用嗎。
