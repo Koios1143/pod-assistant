@@ -18,7 +18,7 @@ import re
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from . import actions, agent, bunker, embed, facts, index, lint, localize, plugins, tools, wiki
 from . import conversation as conv
@@ -59,7 +59,6 @@ from .template import Scope, Unbound, render_argv, render_regex, render_text
 Send = Callable[[ServerMessage], Awaitable[None]]
 
 NO_LLM = "這一步本來會交給本地模型處理，但本地模型還沒有接上這個功能。"
-FROM_MODEL = "沒有現成的 recipe，以下是本地模型的回答，未經確認。"
 MODEL_EXPLAIN = "（以下由本地模型撰寫，未經確認）"
 MODEL_RECIPE_ID = "model-fallback"
 CANCEL_WORDS = {"取消", "算了", "不用了", "cancel"}
@@ -269,7 +268,7 @@ def options_for(pending: Pending) -> list[Option]:
 
 BUNKER = Option(id="bunker", label="請求地堡支援")
 BUNKER_DRAFT = "要送給地堡的內容在旁邊的視窗，已遮蔽個人資料，可以再修改；在那裡按「送出」才會連線。"
-FROM_BUNKER = "以下是地堡（遠端 AI）的回答，未經確認。"
+
 
 
 def _offer_note(turn: str, state: TaskState, explain: Explain | None, commands: tuple[Command, ...] = ()) -> TaskState:
@@ -492,7 +491,7 @@ class RouterBrain:
             await self._send(Indicator(kind="network", on=False))
         self._log_bunker(len(text))
         vetted = _vet(advice.command, self.executor.has_command, text, {}) if advice.command is not None else None
-        return self._advise(turn, reply, Query(text=text), advice, vetted, source=FROM_BUNKER)
+        return self._advise(turn, reply, Query(text=text), advice, vetted, source="bunker")
 
     def _log_bunker(self, chars: int) -> None:
         """只記送出了、送了多少字，不記內容。"""
@@ -588,20 +587,21 @@ class RouterBrain:
         else:
             reply.add("report", "沒有 recipe 的請求本來會交給本地模型帶工具處理，但本地模型還沒有接上這個功能。")
 
-    def _advise(self, turn: str, reply: Reply, q: Query, advice: fb.Advice, vetted: fb.Vetted | None, source: str = FROM_MODEL) -> TaskState:
+    def _advise(self, turn: str, reply: Reply, q: Query, advice: fb.Advice, vetted: fb.Vetted | None, source: Literal["model", "bunker"] = "model") -> TaskState:
         """模型說的話照原樣當段落（已轉台灣用語）；指令依 vet 的結果提案、只顯示，或改成說明。閒聊不加「來自模型」的聲明。
         地堡有設定、這是本地模型的回答（不是閒聊）時，選項多一個 ▸ 請求地堡支援。"""
         state = self._advise_inner(turn, reply, q, advice, vetted, source)
-        if self.bunker is None or source != FROM_MODEL or advice.kind == "chat":
+        if self.bunker is None or source != "model" or advice.kind == "chat":
             return state
         inner = state.pending if isinstance(state, AwaitingChoice) else None
         return AwaitingChoice(turn, BunkerOffer(q.text, dict(q.context or {}), tuple(advice.say), inner))  # type: ignore[arg-type]
 
-    def _advise_inner(self, turn: str, reply: Reply, q: Query, advice: fb.Advice, vetted: fb.Vetted | None, source: str) -> TaskState:
-        if advice.kind != "chat":
-            reply.add("report", source)
-        # 模型常在 say 裡重複指令；指令由下面的提案或警告顯示一次就好
-        reply.segments.extend(s for s in advice.say if advice.command is None or advice.command not in s.text)
+    def _advise_inner(
+        self, turn: str, reply: Reply, q: Query, advice: fb.Advice, vetted: fb.Vetted | None, source: Literal["model", "bunker"],
+    ) -> TaskState:
+        # 模型常在 say 裡重複指令；指令由下面的提案或警告顯示一次就好。模型寫的段落標上 source（閒聊不標，§4.5）
+        said = [s for s in advice.say if advice.command is None or advice.command not in s.text]
+        reply.segments.extend(s if advice.kind == "chat" else s.model_copy(update={"source": source}) for s in said)
         explain = Explain(concept=MODEL_EXPLAIN + advice.explain) if advice.explain else None
         if vetted is None:
             return AwaitingChoice(turn, AnswerNote(explain)) if explain else Idle()

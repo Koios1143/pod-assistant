@@ -18,6 +18,9 @@ class _Message(BaseModel):
 class Segment(_Message):
     tag: Tag
     text: str
+    # 誰寫的這一段：沒有 = Pod 自己（recipe、規則、提案與警告）；model = 本地模型；bunker = 地堡（遠端 AI）。
+    # UI 在前綴旁標出來（design.md §4.5），取代原本整段的「以下是本地模型的回答，未經確認。」
+    source: Literal["model", "bunker"] | None = None
 
 
 class Option(_Message):

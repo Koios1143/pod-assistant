@@ -26,7 +26,7 @@ pod-daemon 是 server；Quickshell UI、`pod` CLI 都是 client。
 
 | type | 欄位 | 意義 |
 |---|---|---|
-| `say` | `turn`、`segments`、選填 `options` | Pod 要說的話。`segments` 是 `[{tag, text}]`，tag 同 recipe 的 `say`（report／proposal／alert／query）。有 `options` 時，UI 在最後一段之後顯示選項並等待 `choose` |
+| `say` | `turn`、`segments`、選填 `options` | Pod 要說的話。`segments` 是 `[{tag, text, source?}]`（`source`：`model` 本地模型、`bunker` 地堡寫的；沒有就是 Pod 自己，design.md §4.5），tag 同 recipe 的 `say`（report／proposal／alert／query）。有 `options` 時，UI 在最後一段之後顯示選項並等待 `choose` |
 | `state` | `pod` | Pod 的狀態，決定動畫：`idle`、`thinking`、`working`、`report`、`alert` |
 | `error` | `message` | daemon 端的錯誤（不是 Pod 的台詞） |
 | `panel` | `id`、`kind`（`editor`）、`title`、`content` | 開一個浮動面板（design.md §4.8）。`editor`：`content` 是可以修改的純文字，使用者回 `panel_submit` 或 `panel_cancel`。同時送的 `say` 選項只有 `cancel`（對話框裡也能取消）；`id` 不是 daemon 正在等的面板時，daemon 只回 `state: idle` |

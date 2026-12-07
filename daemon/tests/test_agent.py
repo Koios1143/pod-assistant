@@ -289,7 +289,7 @@ async def test_routing_log_records_the_tool_calls(tmp_path):
     script = Script(steps=[calls(("tldr", {"cmd": "envycontrol"}))], finals=[ANSWER])
     h = Harness(tmp_path, FakeExecutor(), DIRECT, fallback=leg(tmp_path, script))
     say = say_of(await h.query("關閉獨顯的程式是什麼"))
-    assert texts(say)[1] == "report:用 tar 解開。" and option_ids(say) == ["explain", "ok"]
+    assert texts(say)[0] == "report:用 tar 解開。" and option_ids(say) == ["explain", "ok"]
     line = h.routing()[0]["fallback"]
     assert line["route"] == "local" and line["kind"] == "answer"
     [t] = line["tools"]

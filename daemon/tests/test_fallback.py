@@ -11,7 +11,6 @@ from pod_assistant.executor import Argv, Shell
 from pod_assistant.protocol import State
 
 NO_RECIPE = "report:沒有找到符合這個需求的 recipe。"
-FROM_MODEL = "report:沒有現成的 recipe，以下是本地模型的回答，未經確認。"
 
 
 def completion(data: dict) -> dict:
@@ -77,7 +76,8 @@ async def test_answer_says_it_came_from_the_model_and_labels_the_explanation(tmp
     server = FakeServer({"kind": "answer", "say": [{"tag": "report", "text": "用 ip addr 看。"}], "explain": "默认网卡\n第二行"})
     h = harness(tmp_path, server)
     say = say_of(await h.query("怎麼看 IP"))
-    assert texts(say) == [FROM_MODEL, "report:用 ip addr 看。"]
+    assert texts(say) == ["report:用 ip addr 看。"]
+    assert [seg.source for seg in say.segments] == ["model"]  # UI 在前綴旁標「本地模型・未經確認」
     assert option_ids(say) == ["explain", "ok"]
     explained = say_of(await h.choose(say.turn, "explain"))
     assert texts(explained) == ["report:（以下由本地模型撰寫，未經確認）預設網絡卡\n第二行"]
@@ -88,7 +88,8 @@ async def test_ordinary_command_needs_confirmation_and_is_logged_as_model_fallba
     ex = FakeExecutor(outputs={"ls": "a\nb\n"})
     h = harness(tmp_path, FakeServer(propose("ls -la", explain="-l 長格式")), ex)
     say = say_of(await h.query("這裡有什麼"))
-    assert texts(say) == [FROM_MODEL, "report:列出檔案。", "proposal:執行 ls -la"]
+    assert texts(say) == ["report:列出檔案。", "proposal:執行 ls -la"]
+    assert [seg.source for seg in say.segments] == ["model", None]  # 提案是 Pod 自己寫的
     assert option_ids(say) == ["run", "copy", "explain", "cancel"]
     assert ex.calls == []
     assert h.routing()[0]["fallback"]["vet"] == {"gate": "confirm"}
@@ -106,7 +107,7 @@ async def test_ordinary_command_needs_confirmation_and_is_logged_as_model_fallba
 async def test_model_segment_repeating_the_command_is_dropped(tmp_path):
     data = propose("ls -la") | {"say": [{"tag": "report", "text": "列出檔案。"}, {"tag": "proposal", "text": "執行 ls -la"}]}
     h = harness(tmp_path, FakeServer(data))
-    assert texts(say_of(await h.query("這裡有什麼"))) == [FROM_MODEL, "report:列出檔案。", "proposal:執行 ls -la"]
+    assert texts(say_of(await h.query("這裡有什麼"))) == ["report:列出檔案。", "proposal:執行 ls -la"]
 
 
 @pytest.mark.parametrize("command", ["ls a\x00b", "ls a\x07b", "ls a\x1bb", "ls a\x7fb", "ls a\x85b", "ls\ta", "ls a\rb"])
