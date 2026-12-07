@@ -100,6 +100,18 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-07 #58 輸入法（feat/input-method）；使用者的新要求：自我更新
+
+**做了**：curated `fcitx5-switch-im`（從 fcitx5 的設定讀切換鍵與裝了哪些輸入法；這台是 Ctrl+Space 與右 Shift，不是模型說的 Shift+Space）、
+`fcitx5-diagnose`（daemon、輸入法清單、環境變數）。兩個 id 都是評估資料原本預期、還沒寫的（r043、r044），現在都 Direct 正確；eval 7。
+（第一版用 id input-method 時 r043、r044 被接走、代價 13；改用評估資料的 id、補上 diagnose 後回到 7）
+
+**閒置（螢幕不要自動關）**：這台沒有跑 hypridle／swayidle——Hyprland 本身不會自動關螢幕。curated 的狀態報告留到之後。
+
+**使用者的新要求（2026-12-07 22:30）**：Pod 要能自我更新——裝了新東西、有新功能時，不用再靠 Claude Code。
+規劃寫在 design.md §4.11：refresh＋timer（這台變了就重跑匯入）→ 學習迴圈（確認過、成功的模型指令記成 draft recipe）→ 從失敗學。
+**#59 開始做**，優先於其他情境挑刺。
+
 ### 2026-12-07 #57 Hyprland 設定檔在哪、怎麼改快捷鍵（feat/hyprland-config-answer）
 
 **情境**（測試 daemon 22:22–22:35；`experiments/ux/settings.jsonl`）：輸入法怎麼切換、螢幕不要自動關、夜間模式、換桌布、Hyprland 設定檔在哪、那怎麼改快捷鍵。

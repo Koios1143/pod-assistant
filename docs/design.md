@@ -513,6 +513,34 @@ active 或 away 時按 **Ctrl+L**（或 `qs -p ui ipc call pod log`）開關一�
 - **紀錄**：`routing.jsonl` 記一行 `{"outcome": {"kind": "bunker", "chars": N}}`，不記內容（`pod-dev eval label` 會略過這一行）
 - 還沒做：Anthropic 原生 API（它的 OpenAI 相容端點可以先用）、串流、地堡的回答進這次的對話紀錄給本地模型接著用（目前只併進同一輪）
 
+## 4.11 自我更新：裝了新東西，Pod 自己跟上（2026-12-07 使用者的要求，規劃中）
+
+使用者：「我希望這個系統最終是一個能 self-improve 的 system，否則我如果每次安裝新的東西、有新的功能都還需要重新使用 Claude Code 來處理，會過度依賴於外部。」
+
+loop #39–#58 補的東西大致分三類，Pod 要能自己處理前兩類：
+1. **這台變了**（裝了新套件、改了 hyprland.lua、換了輸入法設定）→ 匯入的 recipe 過期。目前要手動 `pod-dev import …`、`index build`
+2. **常問、但沒有作法**（模型一再答錯、或每次都要跑工具模式的問題）→ 目前靠人寫 curated recipe
+3. 判斷規則、UI 的錯（只能靠開發）
+
+### 計畫（依序做，每一步都本地、零成本，不需要遠端）
+
+1. **`pod-dev refresh`＋使用者 systemd timer**：比對上次的快照（已安裝套件清單、PATH 上的指令、hyprland.lua／fcitx5 設定的修改時間），
+   只重跑有變的匯入（新指令的 tldr 頁、改過的快捷鍵），embedding 只算新的（index 本來就是增量），跑 lint。插電時也替新的 imported recipe 跑 enrich。
+   結果寫成一行摘要，下次叫出 Pod 時說一次（「你新裝了 obs-studio，Pod 學會了 6 種用法」）。daemon 啟動時與每天一次；不用 root（不用 pacman hook）
+2. **學習迴圈**：模型提的指令經使用者確認、執行成功後，問一句「要把這個記成作法嗎？」→ 寫成 `private_data/recipes/learned/` 的 draft recipe
+   （這一句當例句、指令照原樣、風險照 vet 的結果；draft 一律確認，安全模型不變）。下次同樣的要求直接走 recipe，不用再叫模型。
+   使用者說「記錯了」或在 ▸ 解說 裡選「忘掉這個作法」就刪掉
+3. **從失敗學**：使用者選「都不是」、說「不對」、或 Esc 掉一個提案的句子，記到 `private_data/eval/`（只有句子與 Pod 選了什麼）；
+   `pod-dev eval label` 已經能標記。refresh 時用這些真實句子量一次，代價變高就不套用新的 enrich overlay（自動回退）
+4. **不常見但重要的設定**（像 fcitx5、閒置、桌布）：模型在工具模式查到、使用者確認有用的回答，也走 2 的「記成作法」
+
+### 和支柱的關係
+- 本地優先：全部在本機跑；enrich 用本地 4B，只在插電時
+- 安全模型不變：學來的一律是 draft，一律確認；sudo 照樣只顯示
+- 不打斷使用者：refresh 在背景跑，結果只在下次叫出時說一句
+
+loop 從 #59 開始依序做 1 → 2 → 3。
+
 ## 5. 情境感知
 
 Wayland 下 Pod 一拿到 focus，前景視窗就變成 Pod 自己。解法：**按下快捷鍵時，先由
