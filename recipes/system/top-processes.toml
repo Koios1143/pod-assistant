@@ -1,0 +1,46 @@
+schema  = 1
+id      = "top-processes"
+kind    = "command"
+title   = "誰在吃 CPU 與記憶體"
+summary = "列出現在最吃 CPU、最吃記憶體的程式與系統負載，電腦變卡、風扇變吵、機身發燙時先看這個"
+tags    = ["cpu", "memory", "process", "performance", "status"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "電腦變得好慢",
+  "哪個程式佔用最多 CPU",
+  "記憶體被誰吃光了",
+  "系統負載很高",
+  "為什麼這麼卡",
+  "風扇一直轉很大聲",
+  "筆電好燙",
+  "which process is using the most cpu",
+]
+keywords = ["CPU", "記憶體", "卡", "慢", "負載", "風扇", "top", "程式", "佔用"]
+negative = [
+  "哪個程式在用 GPU",
+  "哪個程式佔了 8080 port",
+]
+
+# top 取兩次、間隔 1 秒，用第二次的結果：ps 的 %CPU 是整個生命期的平均，不是現在的使用率。
+# LC_ALL=C：小數點不隨語系改變，awk 才讀得到數字。
+[run]
+shell = "read l1 l5 l15 _ < /proc/loadavg; echo \"負載（1／5／15 分鐘平均）：$l1／$l5／$l15，CPU 核心數 $(nproc)\"; echo '最吃 CPU 的程式（約 1 秒內的使用率，100% = 一個核心）：'; LC_ALL=C top -b -n 2 -d 1 -o %CPU -w 200 | awk '/^top -/{n++} n==2 && f && $9+0 > 0 {name=$12; for (i=13; i<=NF; i++) name=name \" \" $i; printf \"  %5s%%  %s（PID %s）\\n\", $9, name, $1; if (++c == 5) exit} n==2 && /PID/{f=1}'; echo '最吃記憶體的程式：'; LC_ALL=C ps -eo rss=,pid=,comm= --sort=-rss | head -5 | awk '{name=$3; for (i=4; i<=NF; i++) name=name \" \" $i; printf \"  %6.0f MB  %s（PID %s）\\n\", $1/1024, name, $2}'"
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+CPU 使用率以一個核心為 100%，多執行緒的程式可以超過 100%。
+負載（load average）是正在跑或等著跑的工作數，長時間高於核心數表示 CPU 忙不過來。
+記憶體看的是 RSS：程式實際放在 RAM 裡的大小（共用的函式庫會重複算到）。"""
+alternatives = [
+  { tool = "btop", when = "想要即時更新、可以排序與篩選的畫面時（互動式，要在終端機開）" },
+  { tool = "sensors", when = "風扇吵、想看溫度時（lm_sensors 套件）" },
+]
+see_also = ["man:top(1)", "man:ps(1)"]
