@@ -20,8 +20,10 @@
 2c. ~~（#6 查過，重現不出來，不改程式）~~ 判斷不穩定：「firefox 最新版本是多少」的判斷 prompt 完全相同（472 token），不同的 daemon 實例有時選 none、有時選 `tldr/fc-cache/display-version`。
     先查判斷的 temperature／seed 與 llama.cpp 的平行 slot 是否造成不確定（CLAUDE.md 2「模型很願意選看起來相關的 tldr」）
 3. ~~wifi-diagnose 的 not_in_range 問了問題卻沒有選項~~（#7 完成）
-4. curated recipe：nvidia-dgpu-status、top-processes、~~envycontrol（demo 第 3 句，#8 完成）~~、hdmi-extend-display（CLAUDE.md 4）；
+4. curated recipe：~~nvidia-dgpu-status（#9 完成）~~、top-processes、~~envycontrol（demo 第 3 句，#8 完成）~~、hdmi-extend-display（CLAUDE.md 4）；
    每份都要量 eval，例句不放評估原句
+4a. command recipe 執行前先把 `explain.concept` 整段當 report 說出來（例如 nvidia-dgpu-status 先四行原理才給結果），
+    和 design.md §4.5「預設精簡、脈絡放 ▸ 解說」不一致。先查 §4.5 與 §7 的「自動組合」哪個是後來的決定
 5. 開源準備：README 的安裝步驟、寫死的路徑（`~/llama.cpp`、`~/Blender-…`）改成可設定；不改行為的部分
 6. UI 送出 `context`（`pod-summon` 情境快照，design.md §5 已設計）：slot 現在大多靠 ask
 7. vet 的「4B 不照拒絕訊息的建議走」（CLAUDE.md 3a）：先量再說
@@ -112,3 +114,12 @@
 - **驗證**：eval 24、逐句沒有變化（r015「現在獨顯有在跑嗎」仍是 NoMatch，沒被搶走）；pytest 1182 passed；測試實例：demo 句 Clarify → 判斷選它、
   「怎麼讓筆電只用內顯」「nvidia 顯卡要怎麼停用」Direct；docs/demo.md 第 3 節已更新。
 - **下一步**：nvidia-dgpu-status（r015、r016）。
+
+### 2026-12-07 #9 nvidia-dgpu-status（feat/dgpu-status-recipe）
+
+- **做了什麼**：`recipes/gpu/nvidia-dgpu-status.toml`（command、read）：從 /sys 讀 NVIDIA 顯示卡的 `runtime_status`（休眠中／醒著），
+  再從 /proc/*/fd 找開著 /dev/nvidia* 的程式。**不呼叫 nvidia-smi**（會叫醒獨顯）。只看得到自己的行程，輸出裡說明。id 用評估標記的 `nvidia-dgpu-status`。
+- **為什麼**：r015、r016 的標記指向它；「誰把獨顯叫醒」和 #8 的省電主題相關。實際跑的時候看到這台的獨顯是醒著的：llama-server、Hyprland、hyprpaper 開著它。
+- **驗證**：eval 24（r015、r016 從「尚未寫、NoMatch」變成 Direct 正確，其他不變）。第一版 r016 判斷選 none（代價 26）：
+  title／summary 只寫「獨顯」沒寫 GPU 與「哪些程式」，改了之後判斷選它；例句沒有用評估原句。pytest 1182 passed；測試實例實際執行過。
+- **下一步**：待辦 4a（執行前整段原理）。
