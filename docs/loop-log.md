@@ -100,6 +100,11 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-07 #65 測試 daemon 的 dry-run（feat/dry-run）
+
+把 #64 的教訓變成結構：`pod-dev serve --dry-run`（design.md §4.7「情境測試的 dry-run」）。實測：音量前後都是 0.35、routing.jsonl 沒有新的行，
+電池這類唯讀查詢照常回真的結果。pytest 1261。**之後的情境測試一律用 `--dry-run`**，loop-log 不用再記「測試寫進 routing.jsonl 的時段」。
+
 ### 2026-12-07 #64 短追問的改寫（feat/followup-rewrite）
 
 **情境**（測試 daemon 22:51–23:00）：電池→那記憶體呢、CPU 溫度→那硬碟呢、音量調到 40%→再小聲一點。

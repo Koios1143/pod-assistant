@@ -281,6 +281,7 @@ def options_for(pending: Pending) -> list[Option]:
 
 
 BUNKER = Option(id="bunker", label="請求地堡支援")
+DRY_RUN_OUTPUT = "（dry-run：沒有執行）\n"
 LIST_LEARNED = re.compile(r"(?:學過|學來|學到|記下|記住)的?(?:作法|做法|指令)|學了哪些")
 FORGET_LEARNED = re.compile(r"(?:忘掉|忘記|刪掉|不要記)(?:剛剛|剛才|上一個|最後一個)?(?:學的|記的)?(?:作法|做法)?\s*(?:第\s*)?(?P<n>\d+)?\s*(?:個)?(?:作法|做法)?[。！]?")
 FORGET_WORDS = ("學的", "記的", "作法", "做法")  # 只說「忘掉」「刪掉」不動作：要有編號或提到學來的作法
@@ -469,6 +470,7 @@ class RouterBrain:
         self._last_route: tuple[str, str | None] | None = None  # 上一句與它直接走的 recipe，給「不對」用
         # 短追問改寫（followup.py）：(上一句, 這一句) → 完整的一句或 None；build 接上本地 4B，測試裡是 None
         self.rewrite_followup: Callable[[str, str], str | None] | None = None
+        self.dry_run = False  # pod-dev serve --dry-run：唯讀照常，會改東西的不執行（情境測試用）
 
 
     async def recall(self, query: str, k: int) -> list[RecipeBase]:
@@ -602,9 +604,13 @@ class RouterBrain:
         if self._send is not None and kind in ("network", "record"):
             await self._send(Indicator(kind=kind, on=on))  # type: ignore[arg-type]
 
-    async def _run(self, cmd: Command, cwd: Path, timeout: float) -> Result:
+    async def _run(self, cmd: Command, cwd: Path, timeout: float, writes: bool = False) -> Result:
+        """writes：這個指令會改東西（風險不是 read、複製到剪貼簿）。dry-run 的 daemon 不執行它們（2026-12-07 #64：
+        情境測試在測試 daemon 上說「音量調到 40%」，真的改了使用者的音量）。"""
         assert self._send is not None
         await self._send(State(pod="working"))
+        if writes and self.dry_run:
+            return Result(0, DRY_RUN_OUTPUT, "")
         return await self.executor.run(cmd, cwd, timeout)
 
 
@@ -860,7 +866,7 @@ class RouterBrain:
         assert offer is not None
         cmd = actions.command(offer.run, scope)
         cwd = base_dir(task.context)
-        result = await self._run(cmd, cwd, DEFAULT_TIMEOUT)
+        result = await self._run(cmd, cwd, DEFAULT_TIMEOUT, writes=offer.run.risk != "read")
         self._log_action(r.id, r.trust, task.query, cmd, cwd, result, offer.run.risk, None)
         if not result.ok:
             self._failure(reply, "say", result)
@@ -912,12 +918,12 @@ class RouterBrain:
         cwd = base_dir(p.task.context)
         result = Result(0, "", "")
         for cmd in p.commands:
-            result = await self._run(cmd, cwd, DEFAULT_TIMEOUT)
+            result = await self._run(cmd, cwd, DEFAULT_TIMEOUT, writes=p.level != "read")
             if p.level != "read":
                 self._log_action(p.task.recipe.id, p.task.recipe.trust, p.task.query, cmd, cwd, result, p.level, p.undo)
             if not result.ok:
                 break
-        if not (result.ok and self._check(p, result, cwd)):
+        if not (result.ok and (self.dry_run and p.level != "read" or self._check(p, result, cwd))):
             self._failure(reply, p.after.on_fail if p.after else "escalate", result)
             return Idle()
         if p.after and p.after.say:
@@ -932,6 +938,8 @@ class RouterBrain:
         self, recipe_id: str, trust: str, query: str, cmd: Command, cwd: Path, result: Result, level: RiskLevel, undo: list[str] | None,
         warnings: tuple[str, ...] = (),
     ) -> None:
+        if self.dry_run:  # 沒有真的執行，不進操作紀錄
+            return
         self.log.append(
             ActionRecord(
                 ts=ActionRecord.now(), recipe=recipe_id, trust=trust, query=query,
@@ -998,7 +1006,7 @@ class RouterBrain:
         if not self.executor.has_command("wl-copy"):
             reply.add("report", "找不到 wl-copy（wl-clipboard 套件），沒辦法複製。")
             return
-        result = await self._run(Argv(("wl-copy", "--", text)), Path.home(), COLLECT_TIMEOUT)
+        result = await self._run(Argv(("wl-copy", "--", text)), Path.home(), COLLECT_TIMEOUT, writes=True)
         if result.ok:
             reply.add("report", "已複製指令。")
         else:
@@ -1010,8 +1018,8 @@ class RouterBrain:
         """執行的就是顯示的 command。trust 一律 draft；Ready 記 risk read，有警告的記 write（不知道它會做什麼，寧可記成會寫入）
         與給使用者看過的警告。"""
         cwd = base_dir(mp.cmd.context)
-        result = await self._run(mp.command, cwd, DEFAULT_TIMEOUT)
         level: RiskLevel = "write" if mp.warnings else "read"
+        result = await self._run(mp.command, cwd, DEFAULT_TIMEOUT, writes=level != "read")
         self._log_action(MODEL_RECIPE_ID, "draft", mp.cmd.query, mp.command, cwd, result, level, None, warnings=mp.warnings)
         if not result.ok:
             self._failure(reply, "say", result)
