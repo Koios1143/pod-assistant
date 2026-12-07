@@ -22,15 +22,19 @@ Scope {
 
     // The UI state machine (design.md §4.7).
     //   active   the dialog box is shown and has the keyboard
+    //   away     the user focused another window: box and Pod stay on top, translucent, and keep
+    //            typing; summon or a click on them brings the keyboard back (pillar 6, proposals.md P2)
     //   docked   the Pod waits in a corner (bottom-right by default); box hidden, conversation kept,
     //            keyboard released
     //   leaving  Esc: the exit clip is playing, then hidden
     //   hidden   nothing on screen; the daemon has dropped the conversation
     property string mode: "hidden"
     readonly property var transitions: ({
-        summon:  { hidden: "active", leaving: "active", docked: "active" },
-        dock:    { active: "docked" },
-        dismiss: { active: "leaving", docked: "leaving" },
+        summon:  { hidden: "active", leaving: "active", docked: "active", away: "active" },
+        blur:    { active: "away" },
+        focus:   { away: "active" },
+        dock:    { active: "docked", away: "docked" },
+        dismiss: { active: "leaving", docked: "leaving", away: "leaving" },
         gone:    { leaving: "hidden" }
     })
     function send(event) {
@@ -41,9 +45,10 @@ Scope {
         mode = next;
         switch (next) {
         case "active":
-            snapshot();
-            if (prev === "docked") resume(); else { spots.reset(); start(); }  // after Esc: default spots
+            if (event === "summon") snapshot();  // a click back from away keeps the summon's context
+            if (prev === "docked" || prev === "away") resume(); else { spots.reset(); start(); }  // after Esc: default spots
             fly.to = 0; fly.restart();
+            if (prev === "away" && event === "summon") takeKeyboard();
             break;
         case "docked":
             Hyprland.refreshMonitors();
@@ -109,7 +114,7 @@ Scope {
     function onSay(t, segs, opts) {
         turn = t; segments = segs; options = opts; optionIndex = 0;
         segIndex = 0; shown = 0; phase = "typing";
-        if (mode === "active") typer.restart();
+        if (mode === "active" || mode === "away") typer.restart();
     }
     // The last segment of a proposal shows its options as soon as it is fully typed: the question
     // stays on screen, so an extra Enter before the options would be redundant.
@@ -180,6 +185,23 @@ Scope {
         onTriggered: if (root.phase === "input") box.focusInput(); else stage.forceActiveFocus()
     }
 
+    // Keyboard: the box has its own OnDemand layer window, so a click on another window takes the
+    // keyboard away, which Qt reports as the box window losing focus (→ away), and a click on the box
+    // gives it back. Hyprland only hands an OnDemand layer the keyboard when it maps (2026-12-07:
+    // switching Exclusive → OnDemand on a mapped window drops focus), so a summon maps it again.
+    property bool remapping: false
+    readonly property bool focused: stage.Window.active
+    onFocusedChanged: {
+        if (focused) send("focus");
+        else if (!remapping) send("blur");
+    }
+    function takeKeyboard() {
+        remapping = true;
+        Qt.callLater(() => { remapping = false; focusTimer.restart(); });
+    }
+    // 1 normally, translucent while away: still readable, clearly not waiting for keys.
+    readonly property real presence: mode === "away" ? 0.6 : 1
+
     PodClient {
         id: client
         onSay: (t, segs, opts) => root.onSay(t, segs, opts)
@@ -213,7 +235,7 @@ Scope {
             break;
         case "release:pressed":
             grab = null;
-            if (mode === "docked") send("summon");
+            if (mode === "docked" || mode === "away") send("summon");
             break;
         case "release:dragging":
         case "cancel:dragging":
@@ -231,6 +253,8 @@ Scope {
         function dock(): void { root.send("dock"); }
         function dismiss(): void { root.send("dismiss"); }
         function uiState(): string { return root.mode; }
+        // Dev only: whether the dialog box holds the keyboard.
+        function hasKeyboard(): bool { return root.focused; }
         // Dev only: send a query as if typed, and show the context that goes with it.
         function debugQuery(text: string): void { if (root.mode === "active" && root.phase === "input") root.submit(text); }
         function contextJson(): string { return JSON.stringify(root.summonContext); }
@@ -258,11 +282,11 @@ Scope {
         anchors { top: true; bottom: true; left: true; right: true }
         exclusionMode: ExclusionMode.Ignore
         WlrLayershell.layer: WlrLayer.Overlay
-        WlrLayershell.keyboardFocus: root.mode === "active" ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+        WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
         WlrLayershell.namespace: "pod-assistant"
-        // Docked, only the Pod takes input, so the rest of the screen works normally. While the Pod is
-        // held, the whole window does, so a fast drag never slips off the body.
-        mask: Region { item: root.mode === "active" || root.grab ? outside : root.mode === "docked" ? podHit : nothing }
+        // Only the Pod takes input here (the box is its own window), so a click anywhere else reaches
+        // that window. While the Pod is held, the whole window does, so a fast drag never slips off the body.
+        mask: Region { item: root.grab ? outside : root.mode === "hidden" || root.mode === "leaving" ? nothing : podHit }
 
         // Above a bottom reserved strip (a bottom bar), so the docked Pod does not sit on it.
         // Hyprland's reserved is [left, top, right, bottom].
@@ -270,58 +294,7 @@ Scope {
 
         Item { id: nothing; width: 0; height: 0 }
 
-        MouseArea {
-            id: outside
-            anchors.fill: parent
-            acceptedButtons: Qt.AllButtons
-            onPressed: mouse => {
-                // A second click on the docked Pod lands here while it flies away; it must not dock again.
-                if (root.mode !== "active" || fly.running) return;
-                if (box.visible && box.contains(mapToItem(box, mouse.x, mouse.y))) { mouse.accepted = false; return; }
-                root.send("dock");
-            }
-        }
-
-        Item {
-            id: stage
-            visible: root.mode !== "hidden"
-            width: Math.min(1100, parent.width - 80); height: parent.height - 40
-            anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 40 }
-            focus: true
-
-            Keys.onEscapePressed: root.send("dismiss")
-            Keys.onPressed: event => {
-                if (root.phase === "input") return;
-                const k = event.key;
-                if (k === Qt.Key_Return || k === Qt.Key_Enter) {
-                    if (root.phase === "options") root.choose(); else root.advance();
-                    event.accepted = true;
-                } else if (root.phase === "options" && k === Qt.Key_Up) {
-                    root.optionIndex = Math.max(0, root.optionIndex - 1); event.accepted = true;
-                } else if (root.phase === "options" && k === Qt.Key_Down) {
-                    root.optionIndex = Math.min(root.options.length - 1, root.optionIndex + 1); event.accepted = true;
-                }
-            }
-
-            DialogBox {
-                id: box
-                opacity: root.mode === "active" ? 1 : 0
-                visible: opacity > 0
-                Behavior on opacity { NumberAnimation { duration: 150 } }
-                anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-                height: Math.max(180, contentHeight)
-                inputMode: root.phase === "input" && root.statusLine === ""
-                busy: root.phase === "busy"
-                statusLine: root.statusLine
-                prefix: root.current ? root.tagNames[root.current.tag] : ""
-                shownText: root.current ? root.current.text.substring(0, root.shown) : ""
-                lineDone: root.lineDone
-                options: root.phase === "options" ? root.options : []
-                optionIndex: root.optionIndex
-                onSubmitted: text => root.submit(text)
-                onEscaped: root.send("dismiss")
-            }
-        }
+        Item { id: outside; anchors.fill: parent }
 
         // Defaults: active at the left of the box, just above it; docked in the bottom-right corner.
         PodSpots {
@@ -329,7 +302,8 @@ Scope {
             area: Qt.size(win.width, win.height)
             body: Qt.size(pod.bodyW, pod.bodyH)
             dockScale: pod.dockScale
-            activeDefault: Qt.point(stage.x + pod.width / 2, stage.y + stage.height - box.height - pod.height / 2)
+            activeDefault: Qt.point((win.width - boxWin.implicitWidth) / 2 + pod.width / 2,
+                                    win.height - boxWin.margins.bottom - boxWin.implicitHeight - pod.height / 2)
             dockedDefault: Qt.point(win.width - margin - pod.bodyW * pod.dockScale / 2,
                                     win.height - win.bottomInset - margin - pod.bodyH * pod.dockScale / 2)
             readonly property real margin: 16
@@ -349,6 +323,8 @@ Scope {
             y: spots.active.y + (spots.docked.y - spots.active.y) * root.flight - height / 2
             scale: 1 - (1 - dockScale) * root.flight
             podState: root.animState
+            opacity: root.presence
+            Behavior on opacity { NumberAnimation { duration: 150 } }
             onGone: root.send("gone")
         }
         Item {
@@ -369,6 +345,60 @@ Scope {
                 onCanceled: root.drag("cancel")
                 // Double-click in active mode puts both spots back. (Docked, the first click already resumes.)
                 onDoubleClicked: if (root.mode === "active" && !fly.running) spots.reset()
+            }
+        }
+    }
+    // The dialog box, in its own layer window so it can hold the keyboard on its own (see takeKeyboard).
+    // Mapped while active or away, and until its fade-out ends; unmapped for one frame to re-take focus.
+    PanelWindow {
+        id: boxWin
+        screen: win.screen
+        visible: (root.mode === "active" || root.mode === "away" || box.opacity > 0) && !root.remapping
+        color: "transparent"
+        anchors.bottom: true
+        margins.bottom: 40
+        implicitWidth: Math.min(1100, win.width - 80)
+        implicitHeight: Math.max(180, box.contentHeight)
+        exclusionMode: ExclusionMode.Ignore
+        WlrLayershell.layer: WlrLayer.Overlay
+        WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
+        WlrLayershell.namespace: "pod-assistant-box"
+
+        Item {
+            id: stage
+            anchors.fill: parent
+            focus: true
+
+            Keys.onEscapePressed: root.send("dismiss")
+            Keys.onPressed: event => {
+                if (root.phase === "input") return;
+                const k = event.key;
+                if (k === Qt.Key_Return || k === Qt.Key_Enter) {
+                    if (root.phase === "options") root.choose(); else root.advance();
+                    event.accepted = true;
+                } else if (root.phase === "options" && k === Qt.Key_Up) {
+                    root.optionIndex = Math.max(0, root.optionIndex - 1); event.accepted = true;
+                } else if (root.phase === "options" && k === Qt.Key_Down) {
+                    root.optionIndex = Math.min(root.options.length - 1, root.optionIndex + 1); event.accepted = true;
+                }
+            }
+
+            DialogBox {
+                id: box
+                opacity: root.mode === "active" || root.mode === "away" ? root.presence : 0
+                visible: opacity > 0
+                Behavior on opacity { NumberAnimation { duration: 150 } }
+                anchors.fill: parent
+                inputMode: root.phase === "input" && root.statusLine === ""
+                busy: root.phase === "busy"
+                statusLine: root.statusLine
+                prefix: root.current ? root.tagNames[root.current.tag] : ""
+                shownText: root.current ? root.current.text.substring(0, root.shown) : ""
+                lineDone: root.lineDone
+                options: root.phase === "options" ? root.options : []
+                optionIndex: root.optionIndex
+                onSubmitted: text => root.submit(text)
+                onEscaped: root.send("dismiss")
             }
         }
     }
