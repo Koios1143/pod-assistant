@@ -555,3 +555,15 @@ def test_chat_keeps_its_only_segment_and_answers_keep_their_numbers():
     answer = {"kind": "answer", "say": [{"tag": "report", "text": "電量 82%。"}, {"tag": "report", "text": "還能用 3 小時。"}]}
     assert len(fb.parse_reply(json.dumps(alone, ensure_ascii=False)).say) == 1  # 不換成固定台詞
     assert len(fb.parse_reply(json.dumps(answer, ensure_ascii=False)).say) == 2
+
+
+@pytest.mark.asyncio
+async def test_a_long_explanation_opens_in_a_document_panel(tmp_path):
+    from pod_assistant.protocol import Panel
+    long = "快照與原始資料共享區塊，改動時才複製。" * 20
+    h = harness(tmp_path, FakeServer({"kind": "answer", "say": [{"tag": "report", "text": "是 COW 的複本。"}], "explain": long}))
+    say = say_of(await h.query("什麼是 btrfs 快照"))
+    msgs = await h.choose(say.turn, "explain")
+    [panel] = [m for m in msgs if isinstance(m, Panel)]
+    assert panel.kind == "document" and long[:50] in panel.content
+    assert texts(say_of(msgs)) == ["report:解說比較長，開在旁邊的面板裡（可以捲動、選取複製；Esc 關閉）。"]

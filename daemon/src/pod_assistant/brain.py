@@ -267,6 +267,9 @@ def options_for(pending: Pending) -> list[Option]:
 
 
 BUNKER = Option(id="bunker", label="請求地堡支援")
+# ▸ 解說 超過這麼多字就開在文件面板：對話框一段最多 8 行（約 300 字），原理加參數多半在這以內
+EXPLAIN_IN_BOX = 360
+EXPLAIN_IN_PANEL = "解說比較長，開在旁邊的面板裡（可以捲動、選取複製；Esc 關閉）。"
 BUNKER_DRAFT = "要送給地堡的內容在旁邊的視窗，已遮蔽個人資料，可以再修改；在那裡按「送出」才會連線。"
 
 
@@ -705,8 +708,7 @@ class RouterBrain:
                     reply.add("report", "已取消。")
                     return Idle()
                 if option == "explain":
-                    for line in explain_lines(p.explain, p.commands, include_concept=True, show_command=False):
-                        reply.add("report", line)
+                    await self._explain(turn, reply, explain_lines(p.explain, p.commands, include_concept=True, show_command=False))
                     reply.add("proposal", "是否執行？")
                     return AwaitingChoice(turn, replace(p, explained=True))
                 if option == "run":
@@ -744,8 +746,7 @@ class RouterBrain:
                 return None
             case AnswerNote(explain=explain, commands=commands):
                 if option == "explain":
-                    for line in explain_lines(explain, commands, include_concept=True):
-                        reply.add("report", line)
+                    await self._explain(turn, reply, explain_lines(explain, commands, include_concept=True))
                     return Idle()
                 if option == "ok":
                     return Idle()
@@ -772,6 +773,16 @@ class RouterBrain:
         reply.add("proposal", f"要{offer.label}嗎？")
         return AwaitingChoice(turn, Proposal(task, cmds, offer.run.risk, explain=r.explain))
 
+
+    async def _explain(self, turn: str, reply: Reply, lines: list[str]) -> None:
+        """▸ 解說 的內容。長的（模型寫的幾百字、長的指令）開在文件面板（design.md §4.8：可以捲動、選取複製），
+        對話框只說一句；短的照舊一段一段說。"""
+        if sum(len(line) for line in lines) <= EXPLAIN_IN_BOX or self._send is None:
+            for line in lines:
+                reply.add("report", line)
+            return
+        await self._send(Panel(id=f"{turn}-explain", kind="document", title="解說", content="\n\n".join(lines)))
+        reply.add("report", EXPLAIN_IN_PANEL)
 
     async def _run_offer(self, reply: Reply, task: Task, r: AnswerRecipe, scope: Scope) -> TaskState:
         """「大聲一點」：直接要它做，就做，再順便說快捷鍵（design.md §4.5「要求就做」）。"""
@@ -872,8 +883,7 @@ class RouterBrain:
                 return Idle()
             case "explain":
                 full = mp.command if isinstance(mp, ModelProposal) else Shell(mp.cmd.text)
-                for line in explain_lines(mp.cmd.explain, (full,), include_concept=True):
-                    reply.add("report", line)
+                await self._explain(turn, reply, explain_lines(mp.cmd.explain, (full,), include_concept=True))
                 if isinstance(mp, ModelProposal):
                     reply.add("proposal", "是否執行？")
                 return AwaitingChoice(turn, replace(mp, explained=True))
