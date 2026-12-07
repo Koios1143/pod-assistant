@@ -544,6 +544,7 @@ def test_a_lone_question_and_chat_keep_their_question():
 @pytest.mark.parametrize("claim", [
     "環境溫度正常，系統執行穩定。", "電量 82%，磁碟空間充足。", "螢幕亮度已調高 5%。", "心率與電流負載在正常範圍內。",
     "系統已進入低功耗模式，螢幕將在 10 分鐘後熄滅。", "夜已深，螢幕漸暗，系統進入節能模式。", "任務暫存，狀態為「暫停中」。",
+    "在，已偵測到使用者語音訊號。", "環境已重新建立連線。", "笑點已傳遞，系統未過熱。",
 ])
 def test_chat_drops_made_up_machine_state_and_actions(claim):
     """2026-12-07 #48：閒聊時 Pod 不知道電腦的狀態，也沒有做任何事；這些段落都是編的。"""

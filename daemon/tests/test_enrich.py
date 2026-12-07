@@ -198,3 +198,9 @@ def test_taiwan_text_keeps_line_breaks_and_taiwanese_words():
 ])
 def test_mainland_terms_s2twp_misses(text, taiwan):
     assert enrich.taiwan_text(text) == taiwan
+
+
+@pytest.mark.parametrize("text", ["還是只想要一句話", "還是只要一句", "就是只有這樣"])
+def test_shi_zhi_is_not_turned_into_the_measure_word(text):
+    """2026-12-08 #83：s2twp 把「還是只想要」轉成「還是隻想要」。"""
+    assert enrich.taiwan_text(text) == text
