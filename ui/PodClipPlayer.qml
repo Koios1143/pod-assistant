@@ -46,7 +46,12 @@ Item {
         else mix.weight = 1;
     }
     function playState() { play(clips[podState] ? podState : "idle", null, blendMs) }
-    function playOnce(name) { play(name, events[name], events[name].blendMs) }
+    // A skin may leave out any clip but idle (ui/skins/README.md): a missing one-shot is skipped,
+    // and a missing exit still reports finished so the Pod can leave.
+    function playOnce(name) {
+        if (clips[name]) play(name, events[name], events[name].blendMs);
+        else if (events[name].hold) finished(name);
+    }
 
     onPodStateChanged: if (event === null) playState()
     Component.onCompleted: play(clips[podState] ? podState : "idle", null, 0)
