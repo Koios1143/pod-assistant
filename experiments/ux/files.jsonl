@@ -8,3 +8,6 @@
 {"id": "f08", "query": "硬碟還剩多少空間", "intent": "fact", "expect": "disk-usage"}
 {"id": "f09", "query": "幫我找昨天下載的 pdf", "intent": "fact", "expect": "recent-downloads", "note": "#53：模型 find -mtime -1 照實說沒有；使用者要的是最近那個"}
 {"id": "f10", "query": "我剛下載的檔案放哪了", "intent": "fact", "expect": "recent-downloads"}
+{"id": "f97a", "query": "把兩個 pdf 合併", "intent": "do", "expect": "none", "note": "#97：tldr gs 問 output.pdf；之前接著的「1 美元等於幾台幣」被當成檔名吃掉（之後兩個問題都不見），現在問句會放下問題"}
+{"id": "f97b", "query": "123 乘以 456 是多少", "intent": "fact", "expect": "none", "note": "答對 56088 但 5.8 秒；可以規則層直接算"}
+{"id": "f97c", "query": "翻譯 good morning", "intent": "chat", "expect": "none", "note": "「早上好」（大陸用語，台灣說早安）"}

@@ -38,6 +38,7 @@ from .recipe import (
     AskStep,
     CollectStep,
     CommandRecipe,
+    EnumSlot,
     EscalateStep,
     ExistsCheck,
     Explain,
@@ -61,6 +62,7 @@ from .template import Scope, Unbound, render_argv, render_regex, render_text
 
 Send = Callable[[ServerMessage], Awaitable[None]]
 
+SLOT_QUESTION = re.compile(r"[？?]$|(?:嗎|呢)$|多少|幾(?:點|號|個|度|歲|塊|元|公|英|台)|是什麼|怎麼|為什麼|哪(?:個|裡|些|一)")
 INTERPRET_LINES = 40  # interpret：沒有 trim 的變數只給模型最後幾行
 NO_LLM = "這一步本來會交給本地模型處理，但本地模型還沒有接上這個功能。"
 MODEL_EXPLAIN = "（以下由本地模型撰寫，未經確認）"
@@ -809,7 +811,12 @@ class RouterBrain:
     def _answers(self, st: AwaitingSlot, text: str) -> bool:
         """有效的值、取消，或可能是打錯的值都算回答；明顯不是的（問路徑卻收到一句沒有路徑的話）就放下這個問題。"""
         slot = st.task.recipe.slots[st.slot]
-        if text.strip().lower() in CANCEL_WORDS or not isinstance(parse_value(slot, text, base_dir(st.task.context)), Invalid):
+        if text.strip().lower() in CANCEL_WORDS:
+            return True
+        # 問句不是參數的值（2026-12-08 #97：tldr 的 gs 問「output.pdf」，接著的「1 美元等於幾台幣」被當成檔名吃掉）
+        if SLOT_QUESTION.search(text.strip()) and not (isinstance(slot, EnumSlot) and slot.choices and text.strip() in slot.choices):
+            return False
+        if not isinstance(parse_value(slot, text, base_dir(st.task.context)), Invalid):
             return True
         return could_be_answer(slot, text, base_dir(st.task.context))
 
