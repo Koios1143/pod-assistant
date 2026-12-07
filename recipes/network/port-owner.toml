@@ -1,0 +1,47 @@
+schema  = 1
+id      = "port-owner"
+kind    = "command"
+title   = "哪個程式在用這個 port"
+summary = "查某個 TCP／UDP port 被哪個程式佔用（在聽連線）"
+tags    = ["network", "port", "process", "status"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "port 3000 被誰佔走了",
+  "哪個程式在聽 5432",
+  "這個 port 已經被使用了是誰在用",
+  "查一下 443 port 是哪個服務",
+  "address already in use 是誰佔的",
+  "which process is listening on port 8000",
+]
+keywords = ["port", "埠", "佔用", "listen", "ss", "address already in use"]
+negative = [
+  "我的 IP 是多少",
+  "網路是不是斷了",
+]
+
+[slots.port]
+type     = "int"
+required = true
+ask      = "哪一個 port？"
+
+[run]
+shell = "p={port}; out=$(LC_ALL=C ss -H -tulpn \"sport = :$p\" 2>/dev/null); if [ -z \"$out\" ]; then echo \"沒有程式在聽 port $p。\"; exit 0; fi; printf '%s\\n' \"$out\" | awk -v p=\"$p\" '{proto=$1; addr=$5; prog=\"\"; if (match($0, /users:\\(\\(\"[^\"]*\",pid=[0-9]+/)) {s=substr($0, RSTART+9, RLENGTH-9); split(s, a, \"\\\",pid=\"); prog=a[1] \"（PID \" a[2] \"）\"} if (prog == \"\") prog=\"看不到是哪個程式（root 或別的使用者的服務；sudo ss -tulpn 才看得到）\"; printf \"%s %s：%s\\n\", proto, addr, prog}'"
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+程式要接收連線時會「聽」一個 port；同一個 port 同時只能有一個程式聽（所以會出現 address already in use）。
+ss 的 -t／-u 是 TCP／UDP，-l 只列在聽的，-p 顯示程式，-n 不把 port 換成服務名稱。
+別的使用者（包括 root）的程式，一般使用者看不到是誰，要 sudo。"""
+args = { "-H" = "不印標題列", "-tulpn" = "TCP、UDP、只列在聽的、顯示程式、數字格式", "sport = :" = "只看這個本機 port" }
+alternatives = [
+  { tool = "lsof -i :8080", when = "想同時看連進來的連線時" },
+]
+see_also = ["man:ss(8)"]
