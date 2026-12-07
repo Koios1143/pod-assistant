@@ -675,3 +675,10 @@ def test_no_labelled_local_or_knowledge_sentence_is_taken_as_life():
     from pathlib import Path
     rows = [json.loads(line) for line in (Path(__file__).resolve().parents[2] / "eval" / "route-kind.jsonl").read_text(encoding="utf-8").splitlines() if line.strip()]
     assert not [r["query"] for r in rows if r["kind"] != "chat" and fb.looks_like_life(r["query"])]
+
+
+def test_no_labelled_chat_sentence_is_taken_as_realtime():
+    from pathlib import Path
+    rows = [json.loads(line) for line in (Path(__file__).resolve().parents[2] / "eval" / "route-kind.jsonl").read_text(encoding="utf-8").splitlines() if line.strip()]
+    assert not [r["query"] for r in rows if r["kind"] == "chat" and fb.looks_like_realtime(r["query"])]
+    assert fb.looks_like_realtime("今天有什麼新聞") and fb.looks_like_realtime("台積電股價多少") and not fb.looks_like_realtime("我好累")

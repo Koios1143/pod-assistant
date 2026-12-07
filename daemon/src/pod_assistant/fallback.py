@@ -413,6 +413,15 @@ def looks_like_life(text: str) -> bool:
     return len(t) <= 16 and LIFE_WORDS.search(t) is not None and TECH_WORDS.search(t) is None and not re.search(r"[？?]|怎麼|如何|幫我|提醒", t)
 
 
+# 反過來：問即時的資訊（「今天有什麼新聞」）常被判成 chat，閒聊沒有工具，只會說「Pod 沒有即時新聞資料」（#117）。
+# 天氣、下雨不放：eval/route-kind.jsonl 的「台北明天會下雨嗎」標成 chat；這份清單在那份資料上不改到任何一句
+REALTIME_WORDS = re.compile(r"新聞|頭條|股價|股市|匯率|油價|比分|賽程|票房|最新消息")
+
+
+def looks_like_realtime(text: str) -> bool:
+    return REALTIME_WORDS.search(text) is not None
+
+
 class FallbackLeg:
     """daemon 用的 fallback：失敗時回 FallbackFailure，之後 retry_after 秒內不再呼叫（同 judge.JudgeLeg）。
 
@@ -460,6 +469,8 @@ class FallbackLeg:
         route = await tools.classify(query, history)
         if route != "chat" and looks_like_life(query):
             route = "chat"  # 分類提示改了會讓別的句子變差（#84），所以在分類之後檢查（#111）
+        elif route == "chat" and looks_like_realtime(query):
+            route = "knowledge"
         if route != "chat":
             advice = await tools.advise(query, context, references, history, route)
         else:
