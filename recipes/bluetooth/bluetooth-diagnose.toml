@@ -1,0 +1,152 @@
+schema  = 1
+id      = "bluetooth-diagnose"
+kind    = "playbook"
+title   = "藍牙連線診斷"
+summary = "藍牙耳機、滑鼠連不上時，依序檢查服務、開關、電源、配對與最近的錯誤"
+tags    = ["bluetooth", "diagnose"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "藍牙耳機連不上",
+  "藍牙滑鼠一直斷線",
+  "耳機配對了但是連不起來",
+  "藍牙找不到我的耳機",
+  "bluetooth headphones won't connect",
+]
+keywords = ["藍牙", "bluetooth", "連不上", "斷線", "配對"]
+
+[requires]
+cmd = ["bluetoothctl", "rfkill", "systemctl", "journalctl"]
+pkg = ["bluez-utils"]
+
+[risk]
+level = "read"        # 收集階段；各 fix 自帶風險等級
+
+# ── 收集與規則（全部唯讀、不用 LLM） ──────────────
+
+[[steps]]
+do   = "collect"
+var  = "service"
+argv = ["systemctl", "is-active", "bluetooth.service"]
+
+[[steps]]
+do = "rule"
+cases = [
+  { var = "service", match = "^active", negate = true, goto = "service_down" },
+]
+
+[[steps]]
+do   = "collect"
+var  = "rfkill"
+argv = ["rfkill", "list", "bluetooth"]
+
+[[steps]]
+do = "rule"
+cases = [
+  { var = "rfkill", match = "Hard blocked: yes", goto = "hard_blocked" },
+  { var = "rfkill", match = "Soft blocked: yes", goto = "soft_blocked" },
+]
+
+[[steps]]
+do   = "collect"
+var  = "controller"
+argv = ["timeout", "5", "bluetoothctl", "show"]
+
+[[steps]]
+do = "rule"
+cases = [
+  { var = "controller", match = "Powered: yes", negate = true, goto = "powered_off" },
+]
+
+[[steps]]
+do   = "collect"
+var  = "paired"
+argv = ["timeout", "5", "bluetoothctl", "devices", "Paired"]
+
+[[steps]]
+do   = "collect"
+var  = "bt_log"
+argv = ["journalctl", "-u", "bluetooth", "--since", "-15min", "--no-pager", "-o", "short-iso"]
+trim = { grep = "(?i)error|fail|refused|profile|a2dp|hfp|timeout", context = 0, dedupe = true, tail = 40, max_tokens = 800 }
+
+[[steps]]
+do = "rule"
+cases = [
+  { var = "paired", match = "Device ", negate = true, goto = "none_paired" },
+  { var = "bt_log", match = "(?i)Protocol not available|a2dp-sink profile connect failed|br-connection-profile-unavailable", goto = "audio_profile" },
+  { var = "bt_log", match = "(?i)Page Timeout|Host is down|br-connection-page-timeout", goto = "device_unreachable" },
+  # 上面都沒命中：說檢查過什麼、接下來試什麼（#77：原本走到 interpret，回「本地模型還沒有接上」就結束，使用者不知道下一步）
+  { var = "paired", match = "Device ", goto = "checked_ok" },
+]
+
+# ── 規則都沒命中：交給本地 LLM ────────────────────
+
+[[steps]]
+do     = "interpret"
+model  = "thinking"
+inputs = ["controller", "paired", "bt_log"]
+focus  = "使用者的藍牙裝置連不上。找出最可能的原因，並提出下一步。"
+
+[[steps]]
+do = "escalate"
+
+# ── 結論 ─────────────────────────────────────────
+
+[conclusions.service_down]
+say = [
+  { tag = "alert",    text = "藍牙服務（bluetooth.service）沒有在跑，所以什麼都連不上。" },
+  { tag = "proposal", text = "啟動它需要 root：sudo systemctl enable --now bluetooth（Pod 不代為執行）。" },
+]
+
+[conclusions.hard_blocked]
+say = [
+  { tag = "alert",    text = "藍牙被硬體開關關掉了（Hard blocked），軟體指令解不開。" },
+  { tag = "proposal", text = "檢查飛航模式鍵（通常是 Fn ＋某個 F 鍵）或 BIOS 裡的無線設定。" },
+]
+
+[conclusions.soft_blocked]
+say = [
+  { tag = "report",   text = "藍牙被軟體封鎖了（Soft blocked），常見於開過飛航模式。" },
+  { tag = "proposal", text = "說「打開藍牙」就會解除封鎖並打開。" },
+]
+
+[conclusions.powered_off]
+say = [
+  { tag = "report",   text = "藍牙控制器現在是關著的（Powered: no）。" },
+  { tag = "proposal", text = "說「打開藍牙」就會打開。" },
+]
+
+[conclusions.none_paired]
+say = [
+  { tag = "report",   text = "藍牙開著，但沒有任何配對過的裝置。" },
+  { tag = "proposal", text = "讓耳機進入配對模式（通常長按電源鍵到燈號閃爍），再用 bluetoothctl 的 scan on → pair 位址 → connect 位址，或 blueman-manager 配對。" },
+]
+
+[conclusions.audio_profile]
+say = [
+  { tag = "report",   text = "裝置有回應，但音訊的連線設定（A2DP）建立失敗：通常是音訊系統沒有藍牙支援。" },
+  { tag = "proposal", text = "確認有裝 pipewire-audio（PipeWire 的藍牙音訊模組）並重新登入；裝套件需要 root，Pod 不代為執行。" },
+]
+
+[conclusions.device_unreachable]
+say = [
+  { tag = "report",   text = "電腦找得到配對紀錄，但叫不到裝置（Page Timeout）：耳機可能沒開、沒電、太遠，或正連在手機上。" },
+  { tag = "proposal", text = "先把耳機從手機斷開、確認有電，再試一次連線。" },
+]
+
+[conclusions.checked_ok]
+say = [
+  { tag = "report",   text = "檢查過：藍牙服務在跑、沒有被封鎖、控制器開著、有配對過的裝置，最近 15 分鐘的紀錄裡也沒有比對到已知的連線錯誤。" },
+  { tag = "proposal", text = "最常見的是耳機正連在手機上，或沒進入可連線狀態：先從手機斷開，再說「我的藍牙耳機有連上嗎」看狀態。" },
+  { tag = "proposal", text = "還是不行就重新配對：bluetoothctl remove 位址，讓耳機進入配對模式後 pair、connect。" },
+]
+
+[explain]
+concept = """
+藍牙要連得上，依序要：bluetooth 服務在跑、沒有被 rfkill 封鎖、控制器的電源打開、裝置配對過、裝置在範圍內而且沒有連在別的設備上。
+耳機另外需要音訊系統的藍牙支援（PipeWire 的 bluez5 模組）。"""
+see_also = ["archwiki:Bluetooth", "archwiki:Bluetooth headset"]
