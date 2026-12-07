@@ -1,9 +1,9 @@
-{"id": "w01", "query": "明天天氣如何", "intent": "fact", "expect": null, "note": "網路搜尋；使用者沒說地點，模型自己寫台北（2026-12-07）"}
-{"id": "w02", "query": "Linux 最新的穩定版 kernel 是哪一版", "intent": "fact", "expect": null, "note": "網路搜尋；曾寫出「截至 2024 年」"}
-{"id": "w03", "query": "rust 最新版本是多少", "intent": "fact", "expect": null, "note": "曾被判斷成 tldr/rkhunter/display-version"}
-{"id": "w04", "query": "firefox 最新版本是多少", "intent": "fact", "expect": null, "note": "曾被判斷成 tldr/fc-cache/display-version"}
-{"id": "w05", "query": "什麼是 Wayland", "intent": "fact", "expect": null}
-{"id": "w06", "query": "今天幾號", "intent": "fact", "expect": null}
+{"id": "w01", "query": "明天天氣如何", "intent": "fact", "expect": "none", "note": "網路搜尋；使用者沒說地點，模型自己寫台北（2026-12-07）"}
+{"id": "w02", "query": "Linux 最新的穩定版 kernel 是哪一版", "intent": "fact", "expect": "none", "note": "網路搜尋；曾寫出「截至 2024 年」"}
+{"id": "w03", "query": "rust 最新版本是多少", "intent": "fact", "expect": "none", "note": "曾被判斷成 tldr/rkhunter/display-version"}
+{"id": "w04", "query": "firefox 最新版本是多少", "intent": "fact", "expect": "none", "note": "曾被判斷成 tldr/fc-cache/display-version"}
+{"id": "w05", "query": "什麼是 Wayland", "intent": "fact", "expect": "none"}
+{"id": "w06", "query": "今天幾號", "intent": "fact", "expect": "none"}
 {"id": "w07", "query": "螢幕太亮了", "intent": "do", "expect": "hyprland-bind/brightness-down"}
-{"id": "w08", "query": "台北明天會下雨嗎", "intent": "fact", "expect": null, "note": "weather plugin；明天的日期要對"}
-{"id": "w09", "query": "新竹今天要帶傘嗎", "intent": "fact", "expect": null}
+{"id": "w08", "query": "台北明天會下雨嗎", "intent": "fact", "expect": "none", "note": "weather plugin；明天的日期要對"}
+{"id": "w09", "query": "新竹今天要帶傘嗎", "intent": "fact", "expect": "none"}
