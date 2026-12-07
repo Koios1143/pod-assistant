@@ -14,7 +14,6 @@ examples = [
   "剪貼簿裡的圖片幫我存成 png",
   "剛剛截的圖幫我存起來",
   "把複製的圖片存下來",
-  "截圖存成檔案",
   "剪貼簿的圖存到圖片資料夾",
   "save the clipboard image to a file",
 ]
