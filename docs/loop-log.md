@@ -110,6 +110,12 @@ answer 不會這樣（原理只在 ▸ 解說）。
 **驗證**：eval 7，r008「WiFi 密碼是多少」的判斷改選這份（原本選 tldr 的 nmcli）；情境回歸（--rules）69 句**全部通過**；
 dry-run：提案 → 取消（沒有顯示密碼）；「怎麼改 wifi 密碼」不接；pytest 1428。
 
+**#106 的修正（fix/wifi-password-eval）**：合併後 eval 是 **10**（r006「csie 的網路一直斷」被判斷改選 connection-status），我的指令串只印出數字沒有擋下來就 push 了。
+原因：第一次量到 7 時，新 recipe 的 embedding 還沒算（daemon 重啟後才在背景補上），語意路沒有它；補上之後它進了 r006 的候選前三。
+例句、title、summary 的「無線網路」「連線」拿掉，`pod-dev index build` 之後重量 → 7、逐句除了 r008 變好以外都一樣、情境回歸 0 句錯。
+**教訓**：加或改 recipe 之後先 `pod-dev index build` 再量 eval；驗證時把總代價當條件檢查（`cost=…`），不要只印出來。
+
+
 ### 2026-12-08 #105 「你會做什麼」（feat/pod-help）
 
 **情境**：這幾十輪加了很多能力（提醒、算術、換算、桌布、亮度、音量、藍牙、port…），使用者不會知道；#83 的閒聊量測裡「你會做什麼」→
