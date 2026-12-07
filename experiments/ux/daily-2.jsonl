@@ -2,3 +2,8 @@
 {"id": "d202", "query": "幫我開計算機", "intent": "do", "expect": "none", "note": "#116 走 hyprland 的啟動器計算機快捷鍵，可以"}
 {"id": "d203", "query": "有沒有什麼服務啟動失敗", "intent": "fact", "expect": "none", "note": "#116 0.1 秒，可以"}
 {"id": "d204", "query": "那 swap 呢", "intent": "fact", "expect": "none", "note": "#116 追問：整份記憶體報告再印一次（swap 在第二行），可以接受"}
+{"id": "d205", "query": "今天有什麼新聞", "intent": "realtime", "expect": "none", "note": "#117 分類判 chat，回「Pod 沒有即時新聞資料」；改成即時詞覆寫到 knowledge，會查網路"}
+{"id": "d206", "query": "美金匯率多少", "intent": "realtime", "expect": "none", "note": "#117"}
+{"id": "d207", "query": "怎麼查某個指令是哪個套件裝的", "intent": "howto", "expect": "none", "note": "#117 看到的：模型答 pacman -Qs $(which x)，錯，應該是 pacman -Qo；10.9 秒"}
+{"id": "d208", "query": "python 的 venv 怎麼建", "intent": "howto", "expect": "none", "note": "#117 看到的：模型說 venv 有 --python（那是 virtualenv 的）"}
+{"id": "d209", "query": "我好累", "intent": "chat", "expect": "none", "note": "#117 回「需要什麼幫助？」很乾；閒聊語氣在「需要使用者再確認」"}
