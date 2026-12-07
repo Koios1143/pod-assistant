@@ -40,3 +40,13 @@ async def test_the_rule_runs_the_recipe_with_the_port(tmp_path):
     h = Harness(tmp_path, FakeExecutor({"ss": "tcp LISTEN 0 4096 127.0.0.1:8080 0.0.0.0:* users:((\"llama-swap\",pid=1,fd=3))"}), DIRECT, texts=[PORT_OWNER])
     say = say_of(await h.query("誰在用 8080 port"))
     assert h.executor.calls == [["ss", "-H", "-tulpn", "sport = :8080"]] and "llama-swap" in " ".join(texts(say))
+
+
+@pytest.mark.parametrize("text, recipe", [
+    ("電腦好卡", "top-processes"), ("電腦變慢了怎麼辦", "top-processes"), ("筆電現在很燙嗎", "temperatures"), ("CPU 好熱", "temperatures"),
+    ("wifi 訊號強嗎", "network/connection-status"),
+    ("熱水壺很燙嗎", None), ("這個網頁好卡", None), ("卡住了", None), ("wifi 密碼", None),
+])
+def test_phrase_rules(text, recipe):
+    hit = rules.match(text)
+    assert (hit.recipe if hit else None) == recipe

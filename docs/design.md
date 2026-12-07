@@ -420,7 +420,7 @@ active 或 away 時按 **Ctrl+L**（或 `qs -p ui ipc call pod log`）開關一�
 ### 規則層的直接路由（2026-12-07 #71）
 
 句型固定、召回卻常抓不到的要求，用 `rules.py` 的正規表示式直接交給一份 recipe 並帶上 slot（目前：「誰在用 8080 port」→ port-owner）。
-規則只選 recipe 與 slot，之後照常走 recipe（風險、確認不變）。用在加例句會讓別的說法掉出去的時候（#29、#68、#71 都遇過 BM25 漂移）。
+規則只選 recipe 與 slot，之後照常走 recipe（風險、確認不變）。另外有一張常見說法的對照表（`rules.PHRASES`，#95：電腦好卡、筆電很燙、wifi 訊號）。用在加例句會讓別的說法掉出去的時候（#29、#68、#71 都遇過 BM25 漂移）。
 
 ### context 預算
 
