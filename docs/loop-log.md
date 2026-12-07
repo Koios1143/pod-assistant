@@ -100,6 +100,21 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-07 #57 Hyprland 設定檔在哪、怎麼改快捷鍵（feat/hyprland-config-answer）
+
+**情境**（測試 daemon 22:22–22:35；`experiments/ux/settings.jsonl`）：輸入法怎麼切換、螢幕不要自動關、夜間模式、換桌布、Hyprland 設定檔在哪、那怎麼改快捷鍵。
+
+**最糟的**：「那怎麼改快捷鍵」→ 提案 `echo 'bind = Super+Shift+L, …' >> ~/.config/hypr/hyprland.lua`：舊的 hyprland.conf 語法寫進 Lua 設定檔（4 個警告、要確認，但會寫壞設定）。
+「Hyprland 的設定檔在哪」→ tldr 的 `hyprctl reload`。
+
+**做了**：Hyprland 匯入多產生 `hyprland-bind/config`：設定檔位置、快捷鍵在第幾行、從使用者設定檔拿一行 `hl.bind(...)` 當寫法範例、提醒是 Lua 寫法、offer 用預設程式打開。
+三種說法 Direct 正確；eval 7。
+
+**其他看到的**（下一步）
+- 「怎麼讓螢幕不要自動關掉」→ `hyprctl keyword monitor 'eDP-1,timeout 3600'`（編的）。要看這台用什麼管閒置（hypridle？），寫 curated
+- 「輸入法怎麼切換」→ 說 Shift+Space；fcitx5 的切換鍵在 ~/.config/fcitx5/config（TriggerKeys），可以讀出來
+- 「怎麼換桌布」→ `hyprpaper`（要看這台用哪個桌布程式）
+
 ### 2026-12-07 #56 情境端到端；判斷的附註（feat/judge-note）
 
 **情境**（測試 daemon＋測試 UI，22:18–22:25）：假的 pod-summon 回傳 scratchpad 裡的 `期中報告.docx` 當選取的檔案，「把這個轉成 pdf」。
