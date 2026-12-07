@@ -100,6 +100,22 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-07 #44 結尾的反問；常見狀態問題的 curated recipe（feat/drop-offer-questions、feat/status-recipes-2）
+
+**情境**（測試 daemon 21:20–21:35；`experiments/ux/status.jsonl`）：kernel、開藍牙、音量 30%、最近裝的套件、Hyprland 開機自動開 firefox、記憶體夠不夠、下載資料夾最大的檔案。
+
+**做了**
+- 回答之後順口的反問（「是否需要…？」「這台電腦目前裝的是哪一版？」）在前面已經回答時拿掉（`fallback.without_trailing_offer`）；單獨的提問、要資訊的反問、閒聊不動
+- 模型答錯的三種常見問題寫成 curated：`memory-status`（模型把 free 欄 1.3 GB 當成可用，實際 available 13 GB）、
+  `pacman-recent`（模型答「pacman -Qs 無輸出」）、`bluetooth-on`／`bluetooth-off`（模型提 `bluetoothctl connect <MAC地址>`）。
+  eval 7；status.jsonl 7 句都 Direct 正確
+
+**下一步**
+- 「音量調到 30%」：模型的 `wpctl set-volume @DEFAULT_AUDIO_SINK@ 30%` 是對的，但有 1 個警告要多確認一次 → 看是哪個警告；或寫 curated（int slot）
+- 「下載資料夾最大的檔案」：工具模式已經查到答案，又 propose 一條有 3 個警告的指令（FINAL 寫了「查到的用 answer」，4B 不守）→ 程式化：
+  propose 的指令和這一句成功跑過的 run_readonly 相同或答案已經出現時，改成 answer
+- 「Hyprland 開機自動開 firefox」：這台的瀏覽器是 zen-browser；模型只看 firefox 有沒有裝。回答時可以提「這台裝的瀏覽器」（facts）
+
 ### 2026-12-07 #43 閒置的 Pod UI 一直重畫；唯讀輸出的客套（fix/idle-redraw、feat/read-output-plain）
 
 **情境**（測試 daemon 21:09–21:30；`experiments/ux/everyday.jsonl`）：帶傘、最新 kernel、btrfs 快照、硬碟空間、錄螢幕、pipewire vs pulseaudio、
