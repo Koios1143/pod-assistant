@@ -1,0 +1,55 @@
+schema  = 1
+id      = "volume-set"
+kind    = "command"
+title   = "把音量調到指定的大小"
+summary = "把目前的喇叭或耳機的音量設成百分之幾（PipeWire 的 wpctl）"
+tags    = ["audio", "volume", "pipewire"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "音量調到 30%",
+  "聲音轉到 70",
+  "把音量設成一半",
+  "音量 20 就好",
+  "喇叭音量開到 40",
+  "耳機音量開到 25",
+  "set volume to 40 percent",
+]
+keywords = ["音量", "聲音", "volume", "大聲", "小聲"]
+negative = [
+  "耳機接上去沒聲音",
+  "靜音",
+]
+
+[requires]
+cmd = ["wpctl"]
+pkg = ["wireplumber"]
+
+[slots.level]
+type     = "int"
+required = true
+ask      = "要調到百分之幾？（0–100）"
+
+[run]
+argv = ["wpctl", "set-volume", "--limit", "1.0", "@DEFAULT_AUDIO_SINK@", "{level}%"]
+
+[risk]
+level = "write"
+confirm = "never"   # 可逆、無害，像按音量鍵；slot 值來自模型時規則仍會確認（schema §5）
+
+[after]
+say = [{ tag = "report", text = "音量已調到 {level}%。" }]
+
+[explain]
+concept = """
+PipeWire 是這台的音訊系統，WirePlumber 管理裝置；wpctl 是它的命令列工具。
+@DEFAULT_AUDIO_SINK@ 代表目前預設的輸出（喇叭或耳機），換了耳機就跟著換。"""
+args = { "--limit" = "最大不超過 1.0（100%），避免打錯數字把聲音開到爆音", "set-volume" = "設定音量；寫 30% 或 0.3 都可以" }
+alternatives = [
+  { tool = "pavucontrol", when = "想用視窗介面分別調每個程式的音量時（有裝的話）" },
+]
+see_also = ["archwiki:WirePlumber", "tldr:wpctl"]
