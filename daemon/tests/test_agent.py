@@ -503,3 +503,23 @@ async def test_the_missing_check_runs_when_only_a_reply_still_fits(tmp_path):
     a = local_leg(tmp_path, script).tools
     advice = await local_leg(tmp_path, script).ask("關閉獨顯的程式是什麼", {}, [])
     assert not a._fits_another_round(5000) and "missing(check)" in [t.name for t in advice.tools]
+
+
+async def test_a_refused_run_readonly_gets_one_reminder_to_try_the_suggestion(tmp_path):
+    # FakeExecutor 沒有沙箱：白名單外的 nm-online 被拒絕；模型停下來時提醒一次，接著改用白名單上的用法
+    ex = FakeExecutor({"nmcli": "STATE      CONNECTIVITY\nconnected  full\n"})
+    script = Script(steps=[calls(("run_readonly", {"command": "nm-online"})), NO_MORE, calls(("run_readonly", {"command": "nmcli general status"}))], finals=[ANSWER])
+    advice = await leg(tmp_path, script, executor=ex).ask("我現在有連上網路嗎", {}, [])
+    steps = script.of("step")
+    assert steps[2]["messages"][-1] == {"role": "user", "content": agent.RETRY}
+    assert [(t.args, t.ok) for t in advice.tools] == [('{"command": "nm-online"}', False), ('{"command": "nmcli general status"}', True)]
+    assert ex.calls == [["nmcli", "general", "status"]]
+
+
+async def test_the_refusal_reminder_is_sent_once_and_not_after_a_success(tmp_path):
+    script = Script(steps=[calls(("run_readonly", {"command": "nm-online"})), NO_MORE, NO_MORE], finals=[ANSWER])
+    await leg(tmp_path, script).ask("我現在有連上網路嗎", {}, [])
+    assert sum(m.get("content") == agent.RETRY for m in script.of("final")[0]["messages"]) == 1
+    ok = Script(steps=[calls(("run_readonly", {"command": "uname -r"}), ("run_readonly", {"command": "nm-online"})), NO_MORE], finals=[ANSWER])
+    await leg(tmp_path, ok).ask("kernel 版本", {}, [])
+    assert all(m.get("content") != agent.RETRY for m in ok.of("final")[0]["messages"])
