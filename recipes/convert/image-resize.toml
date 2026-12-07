@@ -1,0 +1,67 @@
+schema  = 1
+id      = "image-resize"
+kind    = "command"
+title   = "圖片縮放（依百分比）"
+summary = "把照片或圖片縮成原本的某個百分比（預設一半），另存一份，不改原檔"
+tags    = ["image", "resize", "convert"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "把這張圖縮小一點",
+  "圖片縮成 30%",
+  "照片太大了，縮小再傳",
+  "把截圖縮小成四分之一",
+  "調整圖片大小",
+  "resize this image to half",
+]
+keywords = ["縮小", "縮放", "大小", "resize", "圖片", "照片", "magick"]
+negative = [
+  "把這個轉成 jpg",
+  "影片壓縮",
+]
+
+[requires]
+cmd = ["magick"]
+pkg = ["imagemagick"]
+
+[slots.input]
+type     = "path"
+required = true
+from     = ["selection.file", "clipboard.file"]
+ask      = "要縮放哪張圖片？"
+
+[slots.percent]
+type    = "int"
+default = 50
+ask     = "縮成原本的百分之幾？"
+
+[slots.output]
+type    = "path"
+default = "{input|dir}/{input|stem}-{percent}pct.{input|ext}"
+
+[run]
+argv = ["magick", "{input}", "-resize", "{percent}%", "{output}"]
+
+[risk]
+level = "write"
+undo  = ["rm", "--", "{output}"]
+
+[explain]
+concept = """
+-resize 50% 把寬和高各縮成一半，所以像素數只剩四分之一，檔案通常也小很多。
+長寬比例不變；原檔不動，另存成「原檔名-50pct」。
+只想限制最長邊（例如傳訊息用）時，可以改用 -resize 1600x1600，超過才縮。"""
+args = { "-resize" = "縮放；50% 是寬高各一半，1600x1600 是塞進這個框裡並保持比例" }
+alternatives = [
+  { tool = "magick 圖.jpg -resize 1600x1600 小圖.jpg", when = "要限制最長邊而不是百分比時" },
+]
+see_also = ["man:magick(1)"]
+
+[after]
+check = { exists = "{output}" }
+say   = [{ tag = "report", text = "已輸出 {output}。" }]
+on_fail = "say"
