@@ -1452,6 +1452,11 @@
         },
         "run": {
           "$ref": "#/$defs/Action"
+        },
+        "on_request": {
+          "default": false,
+          "title": "On Request",
+          "type": "boolean"
         }
       },
       "required": [

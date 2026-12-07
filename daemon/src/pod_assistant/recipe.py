@@ -334,6 +334,9 @@ class Conclusion(StrictModel):
 class Offer(StrictModel):
     label: Text
     run: Action
+    # 使用者直接下指令（「大聲一點」，不是「怎麼調高音量」）時不先問、直接執行（brain.runs_on_request）。
+    # 只用在像按下快捷鍵一樣可逆、不需要先把 Pod 移開的動作（音量、亮度、媒體）；截圖不開（Pod 還在畫面上）
+    on_request: bool = False
 
 
 class AnswerBlock(StrictModel):

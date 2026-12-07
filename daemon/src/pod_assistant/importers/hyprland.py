@@ -323,6 +323,7 @@ def _offer(group: BindGroup) -> Offer | None:
     return Offer(
         label=group.kind.phrase,
         run=Action(argv=["hyprctl", "dispatch", group.actions[0]], risk=group.kind.risk),
+        on_request=bool(group.kind.requests) and group.kind.risk == "write",
     )
 
 

@@ -744,3 +744,34 @@ async def test_long_read_output_shows_the_head_and_counts_the_rest(tmp_path):
 async def test_empty_read_output_says_so(tmp_path):
     h = Harness(tmp_path, FakeExecutor({"statuser": ""}), DIRECT)
     assert texts(say_of(await h.query("狀態"))) == ["report:查完了，沒有輸出。"]
+
+
+VOLUME = recipe("demo-louder", "answer", "大聲", """
+[answer]
+data = { keys = "音量增加鍵" }
+say  = [{ tag = "report", text = "調高音量的快捷鍵是 {keys}。" }]
+
+[answer.offer]
+label      = "調高音量"
+on_request = true
+run        = { argv = ["louder"], risk = "write" }
+""", trust="config")
+
+
+async def test_a_spoken_request_runs_an_on_request_offer_at_once(tmp_path):
+    h = Harness(tmp_path, FakeExecutor(), DIRECT, texts=[VOLUME])
+    done = say_of(await h.query("大聲一點"))
+    assert texts(done) == ["report:已調高音量。（快捷鍵：音量增加鍵）"] and option_ids(done) is None
+    assert h.executor.calls == [["louder"]] and h.actions()[0]["recipe"] == "demo-louder"
+
+
+async def test_a_how_to_question_still_explains_and_asks(tmp_path):
+    h = Harness(tmp_path, FakeExecutor(), DIRECT, texts=[VOLUME])
+    say = say_of(await h.query("大聲要按什麼"))
+    assert texts(say) == ["report:調高音量的快捷鍵是 音量增加鍵。", "proposal:要調高音量嗎？"] and h.executor.calls == []
+
+
+async def test_without_on_request_a_request_is_still_a_proposal(tmp_path):
+    h = Harness(tmp_path, FakeExecutor(), DIRECT)
+    say = say_of(await h.query("截圖"))
+    assert "proposal:要現在截圖嗎？" in texts(say) and h.executor.calls == []
