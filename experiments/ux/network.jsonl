@@ -6,3 +6,5 @@
 {"id": "n06", "query": "有線網路有接上嗎", "intent": "fact", "expect": "network/connection-status"}
 {"id": "n07", "query": "WiFi 密碼給我", "intent": "fact", "expect": "wifi-show-password"}
 {"id": "n08", "query": "wifi 一直斷線", "intent": "diagnose", "expect": "wifi-diagnose"}
+{"id": "n71a", "query": "誰在用 8080 port", "intent": "fact", "expect": "port-owner", "note": "#71 前：NoMatch → 模型說「沒有程式在用 8080」（llama-swap 就在 8080）；現在規則層"}
+{"id": "n71b", "query": "pacman 和 yay 差在哪", "intent": "fact", "expect": "none", "note": "內容對，但寫「包管理器」（大陸用語；s2twp 沒換）"}
