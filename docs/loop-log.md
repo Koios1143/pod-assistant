@@ -35,6 +35,7 @@
 13. ✋ recipe 的提案顯示整段 shell（clipboard-* 兩份都有幾百字的指令）；改成先顯示 summary、▸ 解說 才看完整指令 → 使用者可見行為，寫提案
 14. ✋ §13 增補是否進 router、全部跑完（schema/recipe.md「待決定」）
 14a. 評估資料裡還沒寫、唯讀、常問的 recipe：~~disk-usage（#18）~~、~~systemd-failed-units（#19）~~、~~fact/gpu（#20）~~、~~port-owner（#21）~~、~~ufw-status（#22）~~、~~pacman-installed-check（#23）~~
+14d. ✋（P8）FTS 絕對門檻隨語料漂移 → docs/proposals.md P8
 14b. ✋（P7）Direct 但必填的 string slot 沒填到時一律 ask（「有沒有裝 cowsay」要兩輪）。§12 量過「交給模型抽 slot」、當時不採用；常見的「有沒有裝 X」「X 是哪個版本」值得重量 → 提案
 14c. wifi-show-password：#29 試了三版都讓代價變差（7 → 14／14／12），不合併。原因：加了含「wifi／網路」的文件改變 FTS 的 IDF，r006 的 wifi-diagnose 掉到 T_abs 30 以下（29.6）；
     判斷對「wifi」選了它、對「WiFi 密碼是多少」反而選 none。r008 現在由 tldr 的 nmcli 頁（標記二接受）答對，不急。要再試得先處理門檻對語料變動太敏感的問題
@@ -316,3 +317,9 @@ answer 不會這樣（原理只在 ▸ 解說）。
 - Direct 但必填 slot 沒填到：評估資料 4 句，只抽 string slot 只會救 1 句（r032）。數字寫進 docs/proposals.md P7，建議先不做、等真實紀錄。
 - **下一步**：剩下能不等使用者做的：小 recipe（volume-set、brightness-set、zip-folder、video-to-gif…），每份都可能像 #29 一樣影響別的句子；
   或者「FTS 門檻對語料變動太敏感」的研究（#29 的發現）——只量測、不改門檻（改門檻要重掃並由使用者確認）。
+
+### 2026-12-07 #31 門檻邊緣的句子（docs/threshold-margin，只有量測）
+
+- 從 eval 輸出抓每句第一名的 FTS 與 cosine：FTS 在門檻 30 附近（25–36）11 句、cosine 在 0.825 附近（0.79–0.86）14 句；r006 只高 0.3。
+  寫成 docs/proposals.md P8（建議改用相對分數，先做成選項量測、不改預設）。
+- **下一步**：能不等使用者做的已經很少。剩下：小 recipe（每份都可能動到門檻邊緣的句子），或 P8 的「只量測、不改預設」實驗（新增 fusion 選項屬於 router 程式，不改行為）。

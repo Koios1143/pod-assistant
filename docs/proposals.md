@@ -106,3 +106,20 @@ r032「有沒有裝 docker」模型抽到 `package=docker`、通過逐字檢查 
 r005 本來就沒有值。所以只對 string slot 做，評估資料裡只影響 1 句（約 +0.3 秒換少一輪）。樣本太少，要用真實的 routing.jsonl 看「Direct 後馬上被問 string slot」有多常見再決定。
 
 **建議**：先不做；累積一陣子真實紀錄後，loop 可以用 routing.jsonl 數「Direct 之後 AwaitingSlot 是 string」的次數。
+
+---
+
+## P8 FTS 的絕對門檻會隨語料漂移（loop #29、#31 的量測）
+
+**現況**：FTS 路用 bm25 的絕對分數判 Direct（`T_abs = 30`，schema/recipe.md §12）。bm25 含 IDF，**每加一份 recipe，所有句子的分數都會動**。
+#29 加了一份含「wifi／網路」的 recipe，r006 的 wifi-diagnose 從 30.3 掉到 29.6、掉出 Direct。
+
+**量測**（2026-12-07，`pod-dev eval route --judge`，60 句）：第一名的 FTS 分數落在 25–36 的有 11 句，其中 Direct 正確、但離 30 不到 1 的有 r006（30.3）、r040（31.0）；
+cosine 落在 0.79–0.86（門檻 0.825）的有 14 句。也就是說目前代價 7 的結果，有好幾句是「剛好過」。
+
+**提案**（選一個；都要重掃門檻 `pod-dev eval route --judge --grid`，並由使用者確認新的門檻）：
+- A. FTS 改用相對分數：第一名 ÷ 這句話對自己的 bm25（或 ÷ 第二名，已經有 `R=2` 的領先比）——不受語料大小影響
+- B. 保留絕對分數，但每次加 recipe 都跑 eval，代價變高就調例句（目前 loop 就是這樣做的，#29 證明會擋到新 recipe）
+- C. 只靠語意路判 Direct，FTS 只用來召回與佐證
+
+**建議 A**；先做成 `--fusion` 的另一個選項量測，不改預設。
