@@ -100,6 +100,14 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #81 `pod-dev import` 用 daemon 的 PATH（feat/import-daemon-path）
+
+**起因**：#80 在終端機跑 `pod-dev import tldr`，終端機的 PATH 多了幾個資料夾，tldr 從 9206 份變成 9248 份、蓋掉 refresh 建的，eval 跟著動。
+**做了什麼**：`pod-dev import tldr|navi` 預設只收 pod-daemon.service 的 PATH 上找得到的指令（和 refresh 同一個 `daemon_path`）；
+`--terminal-path` 才用呼叫者的 PATH。recipe 也是在 daemon 的 PATH 下執行，收 daemon 找不到的指令沒有意義。
+**驗證**：從終端機直接跑 → 9206 份、總數 9780（和 refresh 一致）；pytest 1354；eval 7。
+**下一步**：回到情境測試（研究問題、即時資訊、閒聊的品質）。
+
 ### 2026-12-08 #80 匯入的作法：白話的說明與 X11 工具的警告（feat/imported-note）
 
 **情境**（dry-run）：tldr／navi 匯入的作法每次都附「這個作法來自 tldr（tldr:linux/xrandr.md#6），trust 是 imported，還沒有經過確認。參數本來要由本地模型檢查，
