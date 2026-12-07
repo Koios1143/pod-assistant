@@ -6,3 +6,5 @@
 {"id": "f06", "query": "幫我清一下暫存檔", "intent": "do", "expect": "cache-usage", "note": "模型曾提 hyprctl … hideall（#53）"}
 {"id": "f07", "query": "快取吃掉多少硬碟", "intent": "fact", "expect": "cache-usage"}
 {"id": "f08", "query": "硬碟還剩多少空間", "intent": "fact", "expect": "disk-usage"}
+{"id": "f09", "query": "幫我找昨天下載的 pdf", "intent": "fact", "expect": "recent-downloads", "note": "#53：模型 find -mtime -1 照實說沒有；使用者要的是最近那個"}
+{"id": "f10", "query": "我剛下載的檔案放哪了", "intent": "fact", "expect": "recent-downloads"}
