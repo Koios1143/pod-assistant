@@ -446,6 +446,17 @@ active 或 away 時按 **Ctrl+L**（或 `qs -p ui ipc call pod log`）開關一�
   每個結果依剩下的空間平分截短
 - **還沒驗證**：查詢成功時的回答品質（測試期間 DuckDuckGo 一直回驗證頁）。之後用真實使用的 `routing.jsonl` 看
 
+### weather（第二個 plugin，2026-12-07 #41）與 grounded 參數
+
+`weather`（wttr.in 的 JSON）：現在、今天／明天／後天的溫度與各時段降雨機率，**日期由資料標好**（模型曾把明天寫成 12 月 9 日）。只送出地點名稱。
+
+- `[[tools]]` 多了 `grounded = true`、`default_setting`：參數的值要出現在使用者的句子裡（臺／台視為相同）。沒有時用
+  `private_data/config.toml` 裡 plugin 同名段落的設定（`[weather] city = "新竹"`），也沒有就**不執行**，回給模型「這是猜的，問使用者」。
+  起因：使用者問「明天天氣如何」，4B 每次都自己查台北
+- web_search 的查詢裡，使用者沒說的年份由程式拿掉（`agent.without_unsaid_years`）：模型加了「2025」就查到去年的 LTS，說成最新版
+- 最後一步多了今天的日期與「日期在今天之後的是預定」「不要自己加截至某年」「沒說地點就問」（`agent.web_rules`）
+- 查過的網路來源（成功的查詢字串、讀過的網址）由程式附在 explain（▸ 解說）的最後（`agent.with_web_sources`），不靠模型記得寫出處
+
 ### 下一步
 
 - `screenshot`（grim＋slurp，不連網）：附帶 recipe 的 plugin，要先把 plugin 的 `recipes/` 接進 router 的語料（會動到 eval）

@@ -230,7 +230,7 @@ class FallbackFailure:
 def _text(value: Any, limit: int) -> str | None:
     if not isinstance(value, str):
         return None
-    text = taiwan_text(value).strip()
+    text = taiwan_text(value).replace("您", "你").strip()  # Pod 不用「您」（INTRO）；4B 常常還是寫「請問您」
     return text[:limit] if text else None
 
 

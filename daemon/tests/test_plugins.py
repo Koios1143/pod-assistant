@@ -140,3 +140,58 @@ def test_failed_web_lookups_are_spelled_out_for_the_final_step():
     assert agent._only_failed_web([failed, other])
     assert not agent._only_failed_web([failed, ok])
     assert not agent._only_failed_web([other])
+
+
+WEATHER = """
+schema  = 1
+name    = "{name}"
+title   = "天氣"
+summary = "測試"
+capabilities = ["network"]
+
+[[tools]]
+name              = "weather_x"
+description       = "查天氣"
+param             = "place"
+param_description = "地點，照使用者說的寫"
+argv              = ["python3", "{{place}}"]
+grounded          = true
+default_setting   = "city"
+"""
+
+
+@pytest.mark.asyncio
+async def test_a_grounded_value_must_come_from_the_user_or_the_config(tmp_path):
+    root, private = tmp_path / "repo", tmp_path / "private"
+    write(root / "plugins", "wx", text=WEATHER.format(name="wx"))
+    ex = FakeExecutor({"python3": "晴\n"})
+    box = toolbox(tmp_path, ex, plugins.plugin_tools(plugins.enabled(root, private)))
+    guessed = await box.call("weather_x", json.dumps({"place": "台北"}), tools.Asked("明天天氣如何", {}))
+    assert not guessed.ok and "猜的" in guessed.text and "問使用者地點" in guessed.text and ex.calls == []
+    said = await box.call("weather_x", json.dumps({"place": "台北"}), tools.Asked("臺北明天會下雨嗎", {}))
+    assert said.ok and ex.calls == [["python3", "台北"]]
+
+    private.mkdir()
+    (private / "config.toml").write_text('[wx]\ncity = "新竹"\n', encoding="utf-8")
+    box = toolbox(tmp_path, ex, plugins.plugin_tools(plugins.enabled(root, private)))
+    default = await box.call("weather_x", json.dumps({"place": "台北"}), tools.Asked("明天天氣如何", {}))
+    assert default.ok and "設定的預設：新竹" in default.text and ex.calls[-1] == ["python3", "新竹"]
+
+
+def test_years_the_user_did_not_say_leave_the_search():
+    q = lambda args: json.loads(args)["query"]
+    assert q(agent.without_unsaid_years("web_search", '{"query": "latest stable Linux kernel version 2025"}', "最新 kernel")) == "latest stable Linux kernel version"
+    assert q(agent.without_unsaid_years("web_search", '{"query": "2026年 台北 跨年"}', "2026 跨年在哪")) == "2026年 台北 跨年"
+    assert agent.without_unsaid_years("tldr", '{"cmd": "x 2025"}', "") == '{"cmd": "x 2025"}'
+
+
+def test_web_sources_are_written_by_the_program():
+    from pod_assistant.fallback import Advice, ToolCall
+    from pod_assistant.protocol import Segment
+    trace = [ToolCall("web_search", '{"query": "rust release"}', 900, 1.0, True),
+             ToolCall("read_webpage", '{"url": "https://blog.rust-lang.org/"}', 900, 1.0, True),
+             ToolCall("web_search", '{"query": "failed one"}', 10, 1.0, False)]
+    a = agent.with_web_sources(Advice("answer", (Segment(tag="report", text="1.100"),), None, "模型的說明"), trace)
+    assert a.explain.startswith("模型的說明\n（網路搜尋：「rust release」；讀過的網頁：https://blog.rust-lang.org/")
+    assert "failed one" not in a.explain
+    assert agent.with_web_sources(Advice("chat", (Segment(tag="report", text="嗨"),)), trace).explain is None

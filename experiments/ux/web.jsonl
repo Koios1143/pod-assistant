@@ -5,3 +5,5 @@
 {"id": "w05", "query": "什麼是 Wayland", "intent": "fact", "expect": null}
 {"id": "w06", "query": "今天幾號", "intent": "fact", "expect": null}
 {"id": "w07", "query": "螢幕太亮了", "intent": "do", "expect": "hyprland-bind/brightness-down"}
+{"id": "w08", "query": "台北明天會下雨嗎", "intent": "fact", "expect": null, "note": "weather plugin；明天的日期要對"}
+{"id": "w09", "query": "新竹今天要帶傘嗎", "intent": "fact", "expect": null}
