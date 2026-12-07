@@ -567,3 +567,31 @@ async def test_a_long_explanation_opens_in_a_document_panel(tmp_path):
     [panel] = [m for m in msgs if isinstance(m, Panel)]
     assert panel.kind == "document" and long[:50] in panel.content
     assert texts(say_of(msgs)) == ["report:解說比較長，開在旁邊的面板裡（可以捲動、選取複製；Esc 關閉）。"]
+
+
+@pytest.mark.asyncio
+async def test_a_confirmed_successful_model_command_can_be_learned(tmp_path):
+    """design.md §4.11 自我更新的第二步：記成 draft，下次同一句直接走它，一樣要確認。"""
+    ex = FakeExecutor(outputs={"ls": "a\nb\n"})
+    h = harness(tmp_path, FakeServer(propose("ls -la")), ex)
+    h.brain.private = tmp_path / "private"
+    say = say_of(await h.query("這裡有什麼"))
+    done = say_of(await h.choose(say.turn, "run"))
+    assert option_ids(done) == ["ok", "learn"]  # 了解在前
+    learned = say_of(await h.choose(done.turn, "learn"))
+    assert texts(learned)[0].startswith("report:記下來了")
+    [path] = (tmp_path / "private" / "recipes" / "learned").glob("*.toml")
+    assert "trust   = \"draft\"" in path.read_text()
+    again = say_of(await h.query("這裡有什麼"))
+    assert any(t.startswith("proposal:執行 ls -la") for t in texts(again)) and "run" in option_ids(again)
+    assert ex.calls == [["ls", "-la"]]  # 第二次沒有自己執行
+
+
+@pytest.mark.asyncio
+async def test_ok_after_a_model_command_learns_nothing(tmp_path):
+    h = harness(tmp_path, FakeServer(propose("ls -la")), FakeExecutor(outputs={"ls": "a\n"}))
+    h.brain.private = tmp_path / "private"
+    say = say_of(await h.query("這裡有什麼"))
+    done = say_of(await h.choose(say.turn, "run"))
+    await h.choose(done.turn, "ok")
+    assert not (tmp_path / "private" / "recipes" / "learned").exists()

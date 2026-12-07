@@ -548,6 +548,11 @@ loop 從 #59 開始依序做 1 → 2 → 3。
 **timer 要使用者自己啟用**（loop 不替使用者裝常駐的東西）：
 `systemctl --user link ~/pod-assistant/config/systemd/pod-refresh.{service,timer} && systemctl --user enable --now pod-refresh.timer`
 
+**2 已做（#60）**：模型的指令經使用者確認、執行成功後，選項是 ▸ 了解 ▸ 記成作法（了解在前，多按 Enter 不會誤記）。記成作法 →
+`private_data/recipes/learned/<時間>.toml`（`learn.py`）：trust draft（一律確認）、例句是當時那句話、指令照執行的原文、風險照當時 vet 的結果、
+解說寫明是哪天從對話學來的。寫完立刻加進 FTS（`RecipeIndex.add`），向量在背景補算，不用重新啟動。不要了就刪掉那個檔案。
+指令裡有 `{名稱}`（會被當成 slot 的模板）時不提供記成作法。
+
 ## 5. 情境感知
 
 Wayland 下 Pod 一拿到 focus，前景視窗就變成 Pod 自己。解法：**按下快捷鍵時，先由
