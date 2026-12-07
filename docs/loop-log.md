@@ -100,6 +100,19 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-07 #45 重複的提案；音量（feat/no-rerun-proposal、feat/volume-set）
+
+接 #44 的下一步。
+- 工具輪已經用 run_readonly 跑過、答案寫進回答的指令，模型又 propose 一次（「下載資料夾最大的檔案」）→ 指令相同時改成 answer（`agent.without_rerun_proposal`）
+- 「音量調到 30%」：模型的 wpctl 指令正確，但照安全模型要多確認一次警告（「不是確認過的唯讀用法」，這是對的）→ curated `volume-set`
+  （int slot `level`、`--limit 1.0`、`confirm = "never"`：可逆、無害，像按音量鍵；slot 值來自判斷時規則仍會確認）。
+  評估資料 r021「音量開到 50」原本指向還沒寫的 volume-set，現在 Direct 正確（補了兩句帶「開到」的例句才過門檻）；eval 7。
+  `experiments/ux/audio.jsonl`：「聲音開到 80」「大聲一點」仍是 NoMatch（後者該是 hyprland 的 volume-up，匯入的 recipe 沒有中文說法，同 r010）
+
+**下一步**
+- hyprland 匯入的快捷鍵 recipe 沒有中文例句（volume-up、截圖…）：§13 增補只做過試跑。可以只對 hyprland 的 52 份跑 enrich（插電、約 1 分鐘），量 eval
+- 「Hyprland 開機自動開 firefox」：模型只看 firefox 有沒有裝，這台的瀏覽器是 zen-browser
+
 ### 2026-12-07 #44 結尾的反問；常見狀態問題的 curated recipe（feat/drop-offer-questions、feat/status-recipes-2）
 
 **情境**（測試 daemon 21:20–21:35；`experiments/ux/status.jsonl`）：kernel、開藍牙、音量 30%、最近裝的套件、Hyprland 開機自動開 firefox、記憶體夠不夠、下載資料夾最大的檔案。
