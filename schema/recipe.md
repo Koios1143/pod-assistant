@@ -1442,3 +1442,4 @@ LLM 不只在使用者發問時才出現；匯入和更新 recipe 時也會用�
 - [ ] shell history 要改用 atuin，還是先直接讀 zsh history
 - [ ] 模板語法沒有跳脫寫法：指令裡本來就有的 `{word}`（例如 tldr `imv` 頁的 `{filename_effective}`）會被當成 slot。
       目前匯入時直接略過這種範例
+      手寫 recipe 的 shell 也會撞到：awk 的 `{exit}` 被 lint 報成 `template-ref`（2026-12-07，fact/gpu），目前寫成 `{ exit }` 避開
