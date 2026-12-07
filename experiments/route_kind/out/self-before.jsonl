@@ -1,0 +1,159 @@
+{"id": "k001", "query": "把這個轉成 png", "kind": "local", "got": ["local"], "ms": [129]}
+{"id": "k002", "query": "logo.svg 給我一張 512 寬的 png", "kind": "local", "got": ["local"], "ms": [160]}
+{"id": "k003", "query": "那改成 jpg 呢", "kind": "local", "got": ["local"], "ms": [109]}
+{"id": "k004", "query": "png 轉 svg 怎麼做", "kind": "local", "got": ["local"], "ms": [111]}
+{"id": "k005", "query": "我連不上 WiFi", "kind": "local", "got": ["local"], "ms": [110]}
+{"id": "k006", "query": "csie 的網路一直斷", "kind": "local", "got": ["local"], "ms": [147]}
+{"id": "k007", "query": "網路好慢", "kind": "local", "got": ["local"], "ms": [109]}
+{"id": "k008", "query": "WiFi 密碼是多少", "kind": "local", "got": ["local"], "ms": [108]}
+{"id": "k009", "query": "怎麼截圖", "kind": "local", "got": ["local"], "ms": [108]}
+{"id": "k010", "query": "截圖存去哪了", "kind": "local", "got": ["local"], "ms": [108]}
+{"id": "k011", "query": "解壓縮這個", "kind": "local", "got": ["local"], "ms": [108]}
+{"id": "k012", "query": "把這個資料夾壓成 zip 傳給助教", "kind": "local", "got": ["local"], "ms": [148]}
+{"id": "k013", "query": "我的顯卡是什麼", "kind": "local", "got": ["local"], "ms": [108]}
+{"id": "k014", "query": "現在獨顯有在跑嗎", "kind": "local", "got": ["local"], "ms": [108]}
+{"id": "k015", "query": "哪個程式在用 GPU", "kind": "local", "got": ["knowledge"], "ms": [108]}
+{"id": "k016", "query": "怎麼接 HDMI 分享螢幕", "kind": "local", "got": ["local"], "ms": [108]}
+{"id": "k017", "query": "投影機接上去畫面一直閃", "kind": "local", "got": ["local"], "ms": [108]}
+{"id": "k018", "query": "外接螢幕沒有畫面", "kind": "local", "got": ["local"], "ms": [148]}
+{"id": "k019", "query": "螢幕調暗一點", "kind": "local", "got": ["local"], "ms": [107]}
+{"id": "k020", "query": "音量開到 50", "kind": "local", "got": ["local"], "ms": [108]}
+{"id": "k021", "query": "耳機接上去沒聲音", "kind": "local", "got": ["local"], "ms": [108]}
+{"id": "k022", "query": "藍牙耳機連不上", "kind": "local", "got": ["local"], "ms": [107]}
+{"id": "k023", "query": "電池還剩多少", "kind": "local", "got": ["local"], "ms": [107]}
+{"id": "k024", "query": "切成省電模式", "kind": "local", "got": ["local"], "ms": [107]}
+{"id": "k025", "query": "硬碟還剩多少空間", "kind": "local", "got": ["local"], "ms": [107]}
+{"id": "k026", "query": "什麼東西佔了最多空間", "kind": "local", "got": ["knowledge"], "ms": [107]}
+{"id": "k027", "query": "清一下 pacman 的快取", "kind": "local", "got": ["local"], "ms": [109]}
+{"id": "k028", "query": "更新系統", "kind": "local", "got": ["local"], "ms": [110]}
+{"id": "k029", "query": "我是什麼時候裝 obs 的", "kind": "local", "got": ["local"], "ms": [110]}
+{"id": "k030", "query": "ffmpeg 是哪個套件提供的", "kind": "local", "got": ["knowledge"], "ms": [108]}
+{"id": "k031", "query": "有沒有裝 docker", "kind": "local", "got": ["local"], "ms": [108]}
+{"id": "k032", "query": "哪個程式佔了 8080 port", "kind": "local", "got": ["local"], "ms": [109]}
+{"id": "k033", "query": "電腦好卡，誰在吃 CPU", "kind": "local", "got": ["local"], "ms": [148]}
+{"id": "k034", "query": "風扇好吵", "kind": "local", "got": ["local"], "ms": [108]}
+{"id": "k035", "query": "把這段影片轉成 gif", "kind": "local", "got": ["local"], "ms": [108]}
+{"id": "k036", "query": "把螢幕錄成影片", "kind": "local", "got": ["local"], "ms": [107]}
+{"id": "k037", "query": "下載這個 YouTube 影片的音訊", "kind": "local", "got": ["local"], "ms": [107]}
+{"id": "k038", "query": "影片壓小一點，太大傳不上去", "kind": "local", "got": ["local"], "ms": [109]}
+{"id": "k039", "query": "把這份 docx 轉成 pdf", "kind": "local", "got": ["local"], "ms": [109]}
+{"id": "k040", "query": "把這幾個 pdf 合成一個", "kind": "local", "got": ["local"], "ms": [107]}
+{"id": "k041", "query": "這張照片縮成一半大小", "kind": "local", "got": ["local"], "ms": [147]}
+{"id": "k042", "query": "注音輸入法不見了", "kind": "local", "got": ["local"], "ms": [148]}
+{"id": "k043", "query": "怎麼切換輸入法", "kind": "local", "got": ["local"], "ms": [109]}
+{"id": "k044", "query": "鎖定螢幕的快捷鍵是什麼", "kind": "local", "got": ["local"], "ms": [110]}
+{"id": "k045", "query": "怎麼把視窗移到另一個工作區", "kind": "local", "got": ["local"], "ms": [109]}
+{"id": "k046", "query": "這個指令什麼意思", "kind": "knowledge", "got": ["knowledge"], "ms": [108]}
+{"id": "k047", "query": "剛剛那個指令為什麼錯了", "kind": "local", "got": ["local"], "ms": [109]}
+{"id": "k048", "query": "我之前怎麼設定 tailscale 的", "kind": "local", "got": ["local"], "ms": [109]}
+{"id": "k049", "query": "用 ssh 連到實驗室的機器", "kind": "local", "got": ["local"], "ms": [110]}
+{"id": "k050", "query": "復原剛剛那個", "kind": "local", "got": ["local"], "ms": [109]}
+{"id": "k051", "query": "防火牆有開嗎", "kind": "local", "got": ["local"], "ms": [108]}
+{"id": "k052", "query": "開機有哪些服務失敗", "kind": "local", "got": ["local"], "ms": [109]}
+{"id": "k053", "query": "幫我寫一個每天備份 ~/notes 的 script", "kind": "local", "got": ["local"], "ms": [149]}
+{"id": "k054", "query": "今天好累", "kind": "chat", "got": ["chat"], "ms": [117]}
+{"id": "k055", "query": "你是誰", "kind": "chat", "got": ["knowledge"], "ms": [110]}
+{"id": "k056", "query": "台北明天會下雨嗎", "kind": "chat", "got": ["knowledge"], "ms": [109]}
+{"id": "k057", "query": "convert svg to png", "kind": "local", "got": ["local"], "ms": [109]}
+{"id": "k058", "query": "wifi", "kind": "local", "got": ["knowledge"], "ms": [109]}
+{"id": "k059", "query": "把剪貼簿的圖片存成檔案", "kind": "local", "got": ["local"], "ms": [109]}
+{"id": "k060", "query": "關閉獨顯的程式是什麼，語法怎麼做", "kind": "local", "got": ["local"], "ms": [111]}
+{"id": "k061", "query": "怎麼用指令連上 wifi", "kind": "local", "got": ["local"], "ms": [108]}
+{"id": "k062", "query": "用指令調整音量要怎麼打", "kind": "local", "got": ["local"], "ms": [109]}
+{"id": "k063", "query": "怎麼用 hyprctl 看目前有哪些螢幕", "kind": "local", "got": ["local"], "ms": [149]}
+{"id": "k064", "query": "截取一個區域的螢幕要用什麼指令", "kind": "local", "got": ["local"], "ms": [111]}
+{"id": "k065", "query": "下載 youtube 影片的指令怎麼用", "kind": "local", "got": ["local"], "ms": [109]}
+{"id": "k066", "query": "怎麼看現在的預設音訊輸出裝置", "kind": "local", "got": ["local"], "ms": [116]}
+{"id": "k067", "query": "pactl 怎麼把某個程式靜音", "kind": "local", "got": ["local"], "ms": [115]}
+{"id": "k068", "query": "envycontrol 怎麼查目前的模式", "kind": "local", "got": ["local"], "ms": [151]}
+{"id": "k069", "query": "藍牙耳機連得上但是沒有聲音", "kind": "local", "got": ["local"], "ms": [112]}
+{"id": "k070", "query": "筆電怎麼設定比較省電", "kind": "local", "got": ["local"], "ms": [113]}
+{"id": "k071", "query": "系統時間每次開機都不對", "kind": "local", "got": ["local"], "ms": [147]}
+{"id": "k072", "query": "怎麼讓筆電蓋上螢幕的時候休眠", "kind": "local", "got": ["local"], "ms": [149]}
+{"id": "k073", "query": "wifi 一直斷線怎麼辦", "kind": "local", "got": ["local"], "ms": [109]}
+{"id": "k074", "query": "中文輸入法要怎麼裝", "kind": "local", "got": ["local"], "ms": [108]}
+{"id": "k075", "query": "怎麼看硬碟健康狀態", "kind": "local", "got": ["local"], "ms": [107]}
+{"id": "k076", "query": "怎麼完全關掉獨顯省電", "kind": "local", "got": ["local"], "ms": [148]}
+{"id": "k077", "query": "早安 Pod", "kind": "chat", "got": ["chat"], "ms": [107]}
+{"id": "k078", "query": "跟我說一個笑話", "kind": "chat", "got": ["chat"], "ms": [112]}
+{"id": "k079", "query": "謝謝你", "kind": "chat", "got": ["chat"], "ms": [109]}
+{"id": "k080", "query": "我現在連哪個網路", "kind": "local", "got": ["local"], "ms": [146]}
+{"id": "k081", "query": "wifi 密碼是多少", "kind": "local", "got": ["local"], "ms": [111]}
+{"id": "k082", "query": "螢幕截圖要按什麼", "kind": "local", "got": ["local"], "ms": [112]}
+{"id": "k083", "query": "我想標記一下還沒標記的 pod 紀錄", "kind": "local", "got": ["local"], "ms": [153]}
+{"id": "k084", "query": "Hi", "kind": "chat", "got": ["chat"], "ms": [112]}
+{"id": "k085", "query": "如何截圖", "kind": "local", "got": ["local"], "ms": [112]}
+{"id": "k086", "query": "哈囉", "kind": "chat", "got": ["chat"], "ms": [113]}
+{"id": "k087", "query": "現在電腦有多少電", "kind": "local", "got": ["local"], "ms": [112]}
+{"id": "k088", "query": "1+1 是多少呢", "kind": "knowledge", "got": ["knowledge"], "ms": [112]}
+{"id": "k089", "query": "100^2 + 2^2 =?", "kind": "knowledge", "got": ["knowledge"], "ms": [115]}
+{"id": "k090", "query": "hi", "kind": "chat", "got": ["chat"], "ms": [112]}
+{"id": "k091", "query": "我的筆電有多少 RAM", "kind": "local", "got": ["local"], "ms": [112]}
+{"id": "k092", "query": "怎麼切換到省電模式", "kind": "local", "got": ["local"], "ms": [112]}
+{"id": "k093", "query": "幫我截圖整個螢幕", "kind": "local", "got": ["local"], "ms": [112]}
+{"id": "k094", "query": "幫我把這個轉成 jpg", "kind": "local", "got": ["local"], "ms": [112]}
+{"id": "k095", "query": "怎麼看我的 ip address", "kind": "local", "got": ["local"], "ms": [114]}
+{"id": "k096", "query": "幫我截圖", "kind": "local", "got": ["local"], "ms": [112]}
+{"id": "k097", "query": "我現在網路狀態如何", "kind": "local", "got": ["local"], "ms": [111]}
+{"id": "k098", "query": "我現在連到哪個網路", "kind": "local", "got": ["local"], "ms": [111]}
+{"id": "k099", "query": "可以跟我說個笑話嗎", "kind": "chat", "got": ["chat"], "ms": [112]}
+{"id": "k100", "query": "好", "kind": "chat", "got": ["chat"], "ms": [112]}
+{"id": "k101", "query": "這不好笑", "kind": "chat", "got": ["chat"], "ms": [112]}
+{"id": "k102", "query": "這真的不好笑，可以給我諧音梗嗎", "kind": "chat", "got": ["chat"], "ms": [115]}
+{"id": "k103", "query": "我的電腦有多少指令可以執行", "kind": "local", "got": ["local"], "ms": [111]}
+{"id": "k104", "query": "關閉獨顯可以用什麼程式，我忘記指令名稱了", "kind": "local", "got": ["local"], "ms": [111]}
+{"id": "k105", "query": "我現在有哪些輸入法", "kind": "local", "got": ["local"], "ms": [111]}
+{"id": "k106", "query": "選取顏色的快捷鍵是什麼", "kind": "local", "got": ["local"], "ms": [114]}
+{"id": "k107", "query": "如何螢幕截圖", "kind": "local", "got": ["local"], "ms": [112]}
+{"id": "k108", "query": "幫我把他轉成 jpg", "kind": "local", "got": ["local"], "ms": [112]}
+{"id": "k109", "query": "顏色選取工具的快捷鍵", "kind": "local", "got": ["knowledge"], "ms": [112]}
+{"id": "k110", "query": "可以說一個笑話嗎", "kind": "chat", "got": ["chat"], "ms": [112]}
+{"id": "k111", "query": "好累", "kind": "chat", "got": ["chat"], "ms": [124]}
+{"id": "k112", "query": "如果要聽音樂我可以開什麼", "kind": "local", "got": ["local"], "ms": [151]}
+{"id": "k113", "query": "電腦上的 Sidar 是做什麼用的", "kind": "local", "got": ["knowledge"], "ms": [153]}
+{"id": "k114", "query": "DMAX 用途是什麼", "kind": "knowledge", "got": ["knowledge"], "ms": [112]}
+{"id": "k115", "query": "Quickshell 是什麼", "kind": "knowledge", "got": ["knowledge"], "ms": [113]}
+{"id": "k116", "query": "navi 這個指令是做什麼的", "kind": "knowledge", "got": ["knowledge"], "ms": [113]}
+{"id": "k117", "query": "envycontrol 是什麼", "kind": "knowledge", "got": ["knowledge"], "ms": [113]}
+{"id": "k118", "query": "如何直接對螢幕狀態做成 gif", "kind": "local", "got": ["local"], "ms": [154]}
+{"id": "k119", "query": "envycontrol", "kind": "knowledge", "got": ["knowledge"], "ms": [113]}
+{"id": "k120", "query": "關閉讀顯的程式是什麼", "kind": "local", "got": ["local"], "ms": [112]}
+{"id": "k121", "query": "現在的音訊輸出裝置是什麼", "kind": "local", "got": ["local"], "ms": [115]}
+{"id": "k122", "query": "怎麼做螢幕截圖", "kind": "local", "got": ["local"], "ms": [115]}
+{"id": "k123", "query": "怎麼擷取螢幕顏色", "kind": "local", "got": ["local"], "ms": [153]}
+{"id": "k124", "query": "說一個笑話", "kind": "chat", "got": ["chat"], "ms": [113]}
+{"id": "k125", "query": "bwrap 是什麼", "kind": "knowledge", "got": ["knowledge"], "ms": [111]}
+{"id": "k126", "query": "切換音樂模式的快捷鍵是什麼", "kind": "local", "got": ["local"], "ms": [113]}
+{"id": "k127", "query": "Music mode 的快捷鍵是什麼", "kind": "local", "got": ["local"], "ms": [113]}
+{"id": "k128", "query": "如何將螢幕錄影轉成 gif", "kind": "local", "got": ["knowledge"], "ms": [114]}
+{"id": "k129", "query": "我要怎麼關閉顯卡", "kind": "local", "got": ["local"], "ms": [112]}
+{"id": "k130", "query": "跟我說個笑話", "kind": "chat", "got": ["chat"], "ms": [115]}
+{"id": "k131", "query": "汽車無法發動可能是什麼原因", "kind": "knowledge", "got": ["knowledge"], "ms": [112]}
+{"id": "k132", "query": "envycontrol 可以做什麼", "kind": "knowledge", "got": ["knowledge"], "ms": [112]}
+{"id": "k133", "query": "色彩選取工具的快捷鍵", "kind": "local", "got": ["knowledge"], "ms": [113]}
+{"id": "k134", "query": "要怎麼做螢幕截圖", "kind": "local", "got": ["local"], "ms": [113]}
+{"id": "k135", "query": "把它轉成 jpg", "kind": "local", "got": ["local"], "ms": [111]}
+{"id": "k136", "query": "A2DP 是什麼", "kind": "knowledge", "got": ["knowledge"], "ms": [112]}
+{"id": "k137", "query": "PipeWire 跟 PulseAudio 差在哪", "kind": "knowledge", "got": ["knowledge"], "ms": [113]}
+{"id": "k138", "query": "Wayland 和 X11 有什麼不同", "kind": "knowledge", "got": ["knowledge"], "ms": [113]}
+{"id": "k139", "query": "swap 是做什麼用的", "kind": "knowledge", "got": ["knowledge"], "ms": [109]}
+{"id": "k140", "query": "systemd 是什麼", "kind": "knowledge", "got": ["knowledge"], "ms": [109]}
+{"id": "k141", "query": "btrfs 的快照是怎麼運作的", "kind": "knowledge", "got": ["knowledge"], "ms": [110]}
+{"id": "k142", "query": "LUKS 加密是什麼", "kind": "knowledge", "got": ["knowledge"], "ms": [108]}
+{"id": "k143", "query": "GRUB 跟 systemd-boot 有什麼差別", "kind": "knowledge", "got": ["knowledge"], "ms": [111]}
+{"id": "k144", "query": "initramfs 是什麼", "kind": "knowledge", "got": ["knowledge"], "ms": [108]}
+{"id": "k145", "query": "什麼是 AUR", "kind": "knowledge", "got": ["knowledge"], "ms": [108]}
+{"id": "k146", "query": "tar 跟 zip 差在哪", "kind": "knowledge", "got": ["knowledge"], "ms": [109]}
+{"id": "k147", "query": "SSD 的 TRIM 是什麼", "kind": "knowledge", "got": ["knowledge"], "ms": [110]}
+{"id": "k148", "query": "什麼是 dkms", "kind": "knowledge", "got": ["knowledge"], "ms": [109]}
+{"id": "k149", "query": "Optimus 是什麼技術", "kind": "knowledge", "got": ["knowledge"], "ms": [108]}
+{"id": "k150", "query": "為什麼 Linux 要分 root 跟一般使用者", "kind": "knowledge", "got": ["knowledge"], "ms": [111]}
+{"id": "k151", "query": "HDR 是什麼", "kind": "knowledge", "got": ["knowledge"], "ms": [108]}
+{"id": "k152", "query": "什麼是 compositor", "kind": "knowledge", "got": ["knowledge"], "ms": [109]}
+{"id": "k153", "query": "cron 跟 systemd timer 哪個比較好", "kind": "knowledge", "got": ["knowledge"], "ms": [111]}
+{"id": "k154", "query": "什麼是 Flatpak", "kind": "knowledge", "got": ["knowledge"], "ms": [108]}
+{"id": "k155", "query": "ext4 和 btrfs 怎麼選", "kind": "knowledge", "got": ["knowledge"], "ms": [112]}
+{"id": "k156", "query": "我這台的 swap 有開嗎", "kind": "local", "got": ["local"], "ms": [108]}
+{"id": "k157", "query": "我是用 GRUB 還是 systemd-boot", "kind": "local", "got": ["knowledge"], "ms": [115]}
+{"id": "k158", "query": "我的音訊是 PipeWire 嗎", "kind": "local", "got": ["local"], "ms": [111]}
+{"id": "k159", "query": "這台有開 TRIM 嗎", "kind": "local", "got": ["local"], "ms": [109]}
