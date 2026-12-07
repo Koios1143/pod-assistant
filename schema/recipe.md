@@ -414,7 +414,8 @@ recipe 裡的 `risk.undo` 只是「還原的依據」，不會自動執行。
 
 - 語意 Direct：cosine 第一名 ≥ `C_abs = 0.825`，且領先第二名 ≥ `margin = 0.1`
 - FTS Direct：bm25 第一名 ≥ `T_abs = 30`，且第一名 ÷ 第二名 ≥ `R = 2.0`（與只用 FTS 時相同）
-- NoMatch：cosine 第一名 < `C_min = 0.8` **且** bm25 第一名 < `T_min = 30`（`fused_t_min`）
+- NoMatch：cosine 第一名 < `C_min = 0.8` **且** bm25 第一名 < `T_min = 28.5`（`fused_t_min`；2026-12-07 使用者確認從 30 改成平台 27–30 的中間，
+  因為 bm25 含 IDF、每加一份 recipe 分數都會漂，30 在平台上緣（docs/proposals.md P8 D）；改後代價仍是 7。之後加 recipe 仍要跑 eval）
 - 兩路的第一名是同一份 recipe 時，`C_abs` 與 `C_min` 各降 `boost = 0.05`
 - 上面的數字是接上模型後、以標記二重掃的結果（§12「小模型判斷」2026-10-19 晚的決定）；下面「預設值取在代價 7 的平台」是接上模型之前的紀錄
 - Clarify 的候選依 RRF（k = 60）合併兩路的名次，取前 3
