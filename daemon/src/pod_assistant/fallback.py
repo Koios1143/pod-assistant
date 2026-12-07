@@ -880,13 +880,45 @@ def _fork_bomb(text: str) -> bool:
     return False
 
 
-def _segments(tokens: list[str]) -> list[list[str]]:
-    out: list[list[str]] = [[]]
-    for t in tokens:
-        if t in SEPARATORS:
-            out.append([])
+def _segments(tokens: list[str], text: str = "") -> list[list[str]]:
+    """切成一段一段的指令。沒加引號的 `$(…)` 會被 shlex 拆成 `x-$`、`(`、…、`)`：括號裡是一段，
+    `)` 之後（`….mp4`）接回外面那段的參數，不是新的指令（#116：`--file=rec-$(date +%s).mp4` 曾被說成「要用到 .mp4」）。
+    原文裡緊接著 `)` 的字併回同一個字（`rec-$(…).mp4`），不然 `.mp4` 會被當成家目錄裡的隱藏檔；看不出來時當成另一個參數（只會多警告）。"""
+    out: list[list[str]] = []
+    current: list[str] = []
+    outer: list[list[str] | None] = []  # 每個開著的括號：$( 記外面那段，一般的 ( 記 None
+    prev, glue = "", False
+    # shlex 把連在一起的標點當一個 token（`))`、`$(`）：拆開
+    flat = [c for t in tokens for c in (list(t) if t and set(t) <= set("$()") else [t])]
+    for t in flat:
+        if t == "$":
+            pass
+        elif t == "(":
+            if prev.endswith("$"):
+                outer.append(current)
+            else:
+                out.append(current)
+                outer.append(None)
+            current = []
+        elif t == ")":
+            out.append(current)
+            resume = outer.pop() if outer else None
+            current = resume if resume is not None else []
+            if resume is not None and current and current[-1].endswith("$"):
+                current[-1] += "(…)"
+                glue = True
+                prev = t
+                continue
+        elif t in SEPARATORS:
+            out.append(current)
+            current = []
+        elif glue and current and ")" + t in text:
+            current[-1] += t
         else:
-            out[-1].append(t)
+            current.append(t)
+        glue = False
+        prev = t
+    out.append(current)
     return [s for s in out if s]
 
 
@@ -1216,7 +1248,7 @@ def _assess(text: str, has_command: Callable[[str], bool], given: Given, home: P
         if (ph := PLACEHOLDER.search(w)) is not None and ph[0] not in given.said:
             return Assessment(None, CopyOnly(text, "placeholder", f"指令裡有範例用的佔位（{ph[0]}），要先換成實際的路徑或值"), ())
 
-    found = [p for p in (_program(s) for s in _segments(tokens)) if p is not None]
+    found = [p for p in (_program(s) for s in _segments(tokens, text)) if p is not None]
     programs = [p for p in found if not re.search(r"\s", p.raw)]
     split = [_inner(p.name, p.args) for p in programs]
     executed = [p.raw for p in found if re.search(r"\s", p.raw)] + [c for e, _ in split for c in e]
@@ -1280,7 +1312,8 @@ def _warnings(
         for raw, full in paths if _kernel_file(full, devices=False) and os.path.normpath(full) not in HARMLESS_DEVICES
     ]
     out += [f"「{v}」只出現在剪貼簿、選取或終端機這類情境裡，不是你說的（可能是夾帶進來的指令）" for v in _from_context(words, given, home)]
-    if (value := _invented(words, given.text(), home)) is not None:
+    joined = [w for seg in _segments(tokens, text) for w in seg] if "$(" in text else words  # #116：`$(date +%F)` 裡的空白不切字
+    if (value := _invented(joined, given.text(), home)) is not None:
         out.append(f"「{value}」是模型自己填的，你的句子和情境裡都沒有")
     return out
 
@@ -1324,7 +1357,7 @@ def program_names(text: str) -> list[str]:
     except ValueError:
         return []
     out: list[str] = []
-    for p in (_program(s) for s in _segments(tokens)):
+    for p in (_program(s) for s in _segments(tokens, text)):
         if p is None:
             continue
         if re.search(r"\s", p.raw):

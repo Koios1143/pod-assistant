@@ -392,3 +392,19 @@ def test_fd_duplication_and_dev_null_are_not_file_writes(command):
 @pytest.mark.parametrize(("command", "target"), [("ls 2>&1 >log.txt", "log.txt"), ("ls >& log.txt", "log.txt"), ("ls 2> 1", "1"), ("ls > /dev/nullx", "/dev/nullx")])
 def test_redirects_to_files_still_warn(command, target):
     assert f"會寫入 {target}" in warned(command).warnings
+
+
+def test_text_after_a_command_substitution_is_an_argument_not_a_program():
+    # #116：`….mp4` 曾被當成指令，回「這個作法要用到 .mp4，目前在 PATH 上找不到」
+    v = fb.vet("wf-recorder -f /home/koios/Videos/rec-$(date +%Y%m%d-%H%M%S).mp4", lambda n: n in {"wf-recorder", "date"}, home=HOME)
+    assert not (isinstance(v, fb.CopyOnly) and v.gate == "missing")
+    # 括號裡的程式仍然要檢查
+    v = fb.vet("wf-recorder -f rec-$(nosuchprog).mp4", lambda n: n == "wf-recorder", home=HOME)
+    assert isinstance(v, fb.CopyOnly) and "nosuchprog" in v.reason
+
+
+def test_a_substitution_inside_a_file_name_stays_one_word():
+    v = fb.vet("wf-recorder -f /home/koios/Videos/rec-$(date +%Y%m%d-%H%M%S).mp4", has, home=HOME)
+    assert isinstance(v, fb.Warned)
+    assert not any("PATH 上的位置" in w for w in v.warnings)  # .mp4 不是家目錄裡的隱藏檔
+    assert not any("$(date" in w or "%S)" in w for w in v.warnings)  # 不引用切了一半的字

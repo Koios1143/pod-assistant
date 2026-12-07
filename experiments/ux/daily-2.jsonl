@@ -1,0 +1,4 @@
+{"id": "d201", "query": "怎麼把螢幕錄下來", "intent": "howto", "expect": "none", "note": "#116 vet 把 $(date …).mp4 的 .mp4 當成指令（「要用到 .mp4」）；修後模型的 wf-recorder 用 -o（是選螢幕）而不是 -f，仍然錯"}
+{"id": "d202", "query": "幫我開計算機", "intent": "do", "expect": "none", "note": "#116 走 hyprland 的啟動器計算機快捷鍵，可以"}
+{"id": "d203", "query": "有沒有什麼服務啟動失敗", "intent": "fact", "expect": "none", "note": "#116 0.1 秒，可以"}
+{"id": "d204", "query": "那 swap 呢", "intent": "fact", "expect": "none", "note": "#116 追問：整份記憶體報告再印一次（swap 在第二行），可以接受"}
