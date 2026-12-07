@@ -1,0 +1,46 @@
+schema  = 1
+id      = "pacman-upgrade"
+kind    = "command"
+title   = "更新系統（pacman -Syu）"
+summary = "更新所有官方套件；需要 root，Pod 只顯示指令，請在終端機自己執行。更新前先看 Arch News"
+tags    = ["pacman", "update", "system"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "幫我更新所有套件",
+  "系統要怎麼升級",
+  "pacman 全部更新",
+  "Arch 怎麼更新",
+  "把軟體都升到最新版",
+  "update the system",
+]
+keywords = ["更新", "升級", "pacman", "Syu", "update", "upgrade"]
+negative = [
+  "清一下 pacman 的快取",
+  "有沒有裝 docker",
+]
+
+[requires]
+cmd = ["pacman"]
+
+[run]
+argv = ["sudo", "pacman", "-Syu"]
+
+[risk]
+level = "sudo"
+
+[explain]
+concept = """
+-S 安裝、-y 先同步套件資料庫、-u 升級所有過期的套件；Arch 是滾動更新，一定要整批升級（不要只 -Sy 再單獨裝套件，會造成版本不一致）。
+更新前看一下 Arch News（archlinux.org/news）：偶爾有需要手動處理的更新，會寫在那裡。
+更新到核心或驅動（linux、nvidia）之後要重新開機才會用到新版。AUR 的套件不會被 pacman 更新，要用 paru -Syu。"""
+args = { "-Syu" = "同步資料庫並升級所有套件" }
+alternatives = [
+  { tool = "paru -Syu", when = "連 AUR 的套件一起更新時（paru 會自己呼叫 sudo）" },
+  { tool = "checkupdates", when = "只想看有哪些更新、先不升級時（pacman-contrib；會連網同步到暫存資料庫）" },
+]
+see_also = ["man:pacman(8)", "archwiki:System maintenance"]
