@@ -100,6 +100,21 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-07 #51 「這個」被當成檔名；▸ 解說 的順序（fix/judged-missing-path、feat/explain-order）
+
+**情境**（測試 daemon 21:54–22:05）：開機要多久、怎麼截圖、把這個轉成 pdf（沒有選取檔案）、什麼是 btrfs 快照，每句都打開 ▸ 解說。
+
+**做了**
+- 「把這個轉成 pdf」→ 提案 `soffice … '/home/koios/這個'`：判斷把「這個」放進 input slot，它出現在句子裡，沒有 glob 的 path slot 什麼都收。
+  判斷抽出的輸入檔（沒有 default 樣板的 path slot）要存在，否則丟掉、照常問「要轉哪個文件？」（`slots.accept`）
+- ▸ 解說：原理 → 參數（一段）→ 替代方案與參考（一段）→ 完整指令（提案已經顯示過就不重複）。原本完整指令在最前（boot-time 是十幾行 shell），
+  office-to-pdf 要按 7 次 Enter（design.md §4.5）
+- pytest 1244、eval 7
+
+**下一步**
+- btrfs 快照的 ▸ 解說 是模型寫的一大段（三段、幾百字）：長的模型說明適合 §4.8 的文件面板
+- 使用者回答 slot 問題時給的路徑（「要轉哪個文件？」→ 打錯的檔名）一樣沒有存在檢查（parse_value 對沒有 glob 的 path 都收）
+
 ### 2026-12-07 #50 長的輸出在對話框裡（feat/long-output-box）
 
 **情境**：「電腦好卡」→ top-processes 的 12 行輸出（測試實例＋mock daemon，假資料）。
