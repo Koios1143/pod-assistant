@@ -145,3 +145,13 @@ def test_far_reminders_are_described_in_days():
 @pytest.mark.parametrize("text, yes", [("怎麼取消提醒", True), ("如何設定提醒？", True), ("Pod 怎麼設提醒", True), ("提醒是什麼意思", False)])
 def test_howto(text, yes):
     assert rm.howto(text) is yes
+
+
+@pytest.mark.asyncio
+async def test_the_reminder_proposal_is_plain_and_the_command_is_in_the_explanation(tmp_path):
+    h = Harness(tmp_path, FakeExecutor(), DIRECT)
+    say = say_of(await h.query("十分鐘後提醒我關火"))
+    assert texts(say)[1] == "proposal:要這樣設定嗎？（完整指令在 ▸ 解說）"
+    msgs = await h.choose(say.turn, "explain")
+    shown = " ".join([t for m in msgs if hasattr(m, "segments") for t in texts(m)] + [m.content for m in msgs if hasattr(m, "content")])
+    assert "完整指令：systemd-run --user" in shown
