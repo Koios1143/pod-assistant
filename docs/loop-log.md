@@ -100,6 +100,17 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-07 #49 開機變慢；「你是誰」（feat/boot-time、feat/classify-self）
+
+接 #48 的下一步。
+- curated `boot-time`：`systemd-analyze` 的各階段與 critical-chain 上最慢的 5 個（不用 blame：它列出不卡開機的計時器服務，這台有一個 2 分 44 秒的 keyring 同步）。
+  `experiments/ux/boot.jsonl` 開機的 3 句 Direct 正確；「電腦好卡」仍 NoMatch（補例句也沒用，撤回，交給工具模式）。eval 7
+- 分類提示的 chat 加上「問 Pod 自己（你是誰、你會做什麼）」：route-kind 93.1% → 96.2%，沒有新的錯（`experiments/route_kind/out/self-*.jsonl`）
+
+**下一步**
+- 剩下的分類錯誤都是 local → knowledge（「哪個程式在用 GPU」「什麼東西佔了最多空間」「wifi」）——knowledge 走的工具一樣，影響是 Wiki 結果不做本機對照
+- 看一下 UI：長的唯讀輸出（boot-time、top-processes 十幾行）在對話框裡的排版
+
 ### 2026-12-07 #48 閒聊編狀態、說做了事（feat/chat-no-claims）
 
 **情境**（測試 daemon 21:38–21:45）：開機變慢、ext4 vs btrfs、Hyprland 兩個螢幕、timer vs cron、嗨 Pod、今天好累。
