@@ -13,3 +13,4 @@
 {"id": "s85b", "query": "把滑鼠游標調大", "intent": "do", "expect": "cursor-size", "note": "模型說 Hyprland 不提供（其實有 hyprctl setcursor）、建議 paru -S hyprcursor；#85 修了「遊標／窗體管理器」"}
 {"id": "s85c", "query": "哪個資料夾最佔空間", "intent": "fact", "expect": "disk-usage-top", "note": "du -sh /home/* 只得到 /home/koios 148G，沒幫助；要家目錄底下一層"}
 {"id": "s85d", "query": "桌布在哪裡設定", "intent": "howto", "expect": "desktop/wallpaper", "note": "被帶到 Hyprland 快捷鍵的設定檔；桌布是 hyprpaper"}
+{"id": "s89a", "query": "把這張圖設成桌布", "intent": "do", "expect": "desktop/wallpaper-set", "note": "#89：hyprctl hyprpaper wallpaper ,{image}（寫法從 hyprctl hyprpaper --help 確認）"}
