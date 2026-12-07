@@ -100,6 +100,15 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #104 自動啟動的程式（feat/autostart-list）
+
+**情境**：#103 的「開機會自動跑哪些程式」→ 模型只說了 pod-daemon。
+**做了什麼**：curated read `recipes/system/autostart-list.toml`：Hyprland 設定檔裡 `hl.on("hyprland.start", …)` 的 exec_cmd（舊寫法 exec-once 也收）、
+啟用中的 systemd 使用者服務、~/.config/autostart。寫的時候兩個坑：註解掉的範例區塊（`-- hl.on(…)`）也被抓到 → 先跳過 `--` 開頭的行；
+awk 的 `{next}` 被 recipe 模板當成 slot（lint 報錯）→ 寫成 `{ next }`（#91 記過的規則）。
+**驗證**：dry-run 0.1 秒列出 11 個 Hyprland 啟動項目＋3 個服務；「怎麼讓 Pod 開機自動啟動」仍是 pod/autostart；eval 7（r029 的路由不變，多了一次判斷）；pytest 1426。
+**自己的失誤**：驗證指令串裡的 `sh | head -3` 讓 pipefail 中止了後面的 eval，差點把舊的比對結果當成這次的；重跑確認。
+
 ### 2026-12-08 #103 「清一下垃圾」「系統要更新嗎」（feat/pending-updates）
 
 **情境**（dry-run）：服務壞了沒、最近裝了什麼（好）；

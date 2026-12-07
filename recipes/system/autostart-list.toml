@@ -1,0 +1,49 @@
+schema  = 1
+id      = "autostart-list"
+kind    = "command"
+title   = "開機、登入時會自動跑哪些程式"
+summary = "列出 Hyprland 設定檔裡的自動啟動、啟用中的 systemd 使用者服務與 ~/.config/autostart（唯讀）"
+tags    = ["autostart", "hyprland", "systemd", "status"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "開機會自動跑哪些程式",
+  "登入之後自動啟動了什麼",
+  "哪些程式是開機自動開的",
+  "what starts automatically",
+]
+keywords = ["自動啟動", "開機", "autostart", "exec-once"]
+
+[requires]
+cmd = ["systemctl"]
+pkg = ["systemd"]
+
+# 2026-12-08 #103：模型只說了 Pod 自己的服務（pod-daemon），漏了 Hyprland 設定檔裡的十幾個
+[run]
+shell = '''
+conf="$HOME/.config/hypr/hyprland.lua"; [ -f "$conf" ] || conf="$HOME/.config/hypr/hyprland.conf"
+echo "Hyprland 啟動時（$(printf %s "$conf" | sed "s|^$HOME|~|")）："
+if [ -f "$conf" ]; then
+  { awk '/^[[:space:]]*--/ { next } /hl\.on\("hyprland\.start"/ {on=1; next} on && /^end\)/ {on=0} on && /exec_cmd\(/ {sub(/^[^"]*"/, ""); sub(/"\)[^)]*$/, ""); print}' "$conf"
+    sed -n 's/^[[:space:]]*exec-once[[:space:]]*=[[:space:]]*//p' "$conf"; } | sed "s|$HOME|~|g; s/^/  /"
+fi
+units=$(systemctl --user list-unit-files --type=service --state=enabled --no-legend 2>/dev/null | awk '{print $1}')
+[ -n "$units" ] && { echo "systemd 使用者服務（啟用中）："; printf '%s\n' "$units" | sed 's/^/  /'; }
+xdg=$(ls "$HOME/.config/autostart"/*.desktop 2>/dev/null)
+[ -n "$xdg" ] && { echo "~/.config/autostart："; printf '%s\n' "$xdg" | sed 's|.*/||; s/^/  /'; }
+true
+'''
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+這台登入後自動跑的程式有三個來源：Hyprland 設定檔（hyprland.lua 的 hl.on("hyprland.start", …) 裡的 exec_cmd，舊寫法是 exec-once）、
+systemd 的使用者服務（systemctl --user enable 過的），以及 ~/.config/autostart 的 .desktop 檔（多數 Hyprland 設定不會讀它）。
+系統層級的服務（systemctl list-unit-files --state=enabled）是開機就跑、跟登入無關的，這裡沒有列。"""
+see_also = ["archwiki:Autostarting", "archwiki:Systemd/User"]
