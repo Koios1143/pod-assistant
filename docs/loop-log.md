@@ -310,3 +310,9 @@ answer 不會這樣（原理只在 ▸ 解說）。
 - 學到的：(1) 新文件裡常見的詞（wifi、網路）會改變 bm25 的 IDF，讓別的 recipe 掉到 FTS 門檻（T_abs 30）以下——門檻對語料變動很敏感；
   (2) 判斷模型對同一組候選的取捨和直覺相反（「wifi」選密碼、「WiFi 密碼是多少」選 none），和 #23 的 docker 一樣。
 - **下一步**：可以不等使用者的大項目所剩不多：P7 的量測、volume-set／brightness-set 之類的小 recipe（每份都先量會不會搶走別的句子）。
+
+### 2026-12-07 #30 P7 的量測（docs/p7-measure，只有紀錄）
+
+- Direct 但必填 slot 沒填到：評估資料 4 句，只抽 string slot 只會救 1 句（r032）。數字寫進 docs/proposals.md P7，建議先不做、等真實紀錄。
+- **下一步**：剩下能不等使用者做的：小 recipe（volume-set、brightness-set、zip-folder、video-to-gif…），每份都可能像 #29 一樣影響別的句子；
+  或者「FTS 門檻對語料變動太敏感」的研究（#29 的發現）——只量測、不改門檻（改門檻要重掃並由使用者確認）。

@@ -101,4 +101,8 @@ schema/recipe.md §12 量過「Direct 但 slot 沒填到時交給模型」，當
 **提案**：只對 **string** slot、只在 Direct 時，交給判斷模型做「只抽 slot」（不重新選 recipe），值必須逐字出現在句子裡（現有檢查），用了模型的值就一定要確認（現有規則）。
 預期多 0.3 秒、少一輪問答。要用 eval 的 slot 欄位重量。
 
-**建議**：重量之後再決定；loop 可以先只做量測（不改行為）。
+**量測（2026-12-07，loop #30，`pod-dev eval route --judge` 的「只抽 slot」段落，不改行為）**：評估資料裡 Direct 但必填 slot 沒填到的有 4 句：
+r032「有沒有裝 docker」模型抽到 `package=docker`、通過逐字檢查 → 少問一次；r006「csie 的網路一直斷」（enum `ssid`）模型沒抽；r002 的檔案在評估環境不存在（丟掉）；
+r005 本來就沒有值。所以只對 string slot 做，評估資料裡只影響 1 句（約 +0.3 秒換少一輪）。樣本太少，要用真實的 routing.jsonl 看「Direct 後馬上被問 string slot」有多常見再決定。
+
+**建議**：先不做；累積一陣子真實紀錄後，loop 可以用 routing.jsonl 數「Direct 之後 AwaitingSlot 是 string」的次數。
