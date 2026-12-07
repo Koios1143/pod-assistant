@@ -56,3 +56,41 @@ def answer(text: str) -> str | None:
     shown = t.replace("**", "^").replace("*", "×").replace("/", "÷")
     shown = re.sub(r"(?<=[\d)])\s*([+\-×÷^])\s*", r" \1 ", shown)  # 「(1+2)*3」→「(1 + 2) × 3」；負號不動
     return f"{shown} = {_show(result)}"
+
+
+# ── 單位換算（#99）：「100 公里是幾英里」「攝氏 30 度是華氏幾度」 ──────────────────────
+# 名稱 → (類別, 換成基本單位的倍數)；溫度另外算
+UNITS: dict[str, tuple[str, float]] = {
+    "公里": ("長度", 1000), "km": ("長度", 1000), "英里": ("長度", 1609.344), "哩": ("長度", 1609.344), "mile": ("長度", 1609.344), "miles": ("長度", 1609.344),
+    "公尺": ("長度", 1), "米": ("長度", 1), "m": ("長度", 1), "英尺": ("長度", 0.3048), "呎": ("長度", 0.3048), "feet": ("長度", 0.3048), "ft": ("長度", 0.3048),
+    "公分": ("長度", 0.01), "cm": ("長度", 0.01), "英寸": ("長度", 0.0254), "吋": ("長度", 0.0254), "inch": ("長度", 0.0254), "in": ("長度", 0.0254),
+    "公斤": ("重量", 1), "kg": ("重量", 1), "磅": ("重量", 0.45359237), "lb": ("重量", 0.45359237), "lbs": ("重量", 0.45359237),
+    "公克": ("重量", 0.001), "克": ("重量", 0.001), "g": ("重量", 0.001), "盎司": ("重量", 0.028349523125), "oz": ("重量", 0.028349523125),
+}
+TEMP = {"攝氏": "C", "°C": "C", "℃": "C", "度C": "C", "C": "C", "華氏": "F", "°F": "F", "℉": "F", "度F": "F", "F": "F"}
+_NUM = r"(?P<n>-?\d+(?:\.\d+)?)"
+_UNIT = "|".join(sorted(map(re.escape, UNITS), key=len, reverse=True))
+CONVERT = re.compile(rf"^{_NUM}\s*(?P<a>{_UNIT})\s*(?:是|等於|換成|轉成|=)?\s*(?:幾|多少)?\s*(?P<b>{_UNIT})\s*[？?]?$", re.I)
+TEMP_Q = re.compile(rf"^(?P<a1>攝氏|華氏)?\s*{_NUM}\s*(?:度)?\s*(?P<a2>°C|°F|℃|℉|C|F)?\s*(?:是|等於|換成|轉成|=)?\s*(?P<b1>攝氏|華氏)?\s*(?:幾|多少)?\s*(?:度)?\s*(?P<b2>°C|°F|℃|℉|C|F)?\s*[？?]?$", re.I)
+
+
+def _round(x: float) -> str:
+    return f"{x:.4g}" if abs(x) < 1e6 else f"{x:,.0f}"
+
+
+def convert(text: str) -> str | None:
+    t = text.strip()
+    if m := CONVERT.fullmatch(t):
+        a, b = UNITS[m["a"]] if m["a"] in UNITS else UNITS[m["a"].lower()], UNITS[m["b"]] if m["b"] in UNITS else UNITS[m["b"].lower()]
+        if a[0] != b[0] or m["a"] == m["b"]:
+            return None
+        return f"{m['n']} {m['a']} ≈ {_round(float(m['n']) * a[1] / b[1])} {m['b']}"
+    if m := TEMP_Q.fullmatch(t):
+        src = TEMP.get(m["a1"] or "") or TEMP.get((m["a2"] or "").upper().replace("℃", "°C").replace("℉", "°F")) or TEMP.get(m["a2"] or "")
+        dst = TEMP.get(m["b1"] or "") or TEMP.get((m["b2"] or "").upper()) or TEMP.get(m["b2"] or "")
+        if not src or not dst or src == dst:
+            return None
+        n = float(m["n"])
+        out = n * 9 / 5 + 32 if src == "C" else (n - 32) * 5 / 9
+        return f"{'攝氏' if src == 'C' else '華氏'} {m['n']} 度 ≈ {'華氏' if dst == 'F' else '攝氏'} {_round(out)} 度"
+    return None

@@ -15,3 +15,5 @@
 {"id": "e90a", "query": "打開瀏覽器", "intent": "do", "expect": "desktop/open-browser", "note": "#90 前：模型只查 firefox/chromium/brave，說「這台沒有安裝任何瀏覽器」（預設是 zen）"}
 {"id": "e90b", "query": "現在在播什麼歌", "intent": "fact", "expect": "audio/now-playing", "note": "playerctl 在沙箱裡用不了（D-Bus），說查不到；要 now-playing recipe"}
 {"id": "e90c", "query": "這張圖片多大", "intent": "fact", "expect": "none", "note": "沒有情境（選取的檔案）時只能問；UI 送 context 之後再看"}
+{"id": "e99a", "query": "100 公里是幾英里", "intent": "fact", "expect": "none", "note": "#99 規則層 calc.convert（0.0 秒）；之前交給模型"}
+{"id": "e99b", "query": "攝氏 30 度是華氏幾度", "intent": "fact", "expect": "none", "note": "#99 規則層；「今天幾度」不受影響（天氣）"}
