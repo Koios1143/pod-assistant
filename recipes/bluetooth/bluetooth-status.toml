@@ -1,0 +1,53 @@
+schema  = 1
+id      = "bluetooth-status"
+kind    = "command"
+title   = "藍牙開著嗎、連了哪些裝置"
+summary = "看藍牙有沒有開、現在連著哪些裝置（耳機、滑鼠），沒連的話列出配對過的（bluetoothctl，唯讀）"
+tags    = ["bluetooth", "status"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "藍牙現在有連著耳機嗎",
+  "藍牙現在連著什麼",
+  "藍牙有開嗎",
+  "配對過哪些藍牙裝置",
+  "is bluetooth on",
+]
+keywords = ["藍牙", "bluetooth", "配對", "連線"]
+
+[requires]
+cmd = ["bluetoothctl"]
+pkg = ["bluez-utils"]
+
+# 2026-12-07 #74：模型在沙箱裡查不到（bluetoothctl 要 D-Bus），反問使用者「你是否能確認藍牙耳機是否已配對並連上？」
+[run]
+shell = '''
+power=$(timeout 5 bluetoothctl show 2>/dev/null | awk '/Powered:/ {print $2; exit}')
+if [ -z "$power" ]; then echo "找不到藍牙控制器（或 bluetooth 服務沒有在跑：systemctl status bluetooth）"; exit 0; fi
+if [ "$power" != yes ]; then echo "藍牙：關著（說「打開藍牙」就會打開）"; exit 0; fi
+echo "藍牙：開著"
+connected=$(timeout 5 bluetoothctl devices Connected 2>/dev/null | cut -d' ' -f3-)
+if [ -n "$connected" ]; then
+  echo "連線中："; printf '%s\n' "$connected" | sed 's/^/  /'
+else
+  echo "沒有連線中的裝置"
+  paired=$(timeout 5 bluetoothctl devices Paired 2>/dev/null | cut -d' ' -f3-)
+  if [ -n "$paired" ]; then echo "配對過的："; printf '%s\n' "$paired" | sed 's/^/  /'; fi
+fi
+'''
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+bluetoothctl 是 BlueZ（Linux 的藍牙系統）的命令列工具：show 看控制器（有沒有開）、devices Connected／Paired 列出連線中／配對過的裝置。
+配對過但沒連上時，先確認耳機開著、沒有連在手機上；bluetoothctl connect 裝置位址 可以手動連。"""
+alternatives = [
+  { tool = "blueman-manager", when = "想用視窗介面配對、連線時（有裝的話）" },
+]
+see_also = ["archwiki:Bluetooth", "tldr:bluetoothctl"]

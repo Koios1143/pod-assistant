@@ -100,6 +100,16 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-07 #76 bluetooth-status（feat/bluetooth-status）
+
+**情境**：#74 的「我的藍牙耳機有連上嗎」交給模型時，模型在沙箱裡查不到（bluetoothctl 要 D-Bus），只能說查不到。
+**做了什麼**：curated read `recipes/bluetooth/bluetooth-status.toml`：藍牙開著嗎 → 連線中的裝置，沒有就列出配對過的（只列名稱，不列位址）；
+控制器找不到或關著時說怎麼處理。
+**試過**：例句用「我的藍牙耳機有連上嗎」時 r023「藍牙耳機連不上」被判斷改選 bluetooth-on（7 → 10）；例句換成「藍牙現在有連著耳機嗎」回到 7，
+「我的藍牙耳機有連上嗎」仍然走 bluetooth-status。逐句比對的做法：有／沒有新 recipe 各跑一次 eval，diff 每句的結果。
+**驗證**：dry-run：四句（有連上嗎、有開嗎、連了什麼、打開藍牙）都對、0.3 秒內；pytest 1348；eval 7。
+**下一步**：bluetooth-diagnose（r023，評估資料指向的 recipe）；docker 查不到時改用 systemctl is-active；其他 string slot 的 pattern。
+
 ### 2026-12-07 #75 string slot 的 pattern（feat/slot-pattern）
 
 **情境**（dry-run daemon，路由紀錄看 stderr）：「我現在用的是哪個核心版本」→ 判斷模型選 pacman-installed-check、package=「核心版本」，
