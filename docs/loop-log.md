@@ -138,6 +138,18 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #123 CPU 規格答錯（feat/hardware-specs）
+
+**情境**（dry-run 04:45–05:05）：移動 pdf、GPU 型號、清暫存、CPU、闔蓋不睡、今天幾號、乘法、wifi 好慢。
+「我電腦是什麼 CPU」：交給模型 7.7 秒，說「14 個核心（12 個效能核心 + 2 個效能核心）」（實際 6 個效能核心＋8 個節能核心）、「第 13 代酷睿」（大陸用語）、「SME、SME」。
+（「截圖在哪」沒做：r010 標記成 hyprland 的截圖 bind，新 recipe 會搶走它；模型答的路徑其實對。）
+**做了什麼**：curated read `system/hardware-specs`：DMI 的筆電型號、lscpu 的 CPU 與最高時脈、`/sys/devices/cpu_core|cpu_atom` 算效能／節能核心、執行緒、記憶體總量（不寫暫存檔）。
+解說寫 P-core／E-core 與「核心數 ≠ 執行緒數的一半」。
+**驗證**：`index build` 後 eval 7（r034「誰在吃 CPU」仍是 top-processes）；情境回歸第一版代價 3（st70c「哪個程式最吃記憶體」被判斷改選 top-processes：
+新 recipe 的例句「記憶體總共多大」讓它進了候選），拿掉那句後 0；dry-run CPU／規格／幾核心 0.1 秒，溫度、顯卡型號、誰在吃 CPU 照舊；pytest 1457。
+**看到但沒做**：「把下載資料夾裡的 pdf 都移到文件」只列出、沒移動；「闔上蓋子不要睡眠」接到 hyprland 的 lid switch bind（答非所問，應該是 logind，要 sudo）；
+「wifi 好慢」交給模型、報 CPU 負載。
+
 ### 2026-12-08 #122 判斷選了不相干的 tldr、再問範例的佔位（feat/judged-howto-to-model）
 
 **情境**（dry-run 04:21–04:45）：截圖在哪、檔案管理員、這個月流量、rust 最新版、zsh 自動補全、風扇一直轉、匯率、10 分鐘後提醒。

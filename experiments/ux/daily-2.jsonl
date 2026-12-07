@@ -19,3 +19,9 @@
 {"id": "d219", "query": "剛剛的截圖在哪", "intent": "fact", "expect": "none", "note": "#122 看到的：模型 10 秒、路徑是猜的格式（r010 的評估句類似）"}
 {"id": "d220", "query": "這個月用了多少流量", "intent": "fact", "expect": "none", "note": "#122 15 秒，答「需要 vnstat」誠實；但開了連網指示（查了網路）"}
 {"id": "d221", "query": "如何查看 docker 的 log", "intent": "howto", "expect": "none", "note": "#122 模型給 <container_name> 佔位，只能複製；可以先 docker ps 列出容器（docker 在 SANDBOX_BLIND）"}
+{"id": "d222", "query": "我電腦是什麼 CPU", "intent": "fact", "expect": "system/hardware-specs", "note": "#123 之前模型 7.7 秒，說「12 個效能核心 + 2 個效能核心」（是 6P+8E）、「酷睿」"}
+{"id": "d223", "query": "這台筆電的規格", "intent": "fact", "expect": "system/hardware-specs", "note": "#123"}
+{"id": "d224", "query": "電腦有幾核心", "intent": "fact", "expect": "system/hardware-specs", "note": "#123"}
+{"id": "d225", "query": "把下載資料夾裡的 pdf 都移到文件", "intent": "do", "expect": "none", "note": "#123 看到的：recent-downloads 只列出 pdf，沒有移動"}
+{"id": "d226", "query": "怎麼讓筆電闔上蓋子不要睡眠", "intent": "howto", "expect": "none", "note": "#123 看到的：接到 hyprland 的 lid switch bind（停用螢幕輸出），答非所問；應該是 logind 的 HandleLidSwitch"}
+{"id": "d227", "query": "wifi 好慢", "intent": "diagnose", "expect": "none", "note": "#123 看到的：模型報 CPU 負載、建議重新掃描，沒走 wifi-diagnose"}
