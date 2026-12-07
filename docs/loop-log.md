@@ -100,6 +100,15 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-07 #75 string slot 的 pattern（feat/slot-pattern）
+
+**情境**（dry-run daemon，路由紀錄看 stderr）：「我現在用的是哪個核心版本」→ 判斷模型選 pacman-installed-check、package=「核心版本」，
+提案一長串 pacman shell；「有沒有裝 ffmpeg」→ Direct pacman-installed-check，卻回頭問「要查哪個套件」（Direct 不經過判斷，string slot 不從句子抽）。
+**做了什麼**：StringSlot 多了 `pattern`／`pattern_hint`（schema/recipe.md §3）：回答不符合就再問；判斷模型抽的值不符合 → 整個選擇不採用
+（`judge.pattern_mismatch`，交給後面的層）；句子裡唯一符合的英文詞直接填入。pacman-installed-check 的 package 用 `[A-Za-z0-9@._+-]+`。
+**驗證**：dry-run：核心版本 → 判斷被擋下 → 工具模式答 7.2.11-arch1-1；「有沒有裝 ffmpeg」0.1 秒答出版本；pytest 1348；eval 7。
+**下一步**：其他 string slot 也可以加 pattern（服務名稱、網址）；bluetooth-status；docker 查不到時改用 systemctl is-active。
+
 ### 2026-12-07 #74 不要把機器狀態反問使用者（feat/no-asking-state）
 
 **情境**（dry-run daemon，4 句各 2 次）：「我的藍牙耳機有連上嗎」2/2 反問「你是否能確認藍牙耳機是否已配對並連上？」、

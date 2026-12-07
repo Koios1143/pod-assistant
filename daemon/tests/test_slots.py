@@ -73,3 +73,10 @@ def test_int_slot_from_chinese_numerals_after_a_verb(text, n):
 def test_int_answer_accepts_chinese_numerals(tmp_path):
     from pod_assistant.slots import parse_value
     assert parse_value(IntSlot(type="int"), "四十", tmp_path) == 40 and parse_value(IntSlot(type="int"), "百分之六十", tmp_path) == 60
+
+
+@pytest.mark.parametrize("text, value", [("有沒有裝 ffmpeg", "ffmpeg"), ("linux-zen 是哪一版", "linux-zen"), ("ffmpeg 跟 sox 有裝嗎", None), ("有沒有裝影音轉檔的", None)])
+def test_a_patterned_string_slot_takes_the_one_matching_word(text, value):
+    from pod_assistant.slots import from_sentence
+    slot = StringSlot(type="string", pattern="[A-Za-z0-9@._+-]+")
+    assert from_sentence({"package": slot}, text, {}).get("package") == value

@@ -107,6 +107,9 @@ class PathSlot(SlotBase):
 class StringSlot(SlotBase):
     type: Literal["string"]
     default: str | None = None
+    # 值要整串符合的正規表示式（2026-12-07 #75：判斷模型把「核心版本」抽成 pacman-installed-check 的 package）
+    pattern: str | None = None
+    pattern_hint: Text | None = None  # 不符合時怎麼說，例如「套件名稱是英文、數字與 -._+@」
 
 
 class IntSlot(SlotBase):

@@ -97,6 +97,11 @@ ask      = "要轉哪個 SVG 檔？"    # 都拿不到時，Pod 用「詢問：�
 type = "int"
 ask  = "輸出寬度要多少像素？（留空 = 原始大小）"
 
+[slots.package]
+type         = "string"
+pattern      = "[A-Za-z0-9@._+-]+"     # string 專用（2026-12-07 #75）：值要整串符合；不符合的回答再問一次，
+pattern_hint = "套件或指令的名稱"       # 判斷模型抽的值不符合時整個選擇不採用；句子裡唯一符合的英文詞直接填入
+
 [slots.output]
 type    = "path"
 default = "{input|dir}/{input|stem}.png"    # 可以引用其他 slot
