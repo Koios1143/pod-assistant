@@ -1,0 +1,60 @@
+schema  = 1
+id      = "fcitx5-switch-im"
+kind    = "command"
+title   = "輸入法怎麼切換"
+summary = "從 fcitx5 的設定讀出切換輸入法的按鍵，以及裝了哪些輸入法（注音、日文…）"
+tags    = ["input-method", "fcitx5", "keyboard"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "輸入法怎麼切換",
+  "中英文要按什麼切換",
+  "切換到日文輸入",
+  "我裝了哪些輸入法",
+  "how to switch input method",
+]
+keywords = ["輸入法", "切換", "中英", "fcitx", "fcitx5", "ime"]
+negative = [
+  "鍵盤沒反應",
+  "改快捷鍵",
+  "打不出中文了",
+  "輸入法跑不出來",
+]
+
+[requires]
+cmd = ["fcitx5"]
+pkg = ["fcitx5"]
+
+# 2026-12-07 #57：模型回答「Shift + Space」；這台實際是右 Shift（AltTriggerKeys）與預設的 Ctrl+Space。
+# 沒有寫在設定檔裡的就是 fcitx5 的預設值（TriggerKeys：Ctrl+Space、Zenkaku_Hankaku）。
+[run]
+shell = '''
+cfg="$HOME/.config/fcitx5/config"; prof="$HOME/.config/fcitx5/profile"
+keys() { awk -v sec="[Hotkey/$1]" '$0==sec{f=1; next} /^\[/{f=0} f && /^[0-9]+=/{sub(/^[0-9]+=/, ""); printf "%s%s", (n++ ? "、" : ""), $0} END{print ""}' "$cfg" 2>/dev/null; }
+pretty() { sed "s/Shift+Shift_R/右 Shift/g; s/Shift+Shift_L/左 Shift/g; s/Shift_R/右 Shift/g; s/Shift_L/左 Shift/g"; }
+t=$(keys TriggerKeys | pretty); a=$(keys AltTriggerKeys | pretty)
+echo "切換輸入法開關：${t:-Ctrl+Space（預設）}"
+[ -n "$a" ] && echo "也可以按：$a（按一下切換中英）"
+if [ -r "$prof" ]; then
+  ims=$(awk -F= '/^Name=/ && $2 != "Default" {printf "%s%s", (n++ ? "、" : ""), $2} END{print ""}' "$prof" | sed 's/keyboard-us/英文鍵盤/; s/zuin/注音（zuin）/; s/chewing/注音（新酷音）/; s/mozc/日文（Mozc）/; s/rime/中州韻（Rime）/')
+  echo "裝了的輸入法：$ims"
+fi
+echo '在輸入法之間輪流切換：Ctrl+Shift（fcitx5 的預設，可以在 fcitx5-configtool 改）'
+'''
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+fcitx5 是這台的輸入法框架，各種輸入法（注音、日文…）是它的外掛。
+「切換輸入法開關」在英文鍵盤和目前的輸入法之間切換；AltTriggerKeys 是另一組同樣作用的鍵（常設成單按 Shift）。
+設定檔在 ~/.config/fcitx5/config，用 fcitx5-configtool 改比較不會寫錯。"""
+alternatives = [
+  { tool = "fcitx5-configtool", when = "想用視窗介面改切換鍵或加輸入法時" },
+]
+see_also = ["archwiki:Fcitx5", "file:~/.config/fcitx5/config"]

@@ -1,0 +1,56 @@
+schema  = 1
+id      = "fcitx5-diagnose"
+kind    = "command"
+title   = "輸入法不見了、打不出中文"
+summary = "檢查 fcitx5 有沒有在跑、程式拿不拿得到輸入法（環境變數）、注音還在不在輸入法清單裡，並說明怎麼重新啟動"
+tags    = ["input-method", "fcitx5", "diagnose"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "打不出中文了",
+  "輸入法跑不出來",
+  "fcitx 掛掉了",
+  "切不到注音",
+  "某個程式不能打中文",
+  "input method not working",
+]
+keywords = ["輸入法", "不見", "打不出", "中文", "fcitx", "fcitx5", "壞掉"]
+negative = [
+  "怎麼切換輸入法",
+  "中英文要按什麼切換",
+]
+
+[requires]
+cmd = ["fcitx5"]
+pkg = ["fcitx5"]
+
+[run]
+shell = '''
+if pgrep -x fcitx5 >/dev/null; then echo 'fcitx5：在跑'; else echo 'fcitx5：沒有在跑（輸入法不會出現）。重新啟動：fcitx5 -d'; fi
+prof="$HOME/.config/fcitx5/profile"
+if [ -r "$prof" ]; then
+  if grep -qE '^Name=(zuin|chewing|zhuyin|rime|pinyin)' "$prof"; then echo '輸入法清單裡有中文輸入法'; else echo '輸入法清單裡沒有中文輸入法：用 fcitx5-configtool 加回來'; fi
+fi
+for v in XMODIFIERS QT_IM_MODULE GTK_IM_MODULE SDL_IM_MODULE; do
+  val=$(printenv "$v"); echo "  $v=${val:-（沒有設定）}"
+done
+echo '某個程式打不出中文、其他可以時，多半是那個程式沒拿到上面的環境變數（例如 Electron、Chromium 要加 --enable-wayland-ime）。'
+'''
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+fcitx5 是輸入法的服務，程式透過環境變數（XMODIFIERS=@im=fcitx、QT_IM_MODULE、GTK_IM_MODULE）或 Wayland 的 text-input 協定連到它。
+fcitx5 沒在跑、程式啟動時沒拿到環境變數、或輸入法清單被改掉，都會「輸入法不見了」。
+重新啟動 fcitx5：fcitx5 -r -d（-r 取代正在跑的、-d 在背景跑）；設定用 fcitx5-configtool。"""
+alternatives = [
+  { tool = "fcitx5-diagnose", when = "想看 fcitx5 自己的完整診斷報告時（很長）" },
+  { tool = "fcitx5 -r -d", when = "fcitx5 卡住或沒在跑時，重新啟動它" },
+]
+see_also = ["archwiki:Fcitx5#Troubleshooting"]
