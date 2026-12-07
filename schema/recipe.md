@@ -410,6 +410,14 @@ recipe 裡的 `risk.undo` 只是「還原的依據」，不會自動執行。
 | Clarify | 介於兩者之間 | 交給 4B Instruct 判斷（下一節「小模型判斷」）。模型不通時才「詢問：你是指哪一個？」列出前 3 名的 title ＋「都不是」 |
 | NoMatch | 兩路都弱 | 說明沒有 recipe；沒有 recipe 的請求本來交給本地模型帶工具處理，這部分還沒有接上 |
 
+#### 判斷之後：句子裡的英文詞要對得上（2026-12-07）
+
+判斷模型很願意選「看起來相關」的匯入 recipe：「rust 最新版本是多少」→ `tldr/rkhunter/display-version`（還給了一條 sudo 指令）、
+「firefox 最新版本是多少」→ `tldr/fc-cache/display-version`。改判斷提示會讓不相關的句子跟著翻（r006、r017），所以改成程式檢查
+（`judge.unrelated_word`）：模型選的是 imported／draft 的 recipe，而句子裡 3 個字元以上的英文詞（多半是程式、格式、硬體名稱）
+沒有出現在那份 recipe 的 id、標題、說明、例句、關鍵字、指令裡，就當成 none（routing.jsonl 的 judge 記 `rejected`）。
+curated 不檢查。評估代價不變（7）；真實紀錄裡 6 個 imported 的判斷擋下 2 個，正好是上面兩個錯選。
+
 #### 兩路都有時（預設，`Thresholds.fusion = "hybrid"`）
 
 - 語意 Direct：cosine 第一名 ≥ `C_abs = 0.825`，且領先第二名 ≥ `margin = 0.1`

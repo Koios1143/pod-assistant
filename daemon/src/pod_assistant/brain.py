@@ -353,6 +353,7 @@ def _verdict_json(v: judging.Verdict | judging.JudgeFailure | None, dropped: Map
                 "choice": v.choice, "slots": {k: _clip(x) for k, x in v.slots.items()},
                 "dropped": {k: _clip(x) for k, x in dropped.items()},
                 "latency_ms": round(v.latency_ms), "prompt_tokens": v.prompt_tokens,
+                **({"rejected": v.rejected} if v.rejected else {}),
             }
 
 

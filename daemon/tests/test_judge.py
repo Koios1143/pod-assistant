@@ -333,3 +333,35 @@ def test_prefill_keeps_a_deterministic_number_over_a_longer_judged_one(tmp_path,
     width = cands[0].slots
     values, judged = slots.prefill({"width": width["width"]}, {}, "寬 5", {}, {"width": 15})
     assert values == {"width": 5} and judged == frozenset()
+
+
+RKHUNTER = """
+schema = 1
+id = "tldr/rkhunter/display-version"
+kind = "command"
+title = "rkhunter：Display version"
+summary = "Display version"
+trust = "imported"
+[source]
+type = "tldr"
+[match]
+examples = ["Display version"]
+keywords = ["rkhunter"]
+[run]
+argv = ["sudo", "rkhunter", "--versioncheck"]
+"""
+
+
+def test_a_program_named_in_the_query_must_appear_in_an_imported_pick():
+    """2026-12-07：「rust 最新版本是多少」→ rkhunter 的 Display version（真實紀錄裡的兩個錯選之一）。"""
+    rk = parse_recipe(RKHUNTER)
+    assert judge.unrelated_word("rust 最新版本是多少", rk) == "rust"
+    assert judge.unrelated_word("rkhunter 的版本", rk) is None
+    assert judge.unrelated_word("看一下版本", rk) is None  # 沒有英文詞就不檢查
+    assert judge.unrelated_word("rust 最新版本是多少", parse_recipe(CONVERT)) is None  # curated 不檢查
+
+
+def test_the_judge_drops_an_imported_pick_that_misses_the_named_program():
+    j, _ = http(reply(json.dumps({"choice": "1", "slots": {}})))
+    v = j.judge("rust 最新版本是多少", {}, [parse_recipe(RKHUNTER)])
+    assert v.choice is None and "rust" in v.rejected
