@@ -312,6 +312,11 @@ def cmd_refresh(args: argparse.Namespace) -> int:
     if root is None:
         return 2
     s = rf.refresh(root)
+    from . import feedback as fbk
+
+    if bad := fbk.worst(lint.private_data_dir(root)):
+        print("使用者說過答錯、選了都不是或取消最多的：" + "、".join(f"{rid}（{n} 次）" for rid, n in bad)
+              + "；用 pod-dev eval label 標記這些句子，再 eval route 看看")
     if s.first:
         print(f"第一次：記下目前的快照（{s.recipes_after} 份匯入的 recipe），之後有變再更新")
         return 0

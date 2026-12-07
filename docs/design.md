@@ -553,6 +553,10 @@ loop 從 #59 開始依序做 1 → 2 → 3。
 解說寫明是哪天從對話學來的。寫完立刻加進 FTS（`RecipeIndex.add`），向量在背景補算，不用重新啟動。不要了就刪掉那個檔案。
 指令裡有 `{名稱}`（會被當成 slot 的模板）時不提供記成作法。
 
+**3 已做（#61）**：`feedback.py`。使用者選「都不是」、取消 recipe 的提案、或緊接著說「不對／不是這個／錯了」，記到 `private_data/history/feedback.jsonl`
+（句子、Pod 走的 recipe、哪一種）。「不對」立刻生效：Pod 回「記下了：「…」不該用「…」」，同一句話（去掉空白與標點）之後不再直接走那份 recipe，改交給本地模型；
+「不對」本身不路由。`pod-dev refresh` 列出最常被說錯的 recipe。自動回退（用這些句子量 enrich overlay）等 enrich 真的開始套用時再做。
+
 ## 5. 情境感知
 
 Wayland 下 Pod 一拿到 focus，前景視窗就變成 Pod 自己。解法：**按下快捷鍵時，先由
