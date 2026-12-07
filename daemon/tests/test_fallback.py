@@ -595,3 +595,21 @@ async def test_ok_after_a_model_command_learns_nothing(tmp_path):
     done = say_of(await h.choose(say.turn, "run"))
     await h.choose(done.turn, "ok")
     assert not (tmp_path / "private" / "recipes" / "learned").exists()
+
+
+@pytest.mark.asyncio
+async def test_learned_recipes_can_be_listed_and_forgotten_from_inside_pod(tmp_path):
+    ex = FakeExecutor(outputs={"ls": "a\n"})
+    h = harness(tmp_path, FakeServer(propose("ls -la")), ex)
+    h.brain.private = tmp_path / "private"
+    assert texts(say_of(await h.query("列出學過的作法")))[0].startswith("report:還沒有學過")
+    say = say_of(await h.query("這裡有什麼"))
+    done = say_of(await h.choose(say.turn, "run"))
+    await h.choose(done.turn, "learn")
+    listed = texts(say_of(await h.query("列出學過的作法")))
+    assert listed[0].startswith("report:學過的作法（1 個）：\n1. 這裡有什麼") and "ls -la" in listed[0]
+    assert texts(say_of(await h.query("忘掉")))[0] != "report:忘掉了：「這裡有什麼」。"  # 只說忘掉不刪
+    assert texts(say_of(await h.query("忘掉第 1 個作法"))) == ["report:忘掉了：「這裡有什麼」。"]
+    assert not list((tmp_path / "private" / "recipes" / "learned").glob("*.toml"))
+    again = texts(say_of(await h.query("這裡有什麼")))
+    assert not any(t.startswith("report:學過的作法") for t in again)  # 回到原本的路（模型）
