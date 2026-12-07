@@ -1103,6 +1103,9 @@ demo 不管用哪個模型都該有 envycontrol 的 curated recipe。
 
 已知的：4B 模型不太照拒絕訊息的建議走（r024 被建議讀 `/sys/class/power_supply/BAT*/capacity`，沒讀就說讀不到）；
 `HIDDEN` 的目錄是空的，`du ~` 會少算；`fallback.py` 提示裡的「你沒有網路」讓模型偶爾說「這台電腦沒有網路」（v4 就有，和沙箱無關）。
+（2026-12-07 改了措辭：「你自己不能上網查資料……這是 Pod 的限制，不是這台電腦沒有網路」，並要它說「Pod 查不到」。
+天氣、新聞、股價、匯率、最新版本、笑話、「有連上網路嗎」、「上網查 hyprland 最新版」8 句各 3 次，經過 daemon 的完整路徑：
+說這台沒有網路 7/24 → 1/24；笑話 3/3 照常。`experiments/fallback/network_ab.py`、`out/network-{before,after}.jsonl`。）
 
 擋不住的：讀取 HIDDEN 以外的檔案（只到本地模型）、CPU 與記憶體（只有 10 秒逾時與輸出上限；fork bomb 會在逾時時跟著 PID namespace 一起被殺掉）、
 `keyctl add … @s` 寫進 daemon 的 session keyring（只在記憶體；使用者的 `@u` 寫不到；要擋得加 seccomp）。

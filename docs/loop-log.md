@@ -14,7 +14,9 @@
 ## 待辦（依優先度；✋ ＝ 需要使用者決定，loop 不做）
 
 1. ~~vet 把 `2>&1` 當成「寫入檔案 1」~~（#2 完成）
-2. fallback 把「你（模型）沒有網路」說成「這台電腦沒有網路」（CLAUDE.md 3a）：提示措辭，要量
+2. ~~fallback 把「模型沒有網路」說成「這台電腦沒有網路」~~（#3 完成）
+2a. 「我現在有連上網路嗎」：工具模式把 nm-online／nmcli 放進沙箱執行、失敗，回答「查不到」（3/3）。網路類的唯讀查詢應該走 READ_ONLY 的 Ready 形式（`nmcli -t -f STATE general`、`nmcli device status`）或 SANDBOX_BLIND 的處理
+2b. 「Linux 最新的 kernel 版本是多少」：把已安裝的版本說成最新版（3/3）。本機事實和「最新」混在一起；至少要說「這台裝的是…，最新版 Pod 查不到」
 3. wifi-diagnose 的 not_in_range 問了問題卻沒有選項（CLAUDE.md 7）
 4. curated recipe：nvidia-dgpu-status、top-processes、envycontrol（demo 第 3 句）、hdmi-extend-display（CLAUDE.md 4）；
    每份都要量 eval，例句不放評估原句
@@ -53,3 +55,13 @@
 - **驗證**：pytest 1152 passed（新增 10 個：上述形式沒有寫入警告；`2>&1 >log.txt`、`>& log.txt`（bash 裡是寫檔）、`2> 1`、`> /dev/nullx` 仍然警告）；
   eval 24（不變，vet 不影響路由）。
 - **下一步**：待辦 2（fallback 把「模型沒有網路」說成「這台沒有網路」）。
+
+### 2026-12-07 #3 「這台電腦沒有網路」（feat/no-network-wording）
+
+- **做了什麼**：`fallback.SITUATION` 的「你沒有網路與即時資料」改成「你自己不能上網查資料……被問到時直說『Pod 查不到』……這是 Pod 的限制，不是這台電腦沒有網路」。
+  單次呼叫與工具模式共用這段。
+- **為什麼**：模型把自己的限制說成電腦的狀態（「因本機無網路連線」），使用者會以為網路壞了。
+- **驗證**：另開 `pod-dev serve --socket` 實例，8 句（天氣、新聞、股價、匯率、最新 kernel、笑話、有沒有連上網路、上網查 hyprland 版本）各 3 次：
+  說這台沒有網路 **7/24 → 1/24**，笑話 3/3 照常；pytest 1152 passed；eval 24。腳本與輸出在 `experiments/fallback/network_*`。
+- **順便看到的**：待辦 2a（網路狀態查不到）、2b（最新版本說成已安裝的版本）。
+- **下一步**：待辦 2a。
