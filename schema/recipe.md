@@ -1260,6 +1260,10 @@ Arch Wiki 是「目的 → 工具」，還有原理與故障排除。所以 Wiki
 拿掉 keywords 裡的「剪貼簿」「圖片」「截圖」、少一句剪貼簿的例句都量過，結果相同（兩路都是語意 Direct）。
 demo 的句子（「幫我把這個轉成 jpg」「把剛剛截的圖轉 jpg」）都 Direct 到這份，`tests/test_demo_routing.py` 用錄下來的向量守住。
 
+**加上 clipboard-save-image 之後**（2026-12-07，loop）：r060 改成 Direct 到 `clipboard-save-image`（FTS、語意都第一），
+加上模型判斷的代價 **27 → 24**，其他句子不變。例句刻意不放評估的原句（放了 cosine 是 1.000，等於拿答案訓練）；
+也不放「截圖存成檔案」：放了之後 r010「截圖存去哪了」從 NoMatch 變成 Direct 到這份（更糟，問的是位置不是存檔）。
+
 ## 13. LLM 在建置階段的工作
 
 LLM 不只在使用者發問時才出現；匯入和更新 recipe 時也會用到（Instruct 模型、背景執行、插電時才跑）：

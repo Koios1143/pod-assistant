@@ -1,0 +1,46 @@
+# 無人看管改進的紀錄（loop-log）
+
+2026-12-07 起，在 branch `auto-improve` 上由 Claude 定期挑一件不需要使用者決定的事做完。
+每一件在 `feat/<主題>` 上做、驗證後合併回 `auto-improve`。`main` 不動。
+
+驗證（每一件都要過）：`uv run --project daemon pytest`；`pod-dev eval route --judge --accept eval/router-accept.json`
+（「加上模型判斷」那一行的總代價）不高於基準；動到 UI 時用測試實例（`POD_SOCKET` ＋ `--fake`）實際操作並截圖。
+
+**基準**：使用者給的基準是 18，但 2026-12-07 開始時量到的是 **27**——加入 `clipboard-image-to-jpg` 之後就是 27
+（schema/recipe.md §12「加入 clipboard-image-to-jpg 之後的評估」）。所以以實際量到的值當基準，往 18 降。目前基準：**24**。
+
+---
+
+## 待辦（依優先度；✋ ＝ 需要使用者決定，loop 不做）
+
+1. 白名單判斷的小錯：vet 把 `2>&1` 當成「寫入檔案 1」（CLAUDE.md 3a）
+2. fallback 把「你（模型）沒有網路」說成「這台電腦沒有網路」（CLAUDE.md 3a）：提示措辭，要量
+3. wifi-diagnose 的 not_in_range 問了問題卻沒有選項（CLAUDE.md 7）
+4. curated recipe：nvidia-dgpu-status、top-processes、envycontrol（demo 第 3 句）、hdmi-extend-display（CLAUDE.md 4）；
+   每份都要量 eval，例句不放評估原句
+5. 開源準備：README 的安裝步驟、寫死的路徑（`~/llama.cpp`、`~/Blender-…`）改成可設定；不改行為的部分
+6. UI 送出 `context`（`pod-summon` 情境快照，design.md §5 已設計）：slot 現在大多靠 ask
+7. vet 的「4B 不照拒絕訊息的建議走」（CLAUDE.md 3a）：先量再說
+8. ✋ 支柱 6「thinking 或輸出時釋放鍵盤焦點」：目前 active 時 Pod 獨占鍵盤。改法會改變使用者可見行為 → 寫提案
+9. ✋ plugin 架構（web search、截圖、錄影、圖表；連網／錄影 opt-in ＋可見指示）→ 寫提案
+10. ✋ 完整對話 log 另外開視窗看（支柱 8；CLAUDE.md 6 的 backlog）→ 寫提案
+11. ✋ 遠端（地堡）opt-in 的設定與預覽遮蔽 → 寫提案
+12. ✋ 外觀可替換（Pod 042 為預設）→ 寫提案
+13. ✋ recipe 的提案顯示整段 shell（clipboard-* 兩份都有幾百字的指令）；改成先顯示 summary、▸ 解說 才看完整指令 → 使用者可見行為，寫提案
+14. ✋ §13 增補是否進 router、全部跑完（schema/recipe.md「待決定」）
+15. ✋ r003（追問）、r040（soffice 是否收進標記二）→ 動到 eval 標記
+
+---
+
+## 紀錄
+
+### 2026-12-07 #1 clipboard-save-image（feat/clipboard-save-image）
+
+- **做了什麼**：curated recipe `recipes/convert/clipboard-save-image.toml`：剪貼簿裡的圖片依 PNG、JPEG、WebP、GIF 的順序挑格式，
+  原樣存到 `xdg-user-dir PICTURES`（沒設定時 `~/Pictures`），檔名 `clipboard-時間.副檔名`，不會蓋掉舊檔；剪貼簿沒有圖片時 exit 3 並說明。
+  `test_lint` 改成數 `recipes/` 的檔案數，不寫死 3。
+- **為什麼**：CLAUDE.md「下一步候選」4 指名要寫；r060 被 clipboard-image-to-jpg 接走是代價從 18 漲到 27 的原因之一。
+- **驗證**：pytest 1142 passed；eval 27 → **24**（只有 r060 變好）。量的過程：例句放了評估原句時 cosine 1.000（拿掉）；
+  放了「截圖存成檔案」時 r010「截圖存去哪了」變成 Direct 到這份（拿掉）。shell 以假的 `wl-paste` 在暫存 HOME 試過成功與失敗兩條路；
+  另開 `pod-dev serve --socket` 實例送「剛截的圖存成檔案」，得到提案並選取消。
+- **下一步**：待辦 1（vet 的 `2>&1`）。
