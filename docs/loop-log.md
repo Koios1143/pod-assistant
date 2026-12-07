@@ -22,21 +22,21 @@
 3. ~~wifi-diagnose 的 not_in_range 問了問題卻沒有選項~~（#7 完成）
 4. curated recipe：~~nvidia-dgpu-status（#9 完成）~~、~~top-processes（#16）~~、~~envycontrol（demo 第 3 句，#8 完成）~~、~~hdmi-extend-display（#17）~~（CLAUDE.md 4）；
    每份都要量 eval，例句不放評估原句
-4a. ✋ command／playbook 執行前先把 `explain.concept` 整段說出來 → 提案見下方「等使用者決定」
+4a. ~~原理先說~~（使用者選放進 ▸ 解說，#33）
 5. ~~開源準備：安裝步驟~~（#11 docs/install.md）；剩下：路徑仍寫死在 systemd unit 與 llama-swap.yaml（文件已列出要改哪裡）
 6. ~~UI 送出 `context`~~（#12 pod-summon、#13 UI）
 7. ~~4B 不照拒絕訊息的建議走~~（#14）
 7a. ~~battery-status~~（#15）
-8. ✋ 支柱 6 釋放鍵盤焦點 → docs/proposals.md P2
-9. ✋ plugin 架構 → P3
-10. ✋ 完整對話 log → P4
-11. ✋ 地堡 → P6
-12. ✋ 外觀可替換 → P5
+8. ~~支柱 6 釋放鍵盤焦點~~（#35 away 狀態）
+9. ~~plugin 架構~~（#37，預設啟用；下一步 screenshot、chart；錄影 plugin 要再確認 opt-in）
+10. ~~完整對話 log~~（#36 Ctrl+L 面板）
+11. ~~地堡~~（#38，未經實際的遠端服務測試）
+12. ~~外觀可替換~~（#34 ui/skins）
 13. ✋ recipe 的提案顯示整段 shell（clipboard-* 兩份都有幾百字的指令）；改成先顯示 summary、▸ 解說 才看完整指令 → 使用者可見行為，寫提案
 14. ✋ §13 增補是否進 router、全部跑完（schema/recipe.md「待決定」）
 14a. 評估資料裡還沒寫、唯讀、常問的 recipe：~~disk-usage（#18）~~、~~systemd-failed-units（#19）~~、~~fact/gpu（#20）~~、~~port-owner（#21）~~、~~ufw-status（#22）~~、~~pacman-installed-check（#23）~~
-14d. ✋（P8）FTS 絕對門檻隨語料漂移 → docs/proposals.md P8
-14b. ✋（P7）Direct 但必填的 string slot 沒填到時一律 ask（「有沒有裝 cowsay」要兩輪）。§12 量過「交給模型抽 slot」、當時不採用；常見的「有沒有裝 X」「X 是哪個版本」值得重量 → 提案
+14d. ~~（P8）~~ `fused_t_min` 30 → 28.5（#33，使用者確認）；之後仍要每次跑 eval。14c 的 wifi-show-password 可以再試
+14b. （P7，使用者接受「先不做」：累積真實 routing.jsonl 後再數）Direct 但必填的 string slot 沒填到時一律 ask（「有沒有裝 cowsay」要兩輪）。§12 量過「交給模型抽 slot」、當時不採用；常見的「有沒有裝 X」「X 是哪個版本」值得重量 → 提案
 14c. wifi-show-password：#29 試了三版都讓代價變差（7 → 14／14／12），不合併。原因：加了含「wifi／網路」的文件改變 FTS 的 IDF，r006 的 wifi-diagnose 掉到 T_abs 30 以下（29.6）；
     判斷對「wifi」選了它、對「WiFi 密碼是多少」反而選 none。r008 現在由 tldr 的 nmcli 頁（標記二接受）答對，不急。要再試得先處理門檻對語料變動太敏感的問題
 15. ✋ r003（追問）、r040（soffice 是否收進標記二）→ 動到 eval 標記
@@ -44,6 +44,8 @@
 ---
 
 ## 等使用者決定
+
+**2026-12-07 使用者回覆了 P1–P8**（docs/proposals.md 開頭），#33–#38 照著做完。下面的 P1 是當時的提案原文。
 
 P2–P7 在 docs/proposals.md（釋放鍵盤、plugin 架構、對話 log、外觀、地堡、Direct 的 string slot）。
 
@@ -92,6 +94,38 @@ answer 不會這樣（原理只在 ▸ 解說）。
 ---
 
 ## 紀錄
+
+### 2026-12-07 #33–#38 依使用者的決定實作 P1–P8
+
+使用者回覆了全部提案（docs/proposals.md 開頭）。這一段不是 loop 自己挑的，是照決定做的；每件仍在 feat/ branch 上驗證後合併。
+
+| # | 做了什麼 | branch | 驗證 |
+|---|---|---|---|
+| 33 | P8：`fused_t_min` 30 → 28.5。P1：command、playbook 不再先說 concept；自動執行的查詢先給結果，再 ▸ 解說 ▸ 了解；design.md §4.8 資訊呈現的方式（對話框之外的面板） | feat/fused-t-min、feat/explain-after | eval 7、pytest |
+| 34 | P5：外觀在 `ui/skins/<name>/`，`POD_SKIN` 選；只有 idle 是必要的 | feat/skins | 測試實例：pod042、不存在的 skin（退回 2D）、只有 idle 的 skin，截圖 |
+| 35 | P2：對話框改成自己的 OnDemand layer 視窗；焦點移到別的視窗 → away（Pod 與對話框 0.6 半透明、照常打字），Super + / 或點它拿回鍵盤 | feat/focus-away | 測試實例：叫出、away、away 中收到回答、叫回、待命、Esc，截圖 |
+| 36 | P4：Ctrl+L 浮動長方形面板（`ui/PodPanel.qml`），UI 自己記這次的對話，協定不變 | feat/log-panel | 測試實例：開關、Esc、away 時一起半透明，截圖 |
+| 37 | P3：plugin 架構（預設啟用、`[plugins] disabled`）、`indicator` 協定與 UI、web-search plugin；工具輪第一輪被預算擠掉的問題 | feat/plugins | pytest（+12）、eval 7、真的 daemon 問「最新 kernel」 |
+| 38 | P6：地堡（OpenAI 相容），遮蔽、可以編輯的預覽面板、`panel` 協定 | feat/bunker | pytest（+25）、mock daemon 上的 UI 流程截圖、本機 llama-swap 當端點跑一次 |
+
+**實作時才發現的事**
+- Hyprland 只在 OnDemand 的 layer **map 時**給它鍵盤；已經 map 的視窗從 Exclusive 改成 OnDemand 會立刻失去焦點。所以對話框要是自己的視窗，叫回來時 unmap 一格再 map（design.md §4.7）
+- 加了 web-search 的兩個工具後，「Linux 最新的 kernel」完全沒呼叫工具就回答：工具輪的預算要求每輪留 3 個結果，估計超過 8192 一個 token，
+  第一輪被跳過。這是原本就有的脆弱點（工具定義再長一點，任何 knowledge 的句子都會這樣）。改成第一輪只要留得下一個結果、結果依剩下的空間平分
+- DuckDuckGo 在幾次自動查詢後回驗證頁（anomaly）。不繞過；照實回報，並支援自己的 SearXNG。web_search 失敗時模型原本照記憶寫「最新是 6.8.0」，
+  加了 `WEB_FAILED` 之後 3/3 照實說查不到。**查詢成功時的回答品質還沒量**（測試期間一直被擋）
+- 測試用的 daemon 和使用者的 daemon 共用 `private_data/history/routing.jsonl`：這次與之前幾輪的測試句子都寫進去了（17:42–17:47、20:10 前後）。
+  用 `pod-dev eval label` 標記真實資料時要跳過它們
+
+**下一步（不需要使用者決定的）**
+- web-search 成功時的品質：DuckDuckGo 不擋時，用 `experiments/fallback/latest_ab.py` 那幾句重量
+- plugin 的 `recipes/` 接進 router 的語料，做 screenshot plugin（要跑 eval）
+- §4.8 的文件面板：工具模式的長回答（超過約 300 字）進面板，對話框只留摘要；需要 `panel` 加 `document` kind
+- 14c wifi-show-password：門檻改了之後可以再試一次
+
+**需要使用者再確認的**
+- 錄影 plugin：支柱 3 寫「會錄影的 plugin 必須 opt-in」，這次的決定是 plugin 預設啟用——做之前要確認錄影是否例外
+- 待命（docked）現在只能用 IPC `dock` 進入（點外面改成 away 了）；要不要綁一個快捷鍵
 
 ### 2026-12-07 #1 clipboard-save-image（feat/clipboard-save-image）
 
