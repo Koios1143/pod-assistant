@@ -100,6 +100,18 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #80 匯入的作法：白話的說明與 X11 工具的警告（feat/imported-note）
+
+**情境**（dry-run）：tldr／navi 匯入的作法每次都附「這個作法來自 tldr（tldr:linux/xrandr.md#6），trust 是 imported，還沒有經過確認。參數本來要由本地模型檢查，
+這一步還沒有實作」——術語多、又承認一個沒做的功能；「xdotool 怎麼模擬按鍵」問「請提供 Hello world」（範例值當成問句）；xrandr、xdotool 在這台 Wayland 上沒有作用。
+**做了什麼**：說明改成「這是 tldr 的範例指令，Pod 沒有檢查過參數：範例裡的裝置名稱、檔名不一定是這台的，執行前請看一下指令」；
+X11 專用的工具（xrandr、xdotool、xclip…）在 Wayland 上加一段 alert（`facts.running()` 判斷，約 10 ms）；「請提供 X」在顯示時改成「要填什麼？（範例是「X」）」。
+**試過不採用**：直接改 tldr 匯入器的問句 → r017「怎麼接 HDMI 分享螢幕」被 kscreen-doctor 搶走（7 → 9）：判斷模型的提示會列出 slot 的問句。改成只在顯示時轉換。
+**出錯與修正**：用終端機的 PATH 跑 `pod-dev import tldr` 覆蓋了 private_data 的 tldr（9248 份，daemon 的 PATH 是 9206）；用 refresh 的同一段程式（daemon_path）重建，
+總數回到 9780（與最近一次 refresh 相同）、eval 7。之後要重建匯入的 recipe 一律用 daemon 的 PATH。
+**驗證**：dry-run：xdotool → 範例問句 → 白話說明＋Wayland 警告＋提案（取消）；pytest 1353；eval 7。
+**下一步**：其他 X11／Wayland 不合的組合（例如 import、gnome-screenshot）；匯入器的 CLI 也改用 daemon 的 PATH（`pod-dev import tldr` 現在用的是呼叫者的 PATH）。
+
 ### 2026-12-08 #79 指令失敗時由本地模型解讀錯誤訊息（feat/explain-failure）
 
 **情境**：任何 recipe 的指令失敗（on_fail 預設是 escalate）最後都說「錯誤原因本來會交給本地模型解讀，但本地模型還沒有接上這個功能」。

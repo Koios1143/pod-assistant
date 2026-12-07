@@ -23,6 +23,7 @@ from typing import Any, Literal
 
 from . import actions, agent, bunker, embed, facts, feedback, followup, index, learn, lint, localize, plugins, reminders, rules, tools, wiki
 from . import conversation as conv
+from . import facts as machine_facts
 from . import fallback as fb
 from . import judge as judging
 from .actionlog import ActionRecord, JsonlLog, RoutingRecord, now
@@ -341,6 +342,10 @@ def _cwd_line(context: Mapping[str, Any]) -> str:
 
 
 def _ask_text(name: str, slot: Slot) -> str:
+    """匯入的 recipe 的問句是「請提供 Hello world」（tldr／navi 範例裡的值），看不懂：顯示時說清楚那是範例（#80）。
+    不改匯入器：判斷模型的提示也會列出問句，改了會讓匯入的 recipe 看起來更相關（r017 被 kscreen-doctor 搶走）。"""
+    if slot.ask and slot.ask.startswith("請提供 "):
+        return f"要填什麼？（範例是「{slot.ask.removeprefix('請提供 ')}」）"
     return slot.ask or f"請提供「{name}」。"
 
 
@@ -349,12 +354,32 @@ def _install_line(recipe: RecipeBase, missing: list[str]) -> str:
     return f"需要先安裝 {'、'.join(what)}：「{recipe.title}」要用到 {'、'.join(missing)}，目前在 PATH 上找不到。"
 
 
+# 只在 X11 上有作用的工具（2026-12-08 #80：「螢幕亮度調到 50」採用了 tldr 的 `xrandr --output LVDS1 --brightness 0.5`，
+# 這台是 Hyprland（Wayland），xrandr 改不了亮度，範例的 LVDS1 也不是這台的螢幕）
+X11_ONLY = frozenset({
+    "xrandr", "xdotool", "xsel", "xclip", "xprop", "xinput", "xset", "setxkbmap", "xwininfo", "xkill", "xbacklight", "wmctrl",
+    "xmodmap", "xcalib", "xgamma", "scrot", "xev",
+})
+SOURCE_NAMES = {"tldr": "tldr 的範例指令", "navi": "navi 的範例指令", "learned": "之前學來、還沒確認過的作法"}
+
+
 def _untrusted_note(recipe: RecipeBase) -> str:
-    ref = f"（{recipe.source.ref}）" if recipe.source.ref else ""
-    return (
-        f"這個作法來自 {recipe.source.type}{ref}，trust 是 {recipe.trust}，還沒有經過確認。"
-        "參數本來要由本地模型檢查，這一步還沒有實作，請先看過指令再決定。"
-    )
+    """imported／draft 的作法：說清楚是範例、參數沒檢查過（原本是「trust 是 imported……這一步還沒有實作」，#80 改成白話）。"""
+    what = SOURCE_NAMES.get(recipe.source.type, f"{recipe.source.type} 的作法")
+    return f"這是{' ' if what[0].isascii() else ''}{what}，Pod 沒有檢查過參數：範例裡的裝置名稱、檔名不一定是這台的，執行前請看一下指令。"
+
+
+def _wayland() -> bool:
+    procs = machine_facts.running()
+    return any(machine_facts.COMPOSITORS.get(comm) in machine_facts.WAYLAND_COMPOSITORS for comm in procs) or "kwin_wayland" in procs
+
+
+def _x11_only_warning(cmds: Sequence[Command], wayland: Callable[[], bool] = _wayland) -> str | None:
+    programs = [Path(c.argv()[0]).name for c in cmds if isinstance(c, Argv)]
+    hit = next((p for p in programs if p in X11_ONLY), None)
+    if hit is None or not wayland():
+        return None
+    return f"{hit} 是 X11 的工具，這台用的是 Wayland，多半沒有作用。"
 
 
 def _tail(text: str, n: int) -> str:
@@ -472,6 +497,7 @@ class RouterBrain:
         self._last_route: tuple[str, str | None] | None = None  # 上一句與它直接走的 recipe，給「不對」用
         # 短追問改寫（followup.py）：(上一句, 這一句) → 完整的一句或 None；build 接上本地 4B，測試裡是 None
         self.rewrite_followup: Callable[[str, str], str | None] | None = None
+        self.is_wayland: Callable[[], bool] = _wayland  # 測試換掉
         self._pending_explain: list[Segment] = []  # _explain_failure → _failure
         self._needs_for: str | None = None  # Pod 剛問了工具缺的值（地點）時，原本的那一句（#69）
         self.dry_run = False  # pod-dev serve --dry-run：唯讀照常，會改東西的不執行（情境測試用）
@@ -939,6 +965,8 @@ class RouterBrain:
             undo = None
         if r.trust in ("imported", "draft"):
             reply.add("report", _untrusted_note(r))
+            if warning := _x11_only_warning(cmds, self.is_wayland):
+                reply.add("alert", warning)
         p = Proposal(task, cmds, risk.level, r.explain, after=r.after, undo=undo)
         match gate(r.trust, risk.level, risk.confirm, bool(task.judged)):
             case Gate.MANUAL:
