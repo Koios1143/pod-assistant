@@ -239,6 +239,23 @@ def _text(value: Any, limit: int) -> str | None:
 OFFER = re.compile(r"^(?:是否|要不要|需不需要|要我|需要我|還需要|你需要|你想|想要|如果需要|若需|如需)|這台(?:電腦)?.*(?:哪|多少|是什麼|嗎)")
 
 
+# 閒聊時 Pod 不知道電腦的狀態（INTRO 的 chat 規則），4B 還是常說「環境穩定，系統執行正常」「電量 82%」「螢幕亮度已調高 5%」
+# （2026-12-07 #48：chat_eval 26 輪裡 11 輪），而且都是編的或沒做的事
+CHAT_CLAIM = re.compile(
+    r"已(?:經)?(?:調|開|關|設|執行|記錄|切換|幫你|為你|啟動|完成)|電量|\d+\s*%|磁碟|CPU|記憶體|已啟動|執行正常|系統(?:狀態)?(?:正常|穩定|運作)"
+    r"|環境穩定|狀態(?:正常|良好)|無異常"
+    r"|(?:系統|環境|溫度|負載|電力|電流|心率|節奏|運作)[^。，]{0,8}(?:正常|穩定|範圍|消耗|偏低|偏高)",
+)
+
+
+def without_chat_claims(advice: Advice) -> Advice:
+    """閒聊裡報告電腦狀態或說做了什麼的段落拿掉；全部都是時留著（不換成固定台詞，CLAUDE.md「閒聊一律交給模型」）。"""
+    if advice.kind != "chat":
+        return advice
+    kept = tuple(s for s in advice.say if not CHAT_CLAIM.search(s.text))
+    return replace(advice, say=kept) if kept and len(kept) < len(advice.say) else advice
+
+
 def without_trailing_offer(advice: Advice) -> Advice:
     """問事情、做事的回答（不是閒聊），最後一段是提供更多幫忙或問這台狀態的 query，而前面已經回答了：拿掉它。
     只有 query 一段（例如「請問你想查詢哪個城市？」）或閒聊時不動。"""
@@ -274,7 +291,7 @@ def parse_reply(content: str) -> Advice:
     if kind == "propose" and not (isinstance(command, str) and command.strip()):
         raise FallbackError(f"propose 沒有 command：{content[:120]!r}")
     explain = _text(data.get("explain"), EXPLAIN_CHARS) if kind != "chat" else None
-    return without_trailing_offer(Advice(kind, tuple(say), command.strip()[:COMMAND_CHARS] if command else None, explain))
+    return without_chat_claims(without_trailing_offer(Advice(kind, tuple(say), command.strip()[:COMMAND_CHARS] if command else None, explain)))
 
 
 class Model(Protocol):
@@ -386,7 +403,8 @@ class FallbackLeg:
         if route != "chat":
             advice = await tools.advise(query, context, references, history, route)
         else:
-            advice = replace(await asyncio.to_thread(self.model.advise, query, context, references, history), route="chat")
+            # 閒聊不附參考：模型會把參考的 recipe（亮度的快捷鍵）說成自己做了（「螢幕亮度已調高 5%」，#48）
+            advice = replace(await asyncio.to_thread(self.model.advise, query, context, (), history), route="chat")
         return replace(advice, latency_ms=(time.perf_counter() - start) * 1000)
 
     def _failed(self, e: FallbackError) -> FallbackFailure:
