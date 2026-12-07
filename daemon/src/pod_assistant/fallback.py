@@ -234,6 +234,24 @@ def _text(value: Any, limit: int) -> str | None:
     return text[:limit] if text else None
 
 
+# 「是否需要查詢其他城市？」「這台電腦目前裝的是哪一版核心？」：回答之後順口的反問。ANSWER_FORMAT 已經說問事情時不要反問，
+# 4B 還是常寫（2026-12-07 #43：10 句裡 3 句），每次多一次 Enter；問這台的狀態更是它自己查得到的。
+OFFER = re.compile(r"^(?:是否|要不要|需不需要|要我|需要我|還需要|你需要|你想|想要|如果需要|若需|如需)|這台(?:電腦)?.*(?:哪|多少|是什麼|嗎)")
+
+
+def without_trailing_offer(advice: Advice) -> Advice:
+    """問事情、做事的回答（不是閒聊），最後一段是提供更多幫忙或問這台狀態的 query，而前面已經回答了：拿掉它。
+    只有 query 一段（例如「請問你想查詢哪個城市？」）或閒聊時不動。"""
+    if advice.kind == "chat" or len(advice.say) < 2:
+        return advice
+    last = advice.say[-1]
+    if last.tag != "query" or not OFFER.search(last.text.strip()):
+        return advice
+    if not any(seg.tag != "query" for seg in advice.say[:-1]):
+        return advice
+    return replace(advice, say=advice.say[:-1])
+
+
 def parse_reply(content: str) -> Advice:
     """grammar 應該已經保證格式；這裡仍然檢查，因為模型輸出跨過了系統邊界。"""
     try:
@@ -256,7 +274,7 @@ def parse_reply(content: str) -> Advice:
     if kind == "propose" and not (isinstance(command, str) and command.strip()):
         raise FallbackError(f"propose 沒有 command：{content[:120]!r}")
     explain = _text(data.get("explain"), EXPLAIN_CHARS) if kind != "chat" else None
-    return Advice(kind, tuple(say), command.strip()[:COMMAND_CHARS] if command else None, explain)
+    return without_trailing_offer(Advice(kind, tuple(say), command.strip()[:COMMAND_CHARS] if command else None, explain))
 
 
 class Model(Protocol):
