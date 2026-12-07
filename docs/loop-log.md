@@ -136,6 +136,21 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #119 問作法卻直接做了（feat/howto-confirms）
+
+**情境**（dry-run 03:33–03:50）：截圖、截圖在哪、改預設瀏覽器、ssh 金鑰、產生密碼、核心版本、電池健康度、關螢幕。
+「怎麼改預設瀏覽器」→ open-browser Direct（FTS 33、cosine 0.84，沒有更適合的 recipe），confirm = never，**直接打開了瀏覽器**。
+**做了什麼**：(1) `actions.gate` 多一個 asked_how：confirm = never 的寫入在句子是問作法時（`ASKS_HOW`：怎麼、怎樣、如何、方法、步驟、教我）改成先提案；
+唯讀照樣直接查。規格記在 schema/recipe.md §5。(2) curated read `desktop/default-browser`：目前的預設、這台裝的瀏覽器（.desktop 的 WebBrowser 分類）、換預設的一行指令；
+解說寫 mimeapps.list、xdg-mime。
+**驗證**：pytest 1455；`index build` 後 eval 7（0 變差）；情境回歸代價 0；dry-run「怎麼改預設瀏覽器」「預設瀏覽器是哪個」→ 新 recipe 0.1 秒，
+「打開瀏覽器」照樣直接開，「怎麼把音量調到 30」變成提案。
+**看到但沒做**：
+- 「我的 ssh 金鑰在哪」：工具模式回「~/.ssh 資料夾為空」，但 ~/.ssh 不是空的——沙箱看不到（或刻意遮住）時模型說成「沒有」，不誠實。下一輪看。
+- 「幫我把螢幕關掉」：模型先說「關閉螢幕輸出已執行」（沒執行），提的指令是 `hyprctl dispatch hl.dsp.exec_cmd("hyprctl keyword monitor …,disable")`（會把內建螢幕整個停用）；
+  應該是 DPMS（`hyprctl dispatch dpms off`），而且說了沒做的事。
+- 「剛剛的截圖在哪」10.2 秒，路徑是猜的格式。
+
 ### 2026-12-08 #118 哪個套件裝的（feat/pacman-owner）
 
 **情境**：#117 的「怎麼查某個指令是哪個套件裝的」：模型答 `pacman -Qs $(which pactl)`（錯，-Qs 是搜尋名稱與說明），10.9 秒。

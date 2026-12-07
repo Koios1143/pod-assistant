@@ -1,0 +1,42 @@
+schema  = 1
+id      = "desktop/default-browser"
+kind    = "command"
+title   = "預設瀏覽器是哪個、怎麼換"
+summary = "顯示目前的預設瀏覽器與這台裝了哪些瀏覽器，附上換預設的指令"
+tags    = ["desktop", "browser", "settings"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "怎麼改預設瀏覽器",
+  "預設瀏覽器是哪個",
+  "把預設瀏覽器換成 firefox",
+  "連結都用錯的瀏覽器開",
+  "change the default browser",
+]
+keywords = ["預設瀏覽器", "預設", "瀏覽器", "default browser", "xdg-settings"]
+negative = ["打開瀏覽器"]
+
+[requires]
+cmd = ["xdg-settings"]
+pkg = ["xdg-utils"]
+
+# 只讀：xdg-settings get 與 .desktop 檔的 Categories；換預設是使用者自己執行的一行指令（寫 ~/.config/mimeapps.list）
+[run]
+shell = '''cur=$(xdg-settings get default-web-browser 2>/dev/null); echo "目前的預設瀏覽器：${cur:-（沒有設定）}"; echo "這台裝的瀏覽器："; for d in ${XDG_DATA_HOME:-$HOME/.local/share}/applications /usr/share/applications; do grep -l '^Categories=.*WebBrowser' "$d"/*.desktop 2>/dev/null; done | while read -r f; do n=$(grep -m1 '^Name=' "$f" | cut -d= -f2-); echo "  $(basename "$f")（$n）"; done | sort -u; echo "換預設：xdg-settings set default-web-browser 某某.desktop（用上面括號前的名稱）"'''
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+「預設瀏覽器」記在 ~/.config/mimeapps.list：http、https 連結與 text/html 由哪個 .desktop 開。
+xdg-settings set default-web-browser X.desktop 會一次改好這幾項；改完不用重開機，下次點連結就生效。
+有些程式（例如 Electron 的）會自己記一份，改了還是用舊的，要在它的設定裡改。"""
+alternatives = [
+  { tool = "xdg-mime default X.desktop x-scheme-handler/https", when = "只想改某一種連結由誰開時" },
+]
+see_also = ["man:xdg-settings(1)", "archwiki:Default applications"]

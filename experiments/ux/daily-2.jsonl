@@ -9,3 +9,8 @@
 {"id": "d209", "query": "我好累", "intent": "chat", "expect": "none", "note": "#117 回「需要什麼幫助？」很乾；閒聊語氣在「需要使用者再確認」"}
 {"id": "d210", "query": "nvidia-smi 是哪個套件裝的", "intent": "fact", "expect": "pacman-owner", "note": "#118"}
 {"id": "d211", "query": "rg 是哪個套件提供的", "intent": "fact", "expect": "pacman-owner", "note": "#118"}
+{"id": "d212", "query": "怎麼改預設瀏覽器", "intent": "howto", "expect": "desktop/default-browser", "note": "#119 之前被 open-browser 接走、直接打開瀏覽器"}
+{"id": "d213", "query": "預設瀏覽器是哪個", "intent": "fact", "expect": "desktop/default-browser", "note": "#119"}
+{"id": "d214", "query": "打開瀏覽器", "intent": "do", "expect": "desktop/open-browser", "note": "#119 不能被新 recipe 搶走"}
+{"id": "d215", "query": "我的 ssh 金鑰在哪", "intent": "fact", "expect": "none", "note": "#119 看到的：回「~/.ssh 為空」，其實不是"}
+{"id": "d216", "query": "幫我把螢幕關掉", "intent": "do", "expect": "none", "note": "#119 看到的：說已執行（沒有）、指令是停用螢幕而不是 dpms off"}

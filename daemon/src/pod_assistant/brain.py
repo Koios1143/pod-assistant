@@ -27,7 +27,7 @@ from . import facts as machine_facts
 from . import fallback as fb
 from . import judge as judging
 from .actionlog import ActionRecord, JsonlLog, RoutingRecord, now
-from .actions import DEFAULT_RISK, Gate, display, explain_lines, gate
+from .actions import ASKS_HOW, DEFAULT_RISK, Gate, display, explain_lines, gate
 from .executor import COLLECT_TIMEOUT, DEFAULT_TIMEOUT, OUTPUT_LIMIT, Argv, Command, Executor, ProcessExecutor, Result, Shell
 from .playbook import case_holds, trim
 from .protocol import Choose, Indicator, Option, Panel, PanelCancel, PanelSubmit, Query, Say, Segment, ServerMessage, State
@@ -995,7 +995,7 @@ class RouterBrain:
             if warning := _x11_only_warning(cmds, self.is_wayland):
                 reply.add("alert", warning)
         p = Proposal(task, cmds, risk.level, r.explain, after=r.after, undo=undo)
-        match gate(r.trust, risk.level, risk.confirm, bool(task.judged)):
+        match gate(r.trust, risk.level, risk.confirm, bool(task.judged), asked_how=ASKS_HOW.search(task.query) is not None):
             case Gate.MANUAL:
                 self._manual(reply, cmds)
                 return Idle()
