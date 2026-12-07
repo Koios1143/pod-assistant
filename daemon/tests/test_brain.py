@@ -701,3 +701,16 @@ async def test_users_explicit_path_beats_a_different_existing_file_from_the_judg
     say = say_of(await h.query("把 logo.svg 轉檔 狀態", ctx))
     assert texts(say)[-1] == f"proposal:執行 converter -o {work / 'logo.png'} {work / 'logo.svg'}"
     assert h.routing()[0]["judge"]["slots"] == {"input": "other.svg"}
+
+
+async def test_wifi_diagnose_not_in_range_shows_the_networks_it_did_see(tmp_path):
+    """2026-12-07：原本問「要看目前掃得到的網路清單嗎？」卻沒有選項；改成直接列出已經收集到的掃描結果。"""
+    real = (lint.find_repo_root() / "recipes" / "network" / "wifi-diagnose.toml").read_text(encoding="utf-8")
+    scan = "SSID      SIGNAL  SECURITY  CHAN\nHomeNet   80      WPA2      6\nLab       40      WPA2      11\n"
+    ex = FakeExecutor({"rfkill": "0: phy0: Wireless LAN\n\tSoft blocked: no\n\tHard blocked: no\n", "nmcli": scan})
+    h = Harness(tmp_path, ex, DIRECT, texts=[real])
+    assert texts(say_of(await h.query("我連不上 WiFi")))[-1] == "query:是哪一個 WiFi？"
+    concluded = texts(say_of(await h.query("MyNet")))
+    assert concluded[0] == "report:掃描結果中沒有「MyNet」。"
+    assert concluded[-1].startswith("report:目前掃得到的網路：") and "HomeNet" in concluded[-1] and "Lab" in concluded[-1]
+    assert not any(t.startswith("proposal:") for t in concluded)

@@ -19,7 +19,7 @@
 2b. ~~（#5 完成）~~ 「Linux 最新的 kernel 版本是多少」：把已安裝的版本說成最新版（3/3）。本機事實和「最新」混在一起；至少要說「這台裝的是…，最新版 Pod 查不到」
 2c. ~~（#6 查過，重現不出來，不改程式）~~ 判斷不穩定：「firefox 最新版本是多少」的判斷 prompt 完全相同（472 token），不同的 daemon 實例有時選 none、有時選 `tldr/fc-cache/display-version`。
     先查判斷的 temperature／seed 與 llama.cpp 的平行 slot 是否造成不確定（CLAUDE.md 2「模型很願意選看起來相關的 tldr」）
-3. wifi-diagnose 的 not_in_range 問了問題卻沒有選項（CLAUDE.md 7）
+3. ~~wifi-diagnose 的 not_in_range 問了問題卻沒有選項~~（#7 完成）
 4. curated recipe：nvidia-dgpu-status、top-processes、envycontrol（demo 第 3 句）、hdmi-extend-display（CLAUDE.md 4）；
    每份都要量 eval，例句不放評估原句
 5. 開源準備：README 的安裝步驟、寫死的路徑（`~/llama.cpp`、`~/Blender-…`）改成可設定；不改行為的部分
@@ -94,3 +94,11 @@
 - **為什麼停**：改 `cache_prompt` 或加 seed 都沒有東西可以驗證效果。之後追的方法（logprobs 記下差距）寫在 README。
 - **驗證**：只有文件與實驗腳本；pytest 不受影響。
 - **下一步**：待辦 3（wifi-diagnose 的 not_in_range 沒有選項）。
+
+### 2026-12-07 #7 wifi-diagnose 的 not_in_range（fix/wifi-not-in-range）
+
+- **做了什麼**：結論最後一句從「要看目前掃得到的網路清單嗎？」（沒有選項，答不了）改成直接列出已經收集的 `{scan}`。
+  不另外執行指令：掃描在前面的 collect 已經做過（§8：結論的 say 可以引用 collect 過的變數）。
+- **為什麼**：CLAUDE.md 下一步候選 7。加一個 read 的 fix 也行，但 curated＋read 會自動執行，問句一樣沒有意義；直接給清單比較快。
+- **驗證**：test_brain 新增一個測試，用 repo 裡真的 wifi-diagnose.toml 跑到 not_in_range（改之前失敗、之後通過）；pytest 1182 passed；eval 24（match 沒動）。
+- **下一步**：待辦 4（curated recipe：nvidia-dgpu-status、top-processes、envycontrol、hdmi-extend-display）。
