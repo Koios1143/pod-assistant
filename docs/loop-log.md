@@ -100,6 +100,17 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-07 #56 情境端到端；判斷的附註（feat/judge-note）
+
+**情境**（測試 daemon＋測試 UI，22:18–22:25）：假的 pod-summon 回傳 scratchpad 裡的 `期中報告.docx` 當選取的檔案，「把這個轉成 pdf」。
+情境完整帶到：判斷選 office-to-pdf，input 是選取的檔案、outdir 是它的資料夾（用 Ctrl+L 面板看，沒有在真的 daemon 上按任何鍵）。
+
+**看到的**：回覆第一段是「判斷你要的是「Word／簡報／試算表轉成 PDF」。」，提案要多按一次 Enter。
+
+**做了**：段落多一個可選的 `note`；判斷選的作法標在第一段前綴旁〔判斷：…〕（design.md §4.5、schema/protocol.md）。mock 截圖；pytest 1247；eval 7。
+
+**注意**：在真的 daemon 的測試實例上用 wtype 按 Enter 被權限擋下（可能接著出現執行選項）——之後在真的 daemon 上只用 IPC（log、dismiss）看結果。
+
 ### 2026-12-07 #55 最近下載的檔案（feat/recent-downloads）
 
 **情境**：#53 的「幫我找昨天下載的 pdf」。trace：模型跑 `find ~/Downloads -name "*.pdf" -mtime -1`，沒結果，照實說沒有——是對的（最近一次下載是 12/2），
