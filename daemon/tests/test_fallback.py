@@ -543,6 +543,7 @@ def test_a_lone_question_and_chat_keep_their_question():
 
 @pytest.mark.parametrize("claim", [
     "環境溫度正常，系統執行穩定。", "電量 82%，磁碟空間充足。", "螢幕亮度已調高 5%。", "心率與電流負載在正常範圍內。",
+    "系統已進入低功耗模式，螢幕將在 10 分鐘後熄滅。", "夜已深，螢幕漸暗，系統進入節能模式。", "任務暫存，狀態為「暫停中」。",
 ])
 def test_chat_drops_made_up_machine_state_and_actions(claim):
     """2026-12-07 #48：閒聊時 Pod 不知道電腦的狀態，也沒有做任何事；這些段落都是編的。"""
@@ -613,3 +614,27 @@ async def test_learned_recipes_can_be_listed_and_forgotten_from_inside_pod(tmp_p
     assert not list((tmp_path / "private" / "recipes" / "learned").glob("*.toml"))
     again = texts(say_of(await h.query("這裡有什麼")))
     assert not any(t.startswith("report:學過的作法") for t in again)  # 回到原本的路（模型）
+
+
+@pytest.mark.parametrize("text", ["為什麼電腦從不生氣？因為它一碰到問題就直接開機重來。", "螢幕看太久眼睛會累，早點睡吧。", "電腦也需要休息嗎？"])
+def test_chat_about_screens_and_computers_is_not_a_claim(text):
+    assert fb.CHAT_CLAIM.search(text) is None
+
+
+def _chat(*segs):
+    return fb.Advice("chat", tuple(fb.Segment(tag=t, text=x) for t, x in segs))
+
+
+def test_a_chat_reply_that_only_claims_is_asked_again():
+    notes = []
+    again = lambda note: notes.append(note) or _chat(("report", "辛苦了，早點休息。"))  # noqa: E731
+    out = fb._retry_chat(_chat(("report", "系統已進入低功耗模式。")), False, again)
+    assert [s.text for s in out.say] == ["辛苦了，早點休息。"] and notes == [fb.CLAIM_NOTE]
+
+
+def test_a_goodbye_keeps_the_closing_and_retries_when_it_is_only_questions():
+    assert [s.text for s in fb._retry_chat(_chat(("report", "晚安。"), ("query", "明天要早起嗎？")), True, None).say] == ["晚安。"]
+    out = fb._retry_chat(_chat(("query", "掰什麼？")), True, lambda note: _chat(("report", "路上小心。")))
+    assert [s.text for s in out.say] == ["路上小心。"]
+    stubborn = _chat(("query", "明天需要什麼協助？"))
+    assert fb._retry_chat(stubborn, True, lambda note: stubborn) == stubborn  # 不換成固定台詞
