@@ -1,0 +1,40 @@
+schema  = 1
+id      = "system/hardware-specs"
+kind    = "command"
+title   = "這台電腦的規格（型號、CPU、記憶體）"
+summary = "筆電型號、CPU 型號與核心數（效能核心／節能核心）、執行緒、最高時脈、記憶體總量"
+tags    = ["hardware", "fact", "cpu"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "我電腦是什麼 CPU",
+  "這台的處理器是哪一顆",
+  "這台筆電的規格",
+  "電腦有幾核心",
+  "我的筆電是什麼型號",
+  "what cpu do i have",
+]
+keywords = ["處理器", "規格", "核心", "型號", "CPU", "lscpu"]
+negative = ["誰在吃 CPU", "CPU 溫度", "顯卡型號"]
+
+# 只讀 sysfs 與 lscpu；cpu_core／cpu_atom 是 Intel 混合架構（P-core／E-core）的 CPU 清單，沒有就只算總核心數
+[run]
+shell = '''v=$(cat /sys/class/dmi/id/sys_vendor 2>/dev/null); m=$(cat /sys/class/dmi/id/product_name 2>/dev/null); [ -n "$m" ] && echo "型號：$v $m"; LC_ALL=C lscpu | awk -F': *' '/^Model name/{print "CPU：" $2} /^CPU max MHz/{printf "最高時脈：%.1f GHz\n", $2/1000}'; data=$(lscpu -p=CORE,CPU | grep -v '^#'); cores() { printf '%s\n' "$data" | awk -F, -v list="$1" 'BEGIN{n=split(list, r, ","); for (i=1;i<=n;i++) { split(r[i], ab, "-"); lo[i]=ab[1]; hi[i]=(ab[2]==""?ab[1]:ab[2]) } } { for (i=1;i<=n;i++) if ($2>=lo[i] && $2<=hi[i]) c[$1]=1 } END { k=0; for (x in c) k++; print k }'; }; total=$(printf '%s\n' "$data" | cut -d, -f1 | sort -u | wc -l); threads=$(printf '%s\n' "$data" | wc -l); if [ -r /sys/devices/cpu_core/cpus ] && [ -r /sys/devices/cpu_atom/cpus ]; then echo "核心：$total 個（效能核心 $(cores "$(cat /sys/devices/cpu_core/cpus)") 個、節能核心 $(cores "$(cat /sys/devices/cpu_atom/cpus)") 個），$threads 個執行緒"; else echo "核心：$total 個，$threads 個執行緒"; fi; awk '/^MemTotal/{printf "記憶體：%.1f GB\n", $2/1048576}' /proc/meminfo; echo "（顯示卡說「顯卡型號」）"'''
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+Intel 第 12 代以後的 CPU 有兩種核心：效能核心（P-core，有超執行緒，一個核心兩個執行緒）跑重的工作，
+節能核心（E-core，一個執行緒）跑背景工作；所以「核心數」和「執行緒數」不是兩倍的關係。
+型號來自主機板的 DMI 資訊；CPU 資訊來自 lscpu（讀 /proc/cpuinfo 與 sysfs）。"""
+alternatives = [
+  { tool = "lscpu", when = "想看完整的 CPU 資訊（快取、旗標）" },
+  { tool = "fastfetch", when = "想要一張漂亮的系統資訊摘要" },
+]
+see_also = ["man:lscpu(1)"]
