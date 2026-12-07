@@ -7,7 +7,7 @@
 （「加上模型判斷」那一行的總代價）不高於基準；動到 UI 時用測試實例（`POD_SOCKET` ＋ `--fake`）實際操作並截圖。
 
 **基準**：使用者給的基準是 18，但 2026-12-07 開始時量到的是 **27**——加入 `clipboard-image-to-jpg` 之後就是 27
-（schema/recipe.md §12「加入 clipboard-image-to-jpg 之後的評估」）。所以以實際量到的值當基準，往 18 降。目前基準：**24**。
+（schema/recipe.md §12「加入 clipboard-image-to-jpg 之後的評估」）。所以以實際量到的值當基準，往 18 降。目前基準：**22**（#15）。
 
 ---
 
@@ -26,7 +26,7 @@
 5. ~~開源準備：安裝步驟~~（#11 docs/install.md）；剩下：路徑仍寫死在 systemd unit 與 llama-swap.yaml（文件已列出要改哪裡）
 6. ~~UI 送出 `context`~~（#12 pod-summon、#13 UI）
 7. ~~4B 不照拒絕訊息的建議走~~（#14）
-7a. battery-status curated recipe（r024 的標記；模型猜 BAT0，這台是 BAT1）
+7a. ~~battery-status~~（#15）
 8. ✋ 支柱 6「thinking 或輸出時釋放鍵盤焦點」：目前 active 時 Pod 獨占鍵盤。改法會改變使用者可見行為 → 寫提案
 9. ✋ plugin 架構（web search、截圖、錄影、圖表；連網／錄影 opt-in ＋可見指示）→ 寫提案
 10. ✋ 完整對話 log 另外開視窗看（支柱 8；CLAUDE.md 6 的 backlog）→ 寫提案
@@ -182,3 +182,12 @@ answer 不會這樣（原理只在 ▸ 解說）。
 - **驗證**：test_agent 新增 2 個（提醒後改用白名單指令並成功；只提醒一次、成功過就不提醒）；pytest 1184 passed；eval 24；
   測試實例 8 句 × 3 次前後對照：有線網路 1/3 → 3/3，其他不變（逐句紀錄在 routing.jsonl，含 SSID 不放進 repo）。
 - **下一步**：7a battery-status。
+
+### 2026-12-07 #15 battery-status（feat/battery-status）
+
+- **做了什麼**：`recipes/power/battery-status.toml`（command、read）：讀 /sys/class/power_supply/BAT*，印電量、充電狀態、估計剩餘時間、健康度；
+  energy_*／power_* 與 charge_*／current_* 兩種回報方式都支援（這台是 charge_*），電池編號不寫死。不需要 upower。
+- **為什麼**：r024 的標記；#14 看到模型猜 BAT0（這台是 BAT1）而查不到。
+- **驗證**：eval **24 → 22**（只有 r024 變成 Direct 正確）；假的 BAT0（energy_* 格式、放電中）算出 42%、2 小時 0 分、健康度 87%；
+  這台實際：100%、已充飽、健康度 68%；測試實例端到端執行過；pytest 1184 passed。
+- **下一步**：top-processes（r034、r035）。
