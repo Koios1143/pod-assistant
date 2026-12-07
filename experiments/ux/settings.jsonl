@@ -6,7 +6,7 @@
 {"id": "c06", "query": "中英文要按什麼切換", "intent": "howto", "expect": "fcitx5-switch-im"}
 {"id": "s68a", "query": "螢幕亮度調到 50", "intent": "do", "expect": "brightness-set", "note": "#68 前：採用 tldr 的 xrandr 範例（LVDS1、Wayland 上無效）"}
 {"id": "s68b", "query": "亮度調到三十", "intent": "do", "expect": "brightness-set", "note": "#68 前：中文數字抽不到，回頭問百分比"}
-{"id": "s68c", "query": "聲音開到 80", "intent": "do", "expect": "volume-set", "note": "NoMatch → 模型（wpctl，正確但要多確認一次）；加例句會讓 eval 7 → 10，沒做"}
+{"id": "s68c", "query": "聲音開到 80", "intent": "do", "expect": "volume-set", "note": "#68 加例句會讓 eval 7 → 10；#96 改由規則層（rules.PHRASES）直接走 volume-set"}
 {"id": "s68d", "query": "亮度", "intent": "fact", "expect": "none", "note": "模型把 Hyprland 的 sdrBrightness 當成螢幕亮度；要一份亮度狀態的 read recipe"}
 {"id": "s80a", "query": "xdotool 怎麼模擬按鍵", "intent": "howto", "expect": "none", "note": "#80 前：問「請提供 Hello world」、說明寫「trust 是 imported…這一步還沒有實作」；現在「要填什麼？（範例是…）」＋白話說明＋X11 工具在 Wayland 的警告"}
 {"id": "s85a", "query": "怎麼讓 Pod 開機自動啟動", "intent": "howto", "expect": "pod/autostart", "note": "#85 前：`which systemd` 回沒有安裝 → 「查不到 systemd」＋反問；之後「要自己寫 /etc/systemd/system/pod-assistant.service」"}

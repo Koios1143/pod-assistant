@@ -27,6 +27,8 @@ PHRASES: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"(?:電腦|筆電|系統|整台)\s*(?:好|很|超|有點|變得?)\s*(?:卡|慢|lag|頓)"), "top-processes"),
     (re.compile(r"(?:筆電|電腦|CPU|機器)\s*(?:現在)?\s*(?:好|很|超|有點)?\s*(?:燙|熱)(?:嗎|不|耶|欸)?[？?]?$", re.I), "temperatures"),
     (re.compile(r"(?:wifi|wi-fi|無線網路)\s*(?:的)?\s*訊號", re.I), "network/connection-status"),
+    # #68：「聲音開到 80」加例句會讓 eval 7 → 10；數字照 volume-set 的 int slot 從句子抽（含中文數字）
+    (re.compile(r"(?:聲音|音量)\s*(?:開|調|轉|設)(?:到|成|為)\s*(?:百分之)?(?:\d{1,3}|[零一二兩三四五六七八九十百]+|一半)"), "volume-set"),
 )
 
 
