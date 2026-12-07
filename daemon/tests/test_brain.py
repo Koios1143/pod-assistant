@@ -328,9 +328,9 @@ async def test_command_asks_then_proposes_explains_runs_and_checks(tmp_path, svg
 
     explained = say_of(await h.choose(proposal.turn, "explain"))
     assert "report:向量圖要先點陣化。" in texts(explained)
-    assert "report:-o：輸出檔名" in texts(explained)
-    assert "report:-w：寬度" not in texts(explained)
-    assert "report:替代方案 inkscape：字型畫不對時" in texts(explained)
+    # 原理 → 參數（一段，只列指令裡有的）→ 替代方案與參考（一段）；提案已經顯示過指令，不再重複
+    assert texts(explained)[1:3] == ["report:參數：\n-o：輸出檔名", "report:替代方案 inkscape：字型畫不對時"]
+    assert not any("完整指令" in t for t in texts(explained))
     assert option_ids(explained) == ["run", "cancel"]
 
     done = say_of(await h.choose(proposal.turn, "run"))
@@ -395,7 +395,7 @@ async def test_auto_read_shows_the_result_first_and_keeps_the_concept_behind_exp
     assert texts(say) == ["report:awake"]
     assert option_ids(say) == ["explain", "ok"]
     explained = texts(say_of(await h.choose(say.turn, "explain")))
-    assert explained[:3] == ["report:完整指令：prober -q", "report:探測會讀取硬體狀態。", "report:-q：安靜模式"]
+    assert explained == ["report:探測會讀取硬體狀態。", "report:參數：\n-q：安靜模式", "report:完整指令：prober -q"]
 
 
 async def test_sudo_is_never_executed(tmp_path):

@@ -60,16 +60,23 @@ def _tokens(cmds: tuple[Command, ...]) -> list[str]:
     return out
 
 
-def explain_lines(explain: Explain | None, cmds: tuple[Command, ...], include_concept: bool) -> list[str]:
-    """選「解說」時的 report 段落：完整指令、概念、指令裡實際出現的參數、替代工具、參考資料。"""
-    lines = [f"完整指令：{display(cmds)}"] if cmds else []
-    if explain is None:
-        return lines
-    if include_concept and explain.concept:
-        lines.append(explain.concept.strip())
-    tokens = _tokens(cmds)
-    lines.extend(f"{arg}：{desc}" for arg, desc in explain.args.items() if arg in tokens)
-    lines.extend(f"替代方案 {alt.tool}：{alt.when}" for alt in explain.alternatives)
-    if explain.see_also:
-        lines.append("參考：" + "、".join(explain.see_also))
+def explain_lines(explain: Explain | None, cmds: tuple[Command, ...], include_concept: bool, show_command: bool = True) -> list[str]:
+    """選「解說」時的 report 段落（2026-12-07 #51 重排）：原理 → 指令裡實際出現的參數（一段）→ 替代方案與參考（一段）→ 完整指令。
+    原本完整指令在最前面（auto-run 的 boot-time 是十幾行 shell，原理被擠到後面），參數、替代方案、參考各自一段（office-to-pdf 要按 7 次 Enter）。
+    show_command=False：提案那一段已經顯示過完整指令了（「執行 …」），不再重複。"""
+    lines: list[str] = []
+    if explain is not None:
+        if include_concept and explain.concept:
+            lines.append(explain.concept.strip())
+        tokens = _tokens(cmds)
+        args = [f"{arg}：{desc}" for arg, desc in explain.args.items() if arg in tokens]
+        if args:
+            lines.append("參數：\n" + "\n".join(args))
+        more = [f"替代方案 {alt.tool}：{alt.when}" for alt in explain.alternatives]
+        if explain.see_also:
+            more.append("參考：" + "、".join(explain.see_also))
+        if more:
+            lines.append("\n".join(more))
+    if cmds and show_command:
+        lines.append(f"完整指令：{display(cmds)}")
     return lines

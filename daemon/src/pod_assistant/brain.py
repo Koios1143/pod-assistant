@@ -705,7 +705,7 @@ class RouterBrain:
                     reply.add("report", "已取消。")
                     return Idle()
                 if option == "explain":
-                    for line in explain_lines(p.explain, p.commands, include_concept=True):
+                    for line in explain_lines(p.explain, p.commands, include_concept=True, show_command=False):
                         reply.add("report", line)
                     reply.add("proposal", "是否執行？")
                     return AwaitingChoice(turn, replace(p, explained=True))
