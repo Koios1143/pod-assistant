@@ -156,6 +156,8 @@ def read_routing(path: Path) -> list[dict[str, Any]]:
         except json.JSONDecodeError:
             continue
         if isinstance(rec, dict) and isinstance(rec.get("ts"), str) and isinstance(rec.get("query"), str):
+            if (rec.get("outcome") or {}).get("kind") == "bunker":  # 送出到地堡的紀錄，不是一句話（brain._log_bunker）
+                continue
             out.append(rec)
     return out
 

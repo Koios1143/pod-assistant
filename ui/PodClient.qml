@@ -16,6 +16,7 @@ Item {
     signal podState(string pod)
     signal daemonError(string message)
     signal indicator(string kind, bool on)
+    signal panel(string id, string kind, string title, string content)
 
     function send(obj) {
         const s = holder.item;
@@ -32,6 +33,8 @@ Item {
     function choose(turn, opt)  { send({ type: "choose", turn: turn, option: opt }) }
     function ack(turn, index)   { send({ type: "ack", turn: turn, index: index }) }
     function dismiss()          { send({ type: "dismiss" }) }
+    function panelSubmit(id, content) { send({ type: "panel_submit", id: id, content: content }) }
+    function panelCancel(id)    { send({ type: "panel_cancel", id: id }) }
 
     Loader {
         id: holder
@@ -51,6 +54,7 @@ Item {
                     else if (m.type === "state") root.podState(m.pod);
                     else if (m.type === "error") root.daemonError(m.message);
                     else if (m.type === "indicator") root.indicator(m.kind, m.on === true);
+                    else if (m.type === "panel") root.panel(m.id, m.kind, m.title || "", m.content || "");
                 }
             }
         }
