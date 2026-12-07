@@ -230,6 +230,10 @@ Scope {
         return rows.join("");
     }
 
+    // Plugins that reach the network or record (pillar 3): the daemon turns these on and off around the
+    // tool run. The UI draws them, so a plugin cannot hide its own indicator.
+    property var indicators: ({})
+
     // 1 normally, translucent while away: still readable, clearly not waiting for keys.
     readonly property real presence: mode === "away" ? 0.6 : 1
 
@@ -238,7 +242,8 @@ Scope {
         onSay: (t, segs, opts) => root.onSay(t, segs, opts)
         onPodState: pod => root.setPodState(pod)
         onDaemonError: msg => root.onSay(root.turn, [{ tag: "alert", text: msg }], [])
-        onUpChanged: root.setPodState(up ? "idle" : "alert")
+        onUpChanged: { root.setPodState(up ? "idle" : "alert"); if (!up) root.indicators = ({}); }
+        onIndicator: (kind, on) => root.indicators = Object.assign({}, root.indicators, { [kind]: on })
     }
 
     // Dragging the Pod's body, in either mode, moves that mode's spot (PodSpots).
@@ -298,6 +303,8 @@ Scope {
             spots.move(mode, Qt.point(x, y));
         }
         function resetPositions(): void { spots.reset(); }
+        // Dev only: show or hide an indicator as if the daemon had sent it.
+        function debugIndicator(kind: string, on: bool): void { root.indicators = Object.assign({}, root.indicators, { [kind]: on }); }
         function spotsJson(): string {
             return JSON.stringify({ active: spots.active, docked: spots.docked, custom: spots.custom });
         }
@@ -359,6 +366,34 @@ Scope {
             Behavior on opacity { NumberAnimation { duration: 150 } }
             onGone: root.send("gone")
         }
+        // Network: a badge on the Pod's shoulder, at full strength even while away.
+        Rectangle {
+            visible: root.indicators.network === true
+            x: pod.x + pod.width / 2 + pod.bodyW * pod.scale / 2 - 8
+            y: pod.y + (pod.height - pod.bodyH * pod.scale) / 2 - 6
+            width: netLabel.width + 16; height: 24; radius: 12
+            color: Theme.bg; border.color: Theme.accent; border.width: 1
+            Text {
+                id: netLabel
+                anchors.centerIn: parent
+                text: "⇅ 連網中"; color: Theme.accent
+                font.family: Theme.face; font.pixelSize: 13
+            }
+            SequentialAnimation on opacity {
+                running: parent.visible; loops: Animation.Infinite
+                NumberAnimation { to: 0.55; duration: 600 }
+                NumberAnimation { to: 1; duration: 600 }
+            }
+        }
+        // Recording: a red dot in the top-right corner of the screen, whatever the Pod is doing.
+        Rectangle {
+            visible: root.indicators.record === true
+            anchors { top: parent.top; right: parent.right; margins: 14 }
+            anchors.topMargin: (Hyprland.monitorFor(win.screen)?.lastIpcObject?.reserved?.[1] ?? 0) + 14  // below a top bar
+            width: 14; height: 14; radius: 7
+            color: Theme.alert
+        }
+
         Item {
             id: podHit
             width: pod.bodyW * pod.scale; height: pod.bodyH * pod.scale

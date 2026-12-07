@@ -411,6 +411,47 @@ active 或 away 時按 **Ctrl+L**（或 `qs -p ui ipc call pod log`）開關一�
 2. 編輯面板（P6 地堡的預覽）
 3. 表格、圖表、圖片：跟 plugin（P3）一起，chart plugin 是第一個用到圖表面板的
 
+## 4.9 工具 plugin（2026-12-07，支柱 3，docs/proposals.md P3）
+
+工具模式的工具除了內建的（`tools.py`），可以由 plugin 加入、移除。
+
+- 位置：`plugins/<name>/plugin.toml`（repo）與 `private_data/plugins/<name>/`（自己的）；同名時 private 優先
+- **預設全部啟用**（使用者決定）。關掉：`private_data/config.toml`
+  ```toml
+  [plugins]
+  disabled = ["web-search"]
+  ```
+- `plugin.toml`：`schema = 1`、`name`（和目錄同名）、`title`、`summary`、`capabilities`（`network`、`record-screen`、`record-audio`、`window`）、
+  `[[tools]]`（`name`、`description`、`param`、`param_description`、`argv`、`timeout`）。格式錯的 plugin 不載入，daemon log 一行
+- 執行：一律子行程、argv、不經 shell，經過 executor 的逾時與輸出上限。參數只能是**整個** argv 元素 `{param}`，值原樣成為一個元素
+  （不能拼進 `--q={query}`）；`{plugin}` 是 plugin 的目錄，可以寫在路徑裡。工具名稱不能和內建的重複
+- 可見的指示：宣告 `network` 或 `record-*` 的 plugin，工具執行期間 daemon 送 `indicator`（schema/protocol.md），UI 在 Pod 旁顯示「⇅ 連網中」
+  （away 時也是全不透明）、錄影時螢幕右上角紅點。指示由 UI 畫，plugin 關不掉
+- 結果和其他工具一樣是資料、截到預算以內
+
+### web-search（第一個 plugin）
+
+`web_search`（DuckDuckGo 的 HTML 版，前 6 筆）與 `read_webpage`（一個網頁的文字，最多 2 MB）。只用 Python 標準函式庫。
+
+- 支柱 1：web search 可以直接搜尋；送出的只有模型寫的查詢字串，提示要求不放個人資料、路徑、主機名稱，也不自己加年份
+- `read_webpage` 只讀公開網站：只接受 http/https，主機解析到 loopback、私有、link-local、保留位址的一律拒絕，轉址的每一站重新檢查
+  （模型給的網址不能拿來讀 127.0.0.1 上的 llama-swap 或區域網路）
+- DuckDuckGo 對連續的自動查詢會回驗證頁（2026-12-07 測試時遇到）：照實回報、不重試、不繞過。穩定的作法是自己架 SearXNG，
+  `private_data/config.toml` 的 `[web-search] searxng = "http://127.0.0.1:8888"`（使用者設定的位址，可以是本機）
+- 有 web_search 時，提示改成「即時資訊用 web_search 查、寫出處、沒查到就說查不到」（`fallback.SITUATION_WEB`、`agent.WEB_RULE`、`LATEST_WEB`）；
+  這一句查網路全部失敗時，最後一步多一句「不要寫版本號、日期、價格，直說這次查不到」（`agent.WEB_FAILED`）：
+  加之前 DuckDuckGo 拒絕時模型照記憶寫「最新是 6.8.0」，加之後 3/3 照實說查不到並附原因
+- 順帶修正（`agent._fits_another_round`）：工具輪的 context 預算原本要求每一輪都留得下 3 個工具結果（各 1000 估計 token），
+  多了兩個工具的定義後，knowledge 的句子超過 1 token，**第一輪整個跳過、一次都沒查就回答**。現在第一輪只要留得下一個結果，
+  每個結果依剩下的空間平分截短
+- **還沒驗證**：查詢成功時的回答品質（測試期間 DuckDuckGo 一直回驗證頁）。之後用真實使用的 `routing.jsonl` 看
+
+### 下一步
+
+- `screenshot`（grim＋slurp，不連網）：附帶 recipe 的 plugin，要先把 plugin 的 `recipes/` 接進 router 的語料（會動到 eval）
+- `chart`（`window`）：數字畫成圖、開 §4.8 的圖表面板；需要 daemon → UI 的 `panel` 訊息
+- 錄影（`record-screen`）：支柱 3 寫的是「會錄影的 plugin 必須 opt-in」，使用者這次決定 plugin 預設啟用——做錄影 plugin 之前要再確認一次
+
 ## 5. 情境感知
 
 Wayland 下 Pod 一拿到 focus，前景視窗就變成 Pod 自己。解法：**按下快捷鍵時，先由

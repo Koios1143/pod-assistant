@@ -20,7 +20,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
-from . import actions, agent, embed, facts, index, lint, localize, tools, wiki
+from . import actions, agent, embed, facts, index, lint, localize, plugins, tools, wiki
 from . import conversation as conv
 from . import fallback as fb
 from . import judge as judging
@@ -28,7 +28,7 @@ from .actionlog import ActionRecord, JsonlLog, RoutingRecord, now
 from .actions import DEFAULT_RISK, Gate, display, explain_lines, gate
 from .executor import COLLECT_TIMEOUT, DEFAULT_TIMEOUT, OUTPUT_LIMIT, Argv, Command, Executor, ProcessExecutor, Result, Shell
 from .playbook import case_holds, trim
-from .protocol import Choose, Option, Query, Say, Segment, ServerMessage, State
+from .protocol import Choose, Indicator, Option, Query, Say, Segment, ServerMessage, State
 from .recipe import (
     After,
     AnswerRecipe,
@@ -435,6 +435,11 @@ class RouterBrain:
             await self._send(Say(turn=turn, segments=reply.segments, options=options))
         if options is None:
             await self._send(State(pod="idle"))
+
+    async def indicate(self, kind: str, on: bool) -> None:
+        """plugin 的連網、錄影工具執行期間（plugins.as_tool）：給 UI 的可見指示。"""
+        if self._send is not None and kind in ("network", "record"):
+            await self._send(Indicator(kind=kind, on=on))  # type: ignore[arg-type]
 
     async def _run(self, cmd: Command, cwd: Path, timeout: float) -> Result:
         assert self._send is not None
@@ -934,6 +939,8 @@ def build(
     toolbox = tools.Toolbox(
         brain.recall, brain.executor, sandbox=Sandbox.find(), wiki_index=wiki.WikiIndex.open(root, embedder),
         collector=facts.Collector(), packages=localize.PackageVectors(embedder, cache),
+        extra=plugins.plugin_tools(plugins.enabled(root, lint.private_data_dir(root))),
     )
+    toolbox.indicate = brain.indicate
     brain.fallback = fb.FallbackLeg(fb.HttpModel(spec), deadline=spec.deadline, tools=agent.Agent(toolbox, spec) if fallback_tools and not spec.thinks else None)
     return brain

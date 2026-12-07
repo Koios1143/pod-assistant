@@ -79,6 +79,9 @@ uv run --project daemon pod-dev wiki build --url http://127.0.0.1:8093/v1
 kill %1
 ```
 
+plugin（`plugins/`）預設全部啟用；`web-search` 會連到 DuckDuckGo，執行時 Pod 旁邊顯示「⇅ 連網中」。
+關掉或改用自己的 SearXNG 見 design.md §4.9（`private_data/config.toml`）。
+
 個人資料（匯入的 recipe、索引、操作紀錄）都在 `private_data/`（gitignored）；`POD_PRIVATE_DATA` 可以改位置。
 
 ## 7. daemon 與 UI

@@ -15,6 +15,7 @@ Item {
     signal say(string turn, var segments, var options)
     signal podState(string pod)
     signal daemonError(string message)
+    signal indicator(string kind, bool on)
 
     function send(obj) {
         const s = holder.item;
@@ -49,6 +50,7 @@ Item {
                     if (m.type === "say") root.say(m.turn, m.segments, m.options || []);
                     else if (m.type === "state") root.podState(m.pod);
                     else if (m.type === "error") root.daemonError(m.message);
+                    else if (m.type === "indicator") root.indicator(m.kind, m.on === true);
                 }
             }
         }

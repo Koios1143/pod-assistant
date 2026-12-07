@@ -1,0 +1,196 @@
+"""工具 plugin（支柱 3，docs/proposals.md P3，design.md §4.9）：`plugins/<name>/plugin.toml` 宣告能力與給工具模式的工具。
+
+- 位置：repo 的 `plugins/` 與 `private_data/plugins/`；同名時 private 優先（和 recipe 一樣）
+- 預設全部啟用（2026-12-07 使用者決定）；`private_data/config.toml` 的 `[plugins] disabled = ["web-search"]` 關掉
+- 工具一律是子行程（argv，不經 shell）。參數只能整個元素是 `{參數名}`，值原樣成為一個 argv 元素，不能拼進別的字串；
+  `{plugin}`（plugin 的目錄）可以寫在路徑裡
+- 宣告 network 或 record-* 的 plugin，工具執行期間 daemon 送 `indicator` 給 UI（可見的指示，schema/protocol.md）
+- 輸出是資料不是指令，和其他工具一樣截到預算以內
+"""
+
+import logging
+import re
+import tomllib
+from collections.abc import Awaitable, Callable, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+
+from . import tools
+from .executor import Argv, Executor
+
+log = logging.getLogger(__name__)
+
+Capability = Literal["network", "record-screen", "record-audio", "window"]
+IndicatorKind = Literal["network", "record"]
+TOOL_NAME = re.compile(r"[a-z][a-z0-9_]{1,39}")
+PLACEHOLDER = re.compile(r"\{([a-z_]+)\}")
+MAX_TIMEOUT = 60.0
+
+
+class _Model(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class PluginTool(_Model):
+    name: str
+    description: str
+    param: str
+    param_description: str
+    argv: list[str] = Field(min_length=1)
+    timeout: float = Field(default=15.0, gt=0, le=MAX_TIMEOUT)
+
+    @field_validator("name")
+    @classmethod
+    def _name(cls, v: str) -> str:
+        if not TOOL_NAME.fullmatch(v):
+            raise ValueError("工具名稱只能是小寫英文、數字、底線（2–40 字元，英文字母開頭）")
+        return v
+
+    @field_validator("argv")
+    @classmethod
+    def _argv(cls, v: list[str]) -> list[str]:
+        for a in v:
+            names = set(PLACEHOLDER.findall(a)) - {"plugin"}
+            if names and not PLACEHOLDER.fullmatch(a):
+                raise ValueError(f"argv 的「{a}」：參數只能整個元素是 {{名稱}}，不能拼進字串")
+        return v
+
+
+class Manifest(_Model):
+    schema_: int = Field(alias="schema")
+    name: str
+    title: str
+    summary: str
+    capabilities: list[Capability] = []
+    tools: list[PluginTool] = []
+
+
+@dataclass(frozen=True)
+class Plugin:
+    manifest: Manifest
+    path: Path
+
+    @property
+    def name(self) -> str:
+        return self.manifest.name
+
+    @property
+    def indicator(self) -> IndicatorKind | None:
+        caps = self.manifest.capabilities
+        if any(c.startswith("record-") for c in caps):
+            return "record"
+        return "network" if "network" in caps else None
+
+
+@dataclass(frozen=True)
+class Problem:
+    path: Path
+    message: str
+
+
+def plugin_dirs(root: Path, private: Path) -> list[Path]:
+    return [root / "plugins", private / "plugins"]
+
+
+def load(path: Path) -> Plugin | Problem:
+    try:
+        raw = tomllib.loads(path.read_text(encoding="utf-8"))
+        m = Manifest.model_validate(raw)
+    except (OSError, tomllib.TOMLDecodeError, ValidationError) as e:
+        return Problem(path, str(e))
+    if m.schema_ != 1:
+        return Problem(path, f"schema {m.schema_} 不支援（只有 1）")
+    if m.name != path.parent.name:
+        return Problem(path, f"name「{m.name}」要和目錄名稱「{path.parent.name}」相同")
+    for t in m.tools:
+        names = {n for a in t.argv for n in PLACEHOLDER.findall(a)}
+        if names - {"plugin", t.param}:
+            return Problem(path, f"工具 {t.name} 的 argv 用到不認得的參數：{'、'.join(sorted(names - {'plugin', t.param}))}")
+    return Plugin(m, path.parent)
+
+
+def discover(dirs: Sequence[Path]) -> tuple[list[Plugin], list[Problem]]:
+    """後面的目錄覆蓋前面的同名 plugin（private 優先）。"""
+    found: dict[str, Plugin] = {}
+    problems: list[Problem] = []
+    for d in dirs:
+        for path in sorted(d.glob("*/plugin.toml")) if d.is_dir() else []:
+            match load(path):
+                case Plugin() as p:
+                    found[p.name] = p
+                case Problem() as e:
+                    problems.append(e)
+    return list(found.values()), problems
+
+
+def disabled(private: Path) -> frozenset[str]:
+    path = private / "config.toml"
+    try:
+        raw = tomllib.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return frozenset()
+    except (OSError, tomllib.TOMLDecodeError) as e:
+        log.warning("%s 讀不到，plugin 照預設全部啟用：%s", path, e)
+        return frozenset()
+    names = raw.get("plugins", {}).get("disabled", [])
+    return frozenset(n for n in names if isinstance(n, str)) if isinstance(names, list) else frozenset()
+
+
+def enabled(root: Path, private: Path) -> list[Plugin]:
+    plugins, problems = discover(plugin_dirs(root, private))
+    for p in problems:
+        log.warning("plugin 不載入：%s：%s", p.path, p.message)
+    off = disabled(private)
+    return [p for p in plugins if p.name not in off]
+
+
+Indicate = Callable[[IndicatorKind, bool], Awaitable[None]]
+
+
+def render_argv(t: PluginTool, plugin_dir: Path, value: str) -> tuple[str, ...]:
+    def one(a: str) -> str:
+        if (m := PLACEHOLDER.fullmatch(a)) and m[1] == t.param:
+            return value
+        return a.replace("{plugin}", str(plugin_dir))
+    return tuple(one(a) for a in t.argv)
+
+
+def as_tool(plugin: Plugin, t: PluginTool) -> tools.Tool:
+    async def run(box: tools.Toolbox, value: str, asked: tools.Asked) -> tools.ToolResult:
+        kind = plugin.indicator
+        if kind is not None and box.indicate is not None:
+            await box.indicate(kind, True)
+        try:
+            result = await box.executor.run(Argv(render_argv(t, plugin.path, value)), box.home, t.timeout)
+        finally:
+            if kind is not None and box.indicate is not None:
+                await box.indicate(kind, False)
+        if result.timed_out:
+            return tools.ToolResult(f"錯誤：{t.name} 超過 {t.timeout:g} 秒沒有結果。", False)
+        if result.exit != 0:
+            tail = (result.stderr or result.stdout).strip().splitlines()[-3:]
+            return tools.ToolResult(f"錯誤：{t.name} 失敗（exit {result.exit}）：" + " / ".join(tail), False)
+        return tools.ToolResult(result.stdout.strip() or "（沒有結果）", True)
+
+    return tools.Tool(t.name, t.description, t.param, t.param_description, run)
+
+
+def plugin_tools(plugins: Sequence[Plugin], taken: Sequence[str] = tuple(tools.TOOLS)) -> list[tools.Tool]:
+    """內建工具與先載入的 plugin 已經用掉的名稱不能再用（log 一行，略過）。"""
+    used = set(taken)
+    out: list[tools.Tool] = []
+    for p in plugins:
+        for t in p.manifest.tools:
+            if t.name in used:
+                log.warning("plugin %s 的工具 %s 和已有的工具同名，略過", p.name, t.name)
+                continue
+            used.add(t.name)
+            out.append(as_tool(p, t))
+    return out
+
+
+def has_network_tools(plugins: Sequence[Plugin]) -> bool:
+    return any(p.indicator == "network" and p.manifest.tools for p in plugins)

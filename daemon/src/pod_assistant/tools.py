@@ -37,6 +37,7 @@ PACKAGE = re.compile(r"[a-z0-9@_+][a-z0-9@._+-]{0,99}")
 SEARCH_K = 5
 QUERY_CHARS = 200
 COMMAND_CHARS = 300
+MIN_RESULT_TOKENS = 120
 RESULT_TOKENS = 1000  # 估計的 token（conversation.estimate_tokens，約為實際的 1.4 倍）
 # read_section 回傳整節，上限比其他工具大：Wiki 的章節中位數約 340 字元、九成在 1200 字元以內，
 # 這個上限（英文約 7000 字元）放得下大多數章節連同子章節。實際能用多少由 agent 依這一輪剩下的 context 給（call 的 room）；
@@ -117,6 +118,7 @@ class Toolbox:
         result_tokens: int = RESULT_TOKENS, timeout: float = TOOL_TIMEOUT, sandbox: Sandbox | None = None,
         wiki_index: wiki.WikiIndex | None = None, section_tokens: int = SECTION_TOKENS,
         collector: machine.Collector | None = None, packages: localize.PackageVectors | None = None,
+        extra: Sequence["Tool"] = (),
     ) -> None:
         self.search = search
         self.executor = executor
@@ -129,6 +131,9 @@ class Toolbox:
         self.section_tokens = section_tokens
         self.collector = collector
         self.packages = packages
+        self.extra = {t.name: t for t in extra if t.name not in TOOLS}  # plugin 的工具（plugins.py）
+        # plugin 的連網、錄影工具執行期間呼叫 (kind, on)，daemon 轉成給 UI 的 indicator（brain 接上）
+        self.indicate: Callable[[str, bool], Awaitable[None]] | None = None
 
     def facts(self) -> machine.Facts | None:
         return self.collector.collect() if self.collector is not None else None
@@ -138,7 +143,7 @@ class Toolbox:
 
     @property
     def tools(self) -> dict[str, "Tool"]:
-        return {name: t for name, t in TOOLS.items() if self.wiki is not None or name not in WIKI_TOOLS}
+        return {name: t for name, t in TOOLS.items() if self.wiki is not None or name not in WIKI_TOOLS} | self.extra
 
     def schemas(self) -> list[dict[str, Any]]:
         return [t.schema() for t in self.tools.values()]
@@ -160,6 +165,8 @@ class Toolbox:
         if tool.sized:
             budget = max(budget, min(self.section_tokens, room if room is not None else self.section_tokens))
             extra["budget"] = budget
+        if room is not None:  # 呼叫端放不下一般的預算時，截到放得下（agent 的第一輪只保證留得下一個結果）
+            budget = max(min(MIN_RESULT_TOKENS, self.result_tokens), min(budget, room))
         try:
             result = await tool.run(self, value.strip(), asked, **extra)
         except Exception as e:  # 工具內部出錯只能讓這一次呼叫失敗，不能讓這一輪的回答失敗
