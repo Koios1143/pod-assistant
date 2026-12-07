@@ -15,3 +15,6 @@ __pycache__/
 
 # pytest cache (pytest also writes a .gitignore inside it)
 .pytest_cache/
+
+# Rust build output (summon/)
+/summon/target/

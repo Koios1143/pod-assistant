@@ -84,6 +84,10 @@ kill %1
 ## 7. daemon 與 UI
 
 ```sh
+cargo install --path ~/pod-assistant/summon   # pod-summon：叫出 Pod 時拍下情境（裝到 ~/.cargo/bin）
+```
+
+```sh
 systemctl --user link ~/pod-assistant/config/systemd/pod-daemon.service
 ```
 
