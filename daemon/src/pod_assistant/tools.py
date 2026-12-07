@@ -59,7 +59,8 @@ SANDBOX_BLIND = {
         "hyprctl", "wpctl", "pactl", "pw-cli", "pw-dump", "pw-link", "bluetoothctl", "busctl", "dbus-send", "gdbus", "systemctl",
         "loginctl", "timedatectl", "hostnamectl", "resolvectl", "nmcli", "upower", "powerprofilesctl", "playerctl", "wl-paste",
         "fcitx5-remote", "fcitx5-configtool",
-    ), "桌面與系統服務（D-Bus、Hyprland、音訊）"),
+        "docker", "podman",  # 2026-12-07 #74：沙箱的 /run 是空的，看不到 docker.sock → 模型說「docker 沒有在跑」
+    ), "桌面與系統服務（D-Bus、Hyprland、音訊、docker）"),
     "nvidia-smi": "獨顯（沙箱裡沒有 /dev/nvidia*；在沙箱外執行會叫醒休眠中的獨顯）",
 }
 
