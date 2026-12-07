@@ -100,6 +100,16 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-07 #78 playbook 的 interpret 接上本地模型（feat/interpret）
+
+**情境**：wifi-diagnose 規則都沒命中時，只回「規則沒有找到已知的原因……本地模型還沒有接上這個功能」，沒有下一步（#77 的 bluetooth 也是）。
+**做了什麼**：`brain._interpret`：把收集到的資料與 focus 組成一個問題交給 fallback（instruct，單次呼叫），回答走 `_advise`（s2twp、來自模型、vet＋確認）；
+模型不通就照舊 escalate（design.md §3「interpret 的第一版」）。第一次實測 4B 說「頻道 157 是非標準頻道」並用 alert——
+wifi-diagnose 的 focus 加上判讀基準（訊號 0–100、2.4／5 GHz 的頻道範圍），並加一條規則：已經連在這個 SSID 上 → 直接說已經連上（0.0 秒）。
+**驗證**：dry-run：目前連著的 SSID → already_connected；別的 SSID → interpret「訊號 90、頻道 36，符合連線條件」＋連線指令（佔位密碼，vet 3 項警告、要再確認）；
+pytest 1349；eval 7（逐句只有 r023 不同，#77 的）。SSID 只在終端機裡、沒有寫進紀錄。
+**下一步**：interpret 引用證據行、確認後變成新的 rule case（design.md 的「一條規則一條規則長大」）；on_fail = "escalate" 也接上同一條路。
+
 ### 2026-12-07 #77 bluetooth-diagnose（feat/bluetooth-diagnose）
 
 **情境**：r023「藍牙耳機連不上」是評估資料指向、還沒寫的 recipe（之前 NoMatch → 模型）。

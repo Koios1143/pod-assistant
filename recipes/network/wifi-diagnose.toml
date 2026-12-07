@@ -61,6 +61,11 @@ slot = "ssid"         # 使用者句子裡沒提到 SSID 時才會真的問
 
 [[steps]]
 do   = "collect"
+var  = "active"
+argv = ["nmcli", "-t", "-f", "ACTIVE,SSID", "dev", "wifi"]
+
+[[steps]]
+do   = "collect"
 var  = "nm_log"
 argv = ["journalctl", "-u", "NetworkManager", "--since", "-10min", "--no-pager", "-o", "short-iso"]
 trim = { grep = "(?i)warn|error|fail|reason=|state change|dhcp|auth", context = 1, dedupe = true, tail = 60, max_tokens = 1200 }
@@ -70,6 +75,7 @@ trim = { grep = "(?i)warn|error|fail|reason=|state change|dhcp|auth", context = 
 [[steps]]
 do = "rule"
 cases = [
+  { var = "active", match = "(?m)^yes:{ssid}$", goto = "already_connected" },
   { var = "scan",   match = "(?m)^{ssid}\\s",  negate = true, goto = "not_in_range" },
   { var = "scan",   match = "(?m)^{ssid}\\s.*802\\.1X", goto = "enterprise" },
   { var = "nm_log", match = "4-way handshake|reason=15|secrets were required", goto = "bad_password" },
@@ -82,7 +88,7 @@ cases = [
 do     = "interpret"
 model  = "thinking"
 inputs = ["scan", "nm_log"]
-focus  = "使用者連不上 SSID「{ssid}」。找出最可能的原因，並提出下一步。"
+focus  = "使用者連不上 SSID「{ssid}」。找出最可能的原因，並提出下一步。判讀基準：SIGNAL 是 0–100，40 以上通常夠連；2.4 GHz 是頻道 1–14、5 GHz 是 36–165，都是正常的頻道。"
 
 [[steps]]
 do = "escalate"       # 只有 interpret 也沒有結論時才會提議；redact 規則由全域設定提供
@@ -102,6 +108,12 @@ say = [
   { tag = "proposal", text = "用 rfkill 解除封鎖。" },
 ]
 fix = { argv = ["rfkill", "unblock", "wifi"], risk = "system" }
+
+[conclusions.already_connected]
+say = [
+  { tag = "report",   text = "這台現在已經連在「{ssid}」上了。" },
+  { tag = "proposal", text = "如果是連上了但打不開網頁，說「網路是不是斷了」看連線狀態。" },
+]
 
 [conclusions.not_in_range]
 say = [

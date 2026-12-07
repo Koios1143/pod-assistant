@@ -8,3 +8,4 @@
 {"id": "n08", "query": "wifi 一直斷線", "intent": "diagnose", "expect": "wifi-diagnose"}
 {"id": "n71a", "query": "誰在用 8080 port", "intent": "fact", "expect": "port-owner", "note": "#71 前：NoMatch → 模型說「沒有程式在用 8080」（llama-swap 就在 8080）；現在規則層"}
 {"id": "n71b", "query": "pacman 和 yay 差在哪", "intent": "fact", "expect": "none", "note": "內容對，但寫「包管理器」（大陸用語；s2twp 沒換）"}
+{"id": "n78a", "query": "我連不上 WiFi", "intent": "diagnose", "expect": "wifi-diagnose", "note": "#78：回答目前連著的 SSID → already_connected；其他 SSID → interpret（4B 讀 scan 與 log）"}
