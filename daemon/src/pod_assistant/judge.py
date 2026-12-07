@@ -260,6 +260,8 @@ class HttpJudge:
         word = unrelated_word(query, picked) if allow_none and picked is not None else None
         if word is not None:
             return Verdict(None, {}, latency, prompt_tokens, rejected=f"{choice}（句子裡的「{word}」不在這份 recipe 裡）")
+        if allow_none and picked is not None and (bad := pattern_mismatch(picked, slots)) is not None:
+            return Verdict(None, {}, latency, prompt_tokens, rejected=f"{choice}（{bad}）")
         return Verdict(choice, slots, latency, prompt_tokens)
 
 
@@ -315,6 +317,16 @@ def unrelated_word(query: str, recipe: RecipeBase) -> str | None:
     dump = recipe.model_dump(exclude_none=True)
     text = json.dumps({k: dump.get(k) for k in ("id", "title", "summary", "match", "run", "answer", "steps")}, ensure_ascii=False).lower()
     return next((w for w in sorted(words) if w not in text), None)
+
+
+def pattern_mismatch(recipe: RecipeBase, slots: Mapping[str, Any]) -> str | None:
+    """模型替有 pattern 的 slot 抽的值不符合：它誤會了這份 recipe 要什麼（2026-12-07 #75：「我現在用的是哪個核心版本」
+    → pacman-installed-check、package=「核心版本」），整個選擇不採用，交給後面的層。"""
+    for name, slot in recipe.slots.items():
+        value = slots.get(name)
+        if isinstance(slot, StringSlot) and slot.pattern and value is not None and re.fullmatch(slot.pattern, str(value)) is None:
+            return f"「{str(value)[:20]}」不像{slot.pattern_hint or name}"
+    return None
 
 
 def resolve(decision: Decision, verdict: Verdict | JudgeFailure | None) -> Decision:

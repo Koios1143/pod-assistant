@@ -87,6 +87,8 @@ def parse_value(slot: Slot, raw: str, base: Path) -> Scalar | Invalid:
             if not fnmatch.fnmatch(path.name, glob):
                 return Invalid(f"{path.name} 不符合 {glob}")
             return str(path)
+        case StringSlot(pattern=str(pattern)) if re.fullmatch(pattern, text) is None:
+            return Invalid(f"「{text[:40]}」不像{slot.pattern_hint or '這裡要的值'}")
         case StringSlot():
             return text
         case IntSlot():
@@ -120,6 +122,7 @@ _SPLIT = re.compile(r"[\s，。、！？；：「」『』（）()]+")
 _INT = re.compile(r"(?<![A-Za-z0-9_.\-/])\d+(?![A-Za-z0-9_./])")
 
 
+_LATIN_TOKEN = re.compile(r"[A-Za-z0-9@._+-]*[A-Za-z][A-Za-z0-9@._+-]*")
 _BARE_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_-]{2,}")
 
 
@@ -204,6 +207,13 @@ def from_sentence(slots: Mapping[str, Slot], text: str, context: Context) -> Val
         out[int_slots[0]] = int(numbers[0])
     elif len(int_slots) == 1 and not numbers and len(cjk := _CJK_AFTER_VERB.findall(text)) == 1 and (n := cjk_int(cjk[0])) is not None:
         out[int_slots[0]] = n
+
+    # 有 pattern 的 string slot：句子裡唯一符合的英文詞（「有沒有裝 ffmpeg」→ package=ffmpeg，#75）
+    for name, slot in slots.items():
+        if isinstance(slot, StringSlot) and slot.pattern and name not in out:
+            hits = list(dict.fromkeys(t for t in _LATIN_TOKEN.findall(text) if re.fullmatch(slot.pattern, t)))
+            if len(hits) == 1:
+                out[name] = hits[0]
 
     lowered = text.lower()
     for name, slot in slots.items():

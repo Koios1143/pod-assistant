@@ -396,3 +396,42 @@ argv = ["soffice", "{input}"]
     (tmp_path / "報告.docx").write_text("x")
     ok, _ = slots.accept(office.slots, {"input": "報告.docx"}, tmp_path, ["把報告.docx轉成 pdf"])
     assert ok["input"] == str(tmp_path / "報告.docx")
+
+
+PKG = """
+schema = 1
+id = "pkg"
+kind = "command"
+title = "查套件"
+summary = "查套件有沒有裝"
+trust = "curated"
+[source]
+type = "manual"
+[match]
+examples = ["firefox 有裝嗎"]
+keywords = ["套件"]
+[slots.package]
+type = "string"
+required = true
+pattern = "[A-Za-z0-9@._+-]+"
+pattern_hint = "套件名稱"
+[run]
+argv = ["pacman", "-Qi", "{package}"]
+[risk]
+level = "read"
+"""
+
+
+def test_a_slot_that_misses_its_pattern_drops_the_pick():
+    """2026-12-07 #75：「我現在用的是哪個核心版本」→ pacman-installed-check、package=「核心版本」。"""
+    j, _ = http(reply(json.dumps({"choice": "1", "slots": {"package": "核心版本"}})))
+    v = j.judge("我現在用的是哪個核心版本", {}, [parse_recipe(PKG)])
+    assert v.choice is None and "核心版本" in v.rejected
+    j, _ = http(reply(json.dumps({"choice": "1", "slots": {"package": "firefox"}})))
+    assert j.judge("firefox 有裝嗎", {}, [parse_recipe(PKG)]).choice == "pkg"
+
+
+def test_a_user_answer_that_misses_the_pattern_is_asked_again(tmp_path):
+    slot = parse_recipe(PKG).slots["package"]
+    assert isinstance(slots.parse_value(slot, "核心版本", tmp_path), slots.Invalid)
+    assert slots.parse_value(slot, "linux-zen", tmp_path) == "linux-zen"

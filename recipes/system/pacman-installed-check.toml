@@ -31,6 +31,8 @@ negative = [
 type     = "string"
 required = true
 ask      = "要查哪個套件或指令？"
+pattern  = "[A-Za-z0-9@._+-]+"
+pattern_hint = "套件或指令的名稱（英文、數字與 -._+@）"
 
 # 查詢都在本機資料庫：-Qi 已安裝的、-Qo 指令屬於哪個套件、-Si／-Ss 同步過的套件庫（不連網）。
 # 安裝需要 root，只顯示指令、不代為執行。
