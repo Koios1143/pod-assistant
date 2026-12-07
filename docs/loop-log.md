@@ -36,6 +36,8 @@
 14. ✋ §13 增補是否進 router、全部跑完（schema/recipe.md「待決定」）
 14a. 評估資料裡還沒寫、唯讀、常問的 recipe：~~disk-usage（#18）~~、~~systemd-failed-units（#19）~~、~~fact/gpu（#20）~~、~~port-owner（#21）~~、~~ufw-status（#22）~~、~~pacman-installed-check（#23）~~
 14b. ✋（P7）Direct 但必填的 string slot 沒填到時一律 ask（「有沒有裝 cowsay」要兩輪）。§12 量過「交給模型抽 slot」、當時不採用；常見的「有沒有裝 X」「X 是哪個版本」值得重量 → 提案
+14c. wifi-show-password：#29 試了三版都讓代價變差（7 → 14／14／12），不合併。原因：加了含「wifi／網路」的文件改變 FTS 的 IDF，r006 的 wifi-diagnose 掉到 T_abs 30 以下（29.6）；
+    判斷對「wifi」選了它、對「WiFi 密碼是多少」反而選 none。r008 現在由 tldr 的 nmcli 頁（標記二接受）答對，不急。要再試得先處理門檻對語料變動太敏感的問題
 15. ✋ r003（追問）、r040（soffice 是否收進標記二）→ 動到 eval 標記
 
 ---
@@ -301,3 +303,10 @@ answer 不會這樣（原理只在 ▸ 解說）。
   已知不足：剪貼簿不是網址時提案照樣出現（yt-dlp 會失敗、on_fail 回報）；要過濾得加 slot 的格式檢查（recipe 規格沒有）。
 - **驗證**：eval **9 → 7**（r038 Direct 正確，r036 影片轉 gif 沒被搶）；測試實例兩種剪貼簿都看過提案並取消，沒有實際下載；pytest 1184 passed。
 - **下一步**：剩下的代價 7：r003 追問（✋，標記 none、要做追問）、r010「截圖存去哪了」、r011「解壓縮這個」（情境路，正解是 tldr 的 tar）。
+
+### 2026-12-07 #29 wifi-show-password（放棄，不合併）
+
+- 試了三版（原版、縮 keywords、例句拿掉「網路」「wifi」），代價 7 → 14、14、12，r008、r059 一直比原本差。依約定（同一件事驗證失敗）停下來，recipe 沒有留在任何 branch。
+- 學到的：(1) 新文件裡常見的詞（wifi、網路）會改變 bm25 的 IDF，讓別的 recipe 掉到 FTS 門檻（T_abs 30）以下——門檻對語料變動很敏感；
+  (2) 判斷模型對同一組候選的取捨和直覺相反（「wifi」選密碼、「WiFi 密碼是多少」選 none），和 #23 的 docker 一樣。
+- **下一步**：可以不等使用者的大項目所剩不多：P7 的量測、volume-set／brightness-set 之類的小 recipe（每份都先量會不會搶走別的句子）。
