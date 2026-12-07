@@ -238,7 +238,11 @@ def _text(value: Any, limit: int) -> str | None:
 
 # 「是否需要查詢其他城市？」「這台電腦目前裝的是哪一版核心？」：回答之後順口的反問。ANSWER_FORMAT 已經說問事情時不要反問，
 # 4B 還是常寫（2026-12-07 #43：10 句裡 3 句），每次多一次 Enter；問這台的狀態更是它自己查得到的。
-OFFER = re.compile(r"^(?:是否|要不要|需不需要|要我|需要我|還需要|你需要|你想|想要|如果需要|若需|如需)|這台(?:電腦)?.*(?:哪|多少|是什麼|嗎)")
+# proposal 的結尾在推銷 Pod 自己（#100：「若需翻譯其他語句，可提供原文，Pod 可協助翻譯。」），不是給使用者的建議
+# 也包括「若需／如需／如果需要…」開頭的條件式提議：使用者沒問，4B 常補一段無關的（「若需在系統中自動顯示此訊息，可在 hyprland 的啟動指令碼…」）
+OFFER_HELP = re.compile(r"Pod\s*(?:也)?(?:可以?|能|會)\s*(?:協助|幫|為你|替你)|(?:隨時|可以再|歡迎再)(?:問|告訴|找)|有(?:其他|任何)(?:問題|需要)"
+                        r"|^(?:若需|如需|如果需要|若要|如果想|若想)")
+OFFER = re.compile(r"^(?:是否|要不要|需不需要|要我|需要我|還需要|你需要|你想|你是想|你是要|想要|如果需要|若需|如需)|這台(?:電腦)?.*(?:哪|多少|是什麼|嗎)")
 
 
 # 閒聊時 Pod 不知道電腦的狀態（INTRO 的 chat 規則），4B 還是常說「環境穩定，系統執行正常」「電量 82%」「螢幕亮度已調高 5%」
@@ -267,7 +271,9 @@ def without_trailing_offer(advice: Advice) -> Advice:
     if advice.kind == "chat" or len(advice.say) < 2:
         return advice
     last = advice.say[-1]
-    if last.tag != "query" or not OFFER.search(last.text.strip()):
+    offer = (last.tag == "query" and OFFER.search(last.text.strip())) or (
+        last.tag == "proposal" and advice.command is None and OFFER_HELP.search(last.text.strip()))
+    if not offer:
         return advice
     if not any(seg.tag != "query" for seg in advice.say[:-1]):
         return advice
