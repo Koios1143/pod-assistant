@@ -1,0 +1,55 @@
+schema  = 1
+id      = "gpu/dgpu-off"
+kind    = "answer"
+title   = "關閉獨顯（envycontrol）"
+summary = "用 envycontrol 把 NVIDIA 獨顯切成只用內顯，或切回混合模式"
+tags    = ["gpu", "nvidia", "power", "envycontrol"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "怎麼把獨顯關掉",
+  "停用 NVIDIA 獨立顯卡要用什麼指令",
+  "只用內顯省電要怎麼設定",
+  "切換到內建顯示卡",
+  "envycontrol 怎麼用",
+  "把獨顯切回來",
+  "how to disable the nvidia gpu",
+]
+keywords = ["獨顯", "獨立顯卡", "內顯", "envycontrol", "nvidia", "integrated", "hybrid"]
+negative = [
+  "我的顯卡是什麼",
+  "現在獨顯有在跑嗎",
+]
+
+[requires]
+cmd = ["envycontrol"]
+pkg = ["envycontrol"]
+
+[answer]
+say = [
+  { tag = "report", text = "關閉獨顯用 envycontrol：sudo envycontrol --switch integrated，重新開機後生效；改回來用 --switch hybrid。" },
+  { tag = "alert",  text = "外接螢幕的接頭如果接在獨顯上（很多筆電的 HDMI 是），切到 integrated 之後外接螢幕就不能用。" },
+]
+
+[answer.offer]
+label = "看目前的模式"
+run   = { argv = ["envycontrol", "--query"], risk = "read" }
+
+[explain]
+concept = """
+NVIDIA Optimus 筆電有內顯（Intel／AMD）與獨顯兩張卡。envycontrol 有三種模式：
+integrated 完全停用獨顯（最省電，但接在獨顯上的輸出也跟著停用）；
+hybrid 平常用內顯，需要時才用獨顯，獨顯閒置時可以進入 RTD3 休眠；
+nvidia 一律用獨顯（最耗電）。
+切換會改寫 /etc 底下的設定與 initramfs，所以要 sudo、要重新開機。
+在 hybrid 模式下，只要沒有程式開著獨顯（/dev/nvidia*），它本來就會休眠，
+可以看 /sys/bus/pci/devices/<獨顯>/power/runtime_status 是不是 suspended。"""
+args = { "--query" = "顯示目前的模式（不需要 sudo）" }
+alternatives = [
+  { tool = "hybrid 模式＋RTD3", when = "想省電又要用接在獨顯上的 HDMI 時：不切模式，讓獨顯閒置時自己休眠" },
+]
+see_also = ["archwiki:NVIDIA Optimus", "tldr:envycontrol"]

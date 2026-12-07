@@ -32,7 +32,13 @@ Esc 會清掉 daemon 這次的對話與等待中的選項（design.md §4.7）�
 
 ## 3. 「關閉獨顯的程式是什麼，語法怎麼做」
 
-照實說：**目前這句沒有好的答案**，使用者決定要不要留。
+**2026-12-07 起有 curated recipe `gpu/dgpu-off`**（answer kind）：階段一 Clarify → 判斷選 `gpu/dgpu-off`（約 0.3 秒）→
+「報告：關閉獨顯用 envycontrol：sudo envycontrol --switch integrated，重新開機後生效；改回來用 --switch hybrid。」
+「警告：外接螢幕的接頭如果接在獨顯上（很多筆電的 HDMI 是），切到 integrated 之後外接螢幕就不能用。」（這台的 HDMI 就接在獨顯上）
+「提案：要看目前的模式嗎？」▸ 執行（`envycontrol --query`，唯讀）▸ 解說 ▸ 取消。sudo 的切換 Pod 不代為執行。
+「怎麼讓筆電只用內顯」「nvidia 顯卡要怎麼停用」直接 Direct。
+
+以下是寫 recipe 之前的紀錄：
 
 - 路由：階段一 NoMatch（FTS 第一名是 `hyprland-bind/window-close`，「關閉」撞到；語意第一名也是它，cosine 0.733）→ 4B Instruct fallback
 - 這台有裝 `envycontrol`，tldr 也匯入了 6 份 envycontrol recipe，但它們的標題、例句都是英文（「Switch between different GPU modes」），
