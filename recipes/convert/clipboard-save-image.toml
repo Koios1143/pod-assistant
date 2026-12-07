@@ -1,0 +1,52 @@
+schema  = 1
+id      = "clipboard-save-image"
+kind    = "command"
+title   = "剪貼簿的圖片存成檔案"
+summary = "把剪貼簿裡的圖片（例如剛截的圖）存到圖片資料夾，檔名是時間"
+tags    = ["image", "clipboard", "save", "screenshot"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "剪貼簿裡的圖片幫我存成 png",
+  "剛剛截的圖幫我存起來",
+  "把複製的圖片存下來",
+  "截圖存成檔案",
+  "剪貼簿的圖存到圖片資料夾",
+  "save the clipboard image to a file",
+]
+keywords = ["存檔", "存成檔案", "存起來", "存下來", "剪貼簿", "wl-paste"]
+negative = [
+  "把這個轉成 jpg",
+  "複製檔案路徑",
+  "截圖",
+]
+
+[requires]
+cmd = ["wl-paste"]
+pkg = ["wl-clipboard"]
+
+# 依 PNG、JPEG、WebP、GIF 的順序挑剪貼簿裡第一個有的格式，原樣存檔（不轉檔）。
+# 存到 xdg-user-dir 的圖片資料夾（沒有設定時是 ~/Pictures），檔名用時間，不會蓋掉舊檔。
+[run]
+shell = "types=$(wl-paste --list-types 2>/dev/null); t=; for c in image/png image/jpeg image/webp image/gif; do printf '%s\\n' \"$types\" | grep -qx \"$c\" && { t=$c; break; }; done; [ -n \"$t\" ] || { echo '剪貼簿裡沒有圖片：先截圖，或在圖片上按右鍵複製，再試一次。' >&2; exit 3; }; d=$(xdg-user-dir PICTURES 2>/dev/null); [ -n \"$d\" ] && [ \"$d\" != \"$HOME\" ] || d=\"$HOME/Pictures\"; e=${t#image/}; [ \"$e\" = jpeg ] && e=jpg; mkdir -p \"$d\" && f=\"$d/clipboard-$(date +%Y%m%d-%H%M%S).$e\" && wl-paste --type \"$t\" > \"$f\" && echo \"已存到 $f\""
+
+[risk]
+level = "write"
+
+[explain]
+concept = """
+剪貼簿裡的圖片不是檔案，而是一份「可以用哪些格式拿」的清單（wl-paste --list-types 看得到）。
+存檔就是挑一個圖片格式拿出來、原樣寫進檔案，不重新壓縮，所以畫質不會變。"""
+args = { "--list-types" = "列出剪貼簿目前提供的格式", "--type" = "指定要拿哪一個格式", "xdg-user-dir PICTURES" = "查使用者的圖片資料夾在哪裡（~/.config/user-dirs.dirs）" }
+alternatives = [
+  { tool = "wl-paste > 檔名.png", when = "想自己決定檔名與位置時" },
+  { tool = "grim -g \"$(slurp)\" 檔名.png", when = "還沒截圖、想直接截成檔案時" },
+]
+see_also = ["man:wl-paste(1)"]
+
+[after]
+on_fail = "say"
