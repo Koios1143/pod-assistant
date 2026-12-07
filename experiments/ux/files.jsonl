@@ -11,3 +11,4 @@
 {"id": "f97a", "query": "把兩個 pdf 合併", "intent": "do", "expect": "none", "note": "#97：tldr gs 問 output.pdf；之前接著的「1 美元等於幾台幣」被當成檔名吃掉（之後兩個問題都不見），現在問句會放下問題"}
 {"id": "f97b", "query": "123 乘以 456 是多少", "intent": "fact", "expect": "none", "note": "#97 模型答對但 5.8 秒；#98 規則層 calc.py 直接算（0.0 秒）"}
 {"id": "f97c", "query": "翻譯 good morning", "intent": "chat", "expect": "none", "note": "「早上好」（大陸用語，台灣說早安）"}
+{"id": "f101a", "query": "怎麼把資料夾同步到隨身碟", "intent": "howto", "expect": "none", "note": "#101 前：rsync /path/to/資料夾/ 的提案可以「執行…」（5 項警告）；現在只能複製並說明要換掉佔位"}

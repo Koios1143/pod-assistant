@@ -485,7 +485,7 @@ class Warned:
     warnings: tuple[str, ...]
 
 
-CopyGate = Literal["root", "interactive", "missing", "unparsable", "error"]
+CopyGate = Literal["root", "interactive", "missing", "unparsable", "error", "placeholder"]
 
 
 @dataclass(frozen=True)
@@ -1197,6 +1197,11 @@ def _assess(text: str, has_command: Callable[[str], bool], given: Given, home: P
         return Assessment(None, CopyOnly(text, "unparsable", f"指令無法解析（{e}）"), ())
     if not words:
         return Assessment(None, CopyOnly(text, "unparsable", "指令沒有內容"), ())
+    # 2026-12-08 #101：模型照樣寫 `rsync -av /path/to/資料夾/ /media/usb/`，提示裡說了不要用佔位也一樣；這種指令執行了只會失敗或寫錯地方
+    # （原本只是一條「模型自己填的」警告，仍然能執行；PLACEHOLDER 和 _invented 用的是同一個）
+    for w in words:
+        if (ph := PLACEHOLDER.search(w)) is not None and ph[0] not in given.said:
+            return Assessment(None, CopyOnly(text, "placeholder", f"指令裡有範例用的佔位（{ph[0]}），要先換成實際的路徑或值"), ())
 
     found = [p for p in (_program(s) for s in _segments(tokens)) if p is not None]
     programs = [p for p in found if not re.search(r"\s", p.raw)]
