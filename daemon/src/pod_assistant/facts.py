@@ -75,6 +75,8 @@ class Facts:
     input_method: str | None = None
     power: tuple[str, ...] = ()
     bluetooth: bool = False
+    batteries: tuple[str, ...] = ()  # /sys/class/power_supply 裡 type 是 Battery 的（BAT1）
+    disks: tuple[str, ...] = ()  # 「nvme0n1（SSD，NVMe）」
     kernel: str = ""
     packages: Mapping[str, Package] = field(default_factory=dict)
 
@@ -106,6 +108,10 @@ class Facts:
         out.append("電源管理：" + ("、".join(self.power) if self.power else "沒有在跑的電源管理服務（TLP、power-profiles-daemon 等）"))
         if self.bluetooth:
             out.append("藍牙：bluetoothd 有在跑")
+        # #131：「還有多少電」模型讀 BAT0（這台是 BAT1），讀不到就說「沒有電池」；「硬碟是 SSD 嗎」說「無法確認」
+        out.append("電池：" + ("、".join(f"/sys/class/power_supply/{b}" for b in self.batteries) if self.batteries else "沒有（桌機或電池沒被偵測到）"))
+        if self.disks:
+            out.append("磁碟：" + "、".join(self.disks))
         if self.kernel:
             out.append(f"核心：{self.kernel}")
         if self.packages:
@@ -226,6 +232,31 @@ def _mtime(path: Path) -> float | None:
         return None
 
 
+def _batteries(root: Path) -> tuple[str, ...]:
+    base = root / "sys" / "class" / "power_supply"
+    try:
+        return tuple(sorted(d.name for d in base.iterdir() if _read(d / "type") == "Battery"))
+    except OSError:
+        return ()
+
+
+def _disks(root: Path) -> tuple[str, ...]:
+    """實體磁碟與種類；loop、zram、ram 這類虛擬裝置不列。"""
+    base = root / "sys" / "block"
+    out = []
+    try:
+        devs = sorted(base.iterdir())
+    except OSError:
+        return ()
+    for d in devs:
+        if d.name.startswith(("loop", "zram", "ram", "dm-", "sr")):
+            continue
+        rot = _read(d / "queue" / "rotational")
+        kind = "SSD，NVMe" if d.name.startswith("nvme") else "SSD" if rot == "0" else "傳統硬碟（HDD）" if rot == "1" else "不明"
+        out.append(f"{d.name}（{kind}）")
+    return tuple(out)
+
+
 class Collector:
     def __init__(self, db: PackageDb | None = None, proc: Path = PROC, pci: Path = PCI, root: Path = Path("/")) -> None:
         self.db = db or PackageDb()
@@ -250,6 +281,8 @@ class Collector:
             input_method=next((name for comm, name in INPUT_METHODS.items() if comm in procs), None),
             power=tuple(name for comm, name in POWER.items() if comm in procs),
             bluetooth="bluetoothd" in procs,
+            batteries=_batteries(self.root),
+            disks=_disks(self.root),
             kernel=os.uname().release,
             packages=self.db.installed(),
         )

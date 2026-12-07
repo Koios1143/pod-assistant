@@ -76,3 +76,17 @@ def test_a_package_named_in_the_question_comes_with_its_own_description(tmp_path
     f = machine(tmp_path, []).collect()
     assert "- 你問到的 envycontrol：這台有裝，套件說明「CLI tool for Nvidia Optimus graphics mode switching」" in f.text("envycontrol 是什麼")
     assert "你問到的" not in f.text("bbswitch 是什麼")
+
+
+def test_the_battery_name_and_disk_kinds_are_facts(tmp_path):
+    # #131：模型讀 BAT0（這台是 BAT1）就說「沒有電池」；「硬碟是 SSD 嗎」說「無法確認」
+    c = machine(tmp_path, ["Hyprland"])
+    root = tmp_path / "root"
+    write(root / "sys" / "class" / "power_supply" / "BAT1" / "type", "Battery\n")
+    write(root / "sys" / "class" / "power_supply" / "AC" / "type", "Mains\n")
+    write(root / "sys" / "block" / "nvme0n1" / "queue" / "rotational", "0\n")
+    write(root / "sys" / "block" / "sda" / "queue" / "rotational", "1\n")
+    write(root / "sys" / "block" / "loop0" / "queue" / "rotational", "0\n")
+    text = c.collect().text()
+    assert "電池：/sys/class/power_supply/BAT1" in text and "AC" not in text
+    assert "磁碟：nvme0n1（SSD，NVMe）、sda（傳統硬碟（HDD））" in text and "loop0" not in text

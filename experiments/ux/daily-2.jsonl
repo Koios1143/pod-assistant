@@ -43,3 +43,9 @@
 {"id": "d243", "query": "系統最近有什麼錯誤", "intent": "fact", "expect": "system/journal-errors", "note": "#129"}
 {"id": "d244", "query": "git 是哪一天裝的", "intent": "fact", "expect": "pacman-log-query", "note": "#130"}
 {"id": "d245", "query": "steam 是什麼時候裝的", "intent": "fact", "expect": "pacman-log-query", "note": "#130（也是例句）"}
+{"id": "d246", "query": "還有多少電", "intent": "fact", "expect": "battery-status", "note": "#131 之前 NoMatch → 模型讀 BAT0（這台是 BAT1），說「沒有偵測到電池」"}
+{"id": "d247", "query": "我快沒電了嗎", "intent": "fact", "expect": "battery-status", "note": "#131"}
+{"id": "d248", "query": "我的硬碟是 SSD 嗎", "intent": "fact", "expect": "none", "note": "#131 之前說「無法確認」；本機事實加了磁碟種類後答對"}
+{"id": "d249", "query": "我有幾個工作區", "intent": "fact", "expect": "none", "note": "#131 看到的：9.9 秒，只說目前聚焦工作區 2，沒答幾個"}
+{"id": "d250", "query": "切到工作區 3", "intent": "do", "expect": "none", "note": "#131 看到的：只說快捷鍵，沒有切換（hyprland 匯入的 bind 沒有參數）"}
+{"id": "d251", "query": "怎麼把 mp4 轉成 gif", "intent": "howto", "expect": "none", "note": "#131 看到的：ffmpeg -i input.mp4 沒被當成佔位、「觀看為 GIF」用詞怪"}
