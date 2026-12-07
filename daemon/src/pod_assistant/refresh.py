@@ -12,6 +12,8 @@
 import hashlib
 import json
 import os
+import re
+import shutil
 import subprocess
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
@@ -25,6 +27,17 @@ from .importers import emit, hyprland, navi, tldr
 STATE = "refresh-state.json"
 LOG = "refresh.jsonl"
 SEEN = "refresh-seen"
+
+
+def daemon_path(root: Path) -> str:
+    """daemon 的 PATH（config/systemd/pod-daemon.service 的 Environment=PATH）。手動跑 refresh 時終端機的 PATH 多了幾個資料夾，
+    快照就和 timer 跑的對不上（2026-12-07：第一次 timer 回報「移除 58 個指令」）；recipe 也是在 daemon 的 PATH 下執行，所以以它為準。"""
+    try:
+        text = (root / "config" / "systemd" / "pod-daemon.service").read_text(encoding="utf-8")
+    except OSError:
+        return os.environ.get("PATH", "")
+    m = re.search(r"^Environment=PATH=(\S+)", text, re.M)
+    return m[1].replace("%h", str(Path.home())) if m else os.environ.get("PATH", "")
 
 
 def path_commands(path: str | None = None) -> set[str]:
@@ -52,8 +65,8 @@ class Snapshot:
     hyprland: str | None
 
     @classmethod
-    def take(cls, hypr_config: Path = hyprland.DEFAULT_CONFIG) -> "Snapshot":
-        return cls(sorted(path_commands()), file_hash(hypr_config.expanduser()))
+    def take(cls, hypr_config: Path = hyprland.DEFAULT_CONFIG, path: str | None = None) -> "Snapshot":
+        return cls(sorted(path_commands(path)), file_hash(hypr_config.expanduser()))
 
 
 @dataclass
@@ -92,7 +105,9 @@ def refresh(
     private = lint.private_data_dir(root)
     state_path = private / "index" / STATE
     old = _load_state(state_path)
-    cur = Snapshot.take(hypr_config)
+    path = os.environ.get("PATH", "") if os.environ.get("POD_REFRESH_PATH") == "env" else daemon_path(root)
+    which = lambda name: shutil.which(name, path=path)  # noqa: E731
+    cur = Snapshot.take(hypr_config, path)
     recipes_dir = lint.private_recipes_dir(root)
     summary = Summary(ts=now().isoformat(timespec="seconds"), recipes_before=_count(recipes_dir))
     if old is None:
@@ -105,8 +120,8 @@ def refresh(
     if summary.new_commands or summary.gone_commands:
         pages = tldr_pages.expanduser()
         if (pages / "common").is_dir():
-            emit.write_tree(recipes_dir / "tldr", tldr.import_tldr(pages, zh_root=tldr.DEFAULT_PAGES_ZH).recipes)
-        emit.write_tree(recipes_dir / "navi", navi.import_navi(None).recipes)
+            emit.write_tree(recipes_dir / "tldr", tldr.import_tldr(pages, which, zh_root=tldr.DEFAULT_PAGES_ZH).recipes)
+        emit.write_tree(recipes_dir / "navi", navi.import_navi(None, which).recipes)
         for cmd in summary.new_commands:
             n = _count(recipes_dir / "tldr" / cmd)
             if n:
