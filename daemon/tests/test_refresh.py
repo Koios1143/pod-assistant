@@ -71,3 +71,10 @@ def test_the_note_names_what_was_learned(tmp_path):
     rec = {"ts": "2026-12-07T11:00:00", "learned": {"obs": 6, "ffmpeg": 9}, "hyprland_changed": False}
     (private / "history" / rf.LOG).write_text(json.dumps(rec) + "\n")
     assert rf.unseen_note(private) == "你新裝了 ffmpeg、obs，Pod 從它們的說明學會了 15 種用法。"
+
+
+def test_refresh_uses_the_daemons_path_not_the_terminals(tmp_path):
+    root = tmp_path / "repo"
+    (root / "config" / "systemd").mkdir(parents=True)
+    (root / "config" / "systemd" / "pod-daemon.service").write_text("[Service]\nEnvironment=PATH=%h/.local/bin:/usr/bin\n")
+    assert rf.daemon_path(root) == f"{Path.home()}/.local/bin:/usr/bin"
