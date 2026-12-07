@@ -11,10 +11,10 @@
 import logging
 import re
 import tomllib
-from collections.abc import Awaitable, Callable, Sequence
-from dataclasses import dataclass
+from collections.abc import Awaitable, Callable, Mapping, Sequence
+from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
@@ -41,6 +41,10 @@ class PluginTool(_Model):
     param_description: str
     argv: list[str] = Field(min_length=1)
     timeout: float = Field(default=15.0, gt=0, le=MAX_TIMEOUT)
+    # grounded：參數的值要出現在使用者的句子裡（模型很會自己補一個地點）；沒有時用 private_data/config.toml
+    # [<plugin 名稱>] 的 default_setting，也沒有就不執行、要模型問使用者
+    grounded: bool = False
+    default_setting: str | None = None
 
     @field_validator("name")
     @classmethod
@@ -72,6 +76,7 @@ class Manifest(_Model):
 class Plugin:
     manifest: Manifest
     path: Path
+    settings: Mapping[str, Any] = field(default_factory=dict)  # config.toml 裡和 plugin 同名的段落
 
     @property
     def name(self) -> str:
@@ -126,16 +131,19 @@ def discover(dirs: Sequence[Path]) -> tuple[list[Plugin], list[Problem]]:
     return list(found.values()), problems
 
 
-def disabled(private: Path) -> frozenset[str]:
+def read_config(private: Path) -> dict[str, Any]:
     path = private / "config.toml"
     try:
-        raw = tomllib.loads(path.read_text(encoding="utf-8"))
+        return tomllib.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
-        return frozenset()
+        return {}
     except (OSError, tomllib.TOMLDecodeError) as e:
-        log.warning("%s 讀不到，plugin 照預設全部啟用：%s", path, e)
-        return frozenset()
-    names = raw.get("plugins", {}).get("disabled", [])
+        log.warning("%s 讀不到，plugin 照預設全部啟用、沒有個別設定：%s", path, e)
+        return {}
+
+
+def disabled(private: Path) -> frozenset[str]:
+    names = read_config(private).get("plugins", {}).get("disabled", [])
     return frozenset(n for n in names if isinstance(n, str)) if isinstance(names, list) else frozenset()
 
 
@@ -143,8 +151,28 @@ def enabled(root: Path, private: Path) -> list[Plugin]:
     plugins, problems = discover(plugin_dirs(root, private))
     for p in problems:
         log.warning("plugin 不載入：%s：%s", p.path, p.message)
+    config = read_config(private)
     off = disabled(private)
-    return [p for p in plugins if p.name not in off]
+    return [replace(p, settings=s if isinstance(s := config.get(p.name), dict) else {}) for p in plugins if p.name not in off]
+
+
+def label(t: PluginTool) -> str:
+    """參數的說法（param_description 的第一段，例如「地點」）。"""
+    return t.param_description.split("，")[0].split("（")[0]
+
+
+def _normalize(text: str) -> str:
+    return text.lower().replace("臺", "台").replace(" ", "")
+
+
+def grounded_value(t: PluginTool, plugin: Plugin, value: str, said: str) -> tuple[str | None, str]:
+    """(要用的值, 給模型的附註)。值不是 None 就執行。"""
+    if not t.grounded or (_normalize(value) and _normalize(value) in _normalize(said)):
+        return value, ""
+    default = plugin.settings.get(t.default_setting) if t.default_setting else None
+    if isinstance(default, str) and default.strip():
+        return default.strip(), f"（使用者沒有說{label(t)}，用設定的預設：{default.strip()}）\n"
+    return None, ""
 
 
 Indicate = Callable[[IndicatorKind, bool], Awaitable[None]]
@@ -160,6 +188,13 @@ def render_argv(t: PluginTool, plugin_dir: Path, value: str) -> tuple[str, ...]:
 
 def as_tool(plugin: Plugin, t: PluginTool) -> tools.Tool:
     async def run(box: tools.Toolbox, value: str, asked: tools.Asked) -> tools.ToolResult:
+        value_in = value
+        value, note = grounded_value(t, plugin, value, asked.said)
+        if value is None:
+            hint = f"（也可以請使用者在 private_data/config.toml 設定 [{plugin.name}] {t.default_setting}）" if t.default_setting else ""
+            return tools.ToolResult(
+                f"沒有執行：使用者的句子裡沒有說{label(t)}（你填的「{value_in}」是猜的）。不要再查，回答時用 query 問使用者{label(t)}{hint}。", False,
+            )
         kind = plugin.indicator
         if kind is not None and box.indicate is not None:
             await box.indicate(kind, True)
@@ -173,7 +208,7 @@ def as_tool(plugin: Plugin, t: PluginTool) -> tools.Tool:
         if result.exit != 0:
             tail = (result.stderr or result.stdout).strip().splitlines()[-3:]
             return tools.ToolResult(f"錯誤：{t.name} 失敗（exit {result.exit}）：" + " / ".join(tail), False)
-        return tools.ToolResult(result.stdout.strip() or "（沒有結果）", True)
+        return tools.ToolResult(note + (result.stdout.strip() or "（沒有結果）"), True)
 
     return tools.Tool(t.name, t.description, t.param, t.param_description, run)
 

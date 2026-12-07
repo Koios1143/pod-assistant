@@ -1,0 +1,16 @@
+schema  = 1
+name    = "weather"
+title   = "天氣"
+summary = "用 wttr.in 查一個地點現在的天氣與今天、明天、後天的預報（溫度、降雨機率）。只送出地點名稱；執行時 Pod 旁邊顯示連網的圖示"
+capabilities = ["network"]
+
+[[tools]]
+name              = "weather"
+description       = "查一個地點現在的天氣，與今天、明天、後天的預報（最高最低溫、各時段的天氣與降雨機率，日期都標好）。問天氣、會不會下雨、要不要帶傘時用這個，不要用 web_search。"
+param             = "place"
+param_description = "地點，照使用者說的寫（例如 台北、新竹、Tokyo）。使用者沒說地點就照樣呼叫，寫「未指定」"
+argv              = ["python3", "-I", "{plugin}/weather.py", "{place}"]
+timeout           = 15
+# 地點要出現在使用者的句子裡；沒有時用 private_data/config.toml 的 [weather] city，也沒有就要模型問使用者（plugins.py 的 grounded）
+grounded          = true
+default_setting   = "city"
