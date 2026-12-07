@@ -107,7 +107,7 @@ fix = { argv = ["rfkill", "unblock", "wifi"], risk = "system" }
 say = [
   { tag = "report",   text = "掃描結果中沒有「{ssid}」。" },
   { tag = "report",   text = "可能是訊號範圍外、名稱打錯，或是隱藏網路。" },
-  { tag = "proposal", text = "要看目前掃得到的網路清單嗎？" },
+  { tag = "report",   text = "目前掃得到的網路：\n{scan}" },
 ]
 
 [conclusions.enterprise]
