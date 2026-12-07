@@ -100,6 +100,18 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #103 「清一下垃圾」「系統要更新嗎」（feat/pending-updates）
+
+**情境**（dry-run）：服務壞了沒、最近裝了什麼（好）；
+**清一下垃圾 → 模型提 `sudo rm -rf ~/.cache/* && sudo pacman -Sc`**（只能複製，但建議本身危險：~/.cache 裡有 Pod 的模型）；
+**系統要更新嗎 →「系統目前沒有待更新的套件」**（編的：跑了 `pacman -Qs "*" | grep updated`；其實 hyprland 0.56→0.57 待更新，套件庫 10/31 同步）；
+開機會自動跑哪些程式 → 只說了 Pod 自己（不完整，沒處理）。
+**做了什麼**：curated read `recipes/system/pacman-pending.toml`（`pacman -Qu`，照實說是「上次同步的套件庫（時間）」，怎麼更新、checkupdates 是什麼）；
+`rules.PHRASES` 加「清一下垃圾／清快取／釋放空間」→ cache-usage、「（系統）要／有沒有更新嗎」→ pacman-pending（「更新系統」仍是 pacman-upgrade）。
+沒做：裝 pacman-contrib（checkupdates）要 sudo，只記下來。
+**驗證**：dry-run 三句都對（0.2–0.3 秒）；eval 7（加不加 --rules 都是）；情境回歸（--rules）只剩 WiFi 密碼；pytest 1426。
+**需要使用者決定／自己做**：要不要裝 pacman-contrib（`sudo pacman -S pacman-contrib`），裝了 pacman-pending 可以改用 checkupdates 拿最新的清單。
+
 ### 2026-12-08 #102 eval 也能套規則層，抓到規則搶走的句子（feat/eval-rules）
 
 **起因**：#95 的回歸檢查（experiments/ux 裡有預期的句子跑 eval）每次都列出「電腦好卡」「誰在用 8080 port」這些——它們由規則層處理，但 eval 不跑規則層，檢查等於失效。
