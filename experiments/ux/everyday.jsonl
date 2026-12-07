@@ -1,0 +1,9 @@
+{"id": "e01", "query": "新竹今天要帶傘嗎", "intent": "fact", "expect": null, "note": "第二段 alert 很囉嗦"}
+{"id": "e02", "query": "什麼是 btrfs 快照", "intent": "fact", "expect": null}
+{"id": "e03", "query": "我的硬碟還剩多少空間", "intent": "fact", "expect": "disk-usage"}
+{"id": "e04", "query": "怎麼把螢幕錄下來", "intent": "do", "expect": null}
+{"id": "e05", "query": "pipewire 跟 pulseaudio 差在哪", "intent": "fact", "expect": null}
+{"id": "e06", "query": "為什麼我的筆電風扇一直轉", "intent": "diagnose", "expect": "top-processes", "note": "只列程式，沒有判讀"}
+{"id": "e07", "query": "python 的 venv 怎麼建", "intent": "do", "expect": null, "note": "模型編了 python -m venv --python=…（沒有這個參數）"}
+{"id": "e08", "query": "今天是星期幾", "intent": "fact", "expect": null}
+{"id": "e09", "query": "怎麼查我的 CPU 型號", "intent": "fact", "expect": null}
