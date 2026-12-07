@@ -97,7 +97,7 @@ async def test_ordinary_command_needs_confirmation_and_is_logged_as_model_fallba
     assert texts(explained) == ["report:完整指令：ls -la", "report:（以下由本地模型撰寫，未經確認）-l 長格式", "proposal:是否執行？"]
     done = say_of(await h.choose(say.turn, "run"))
     assert ex.calls == [["ls", "-la"]]
-    assert texts(done) == ["report:已執行完成。", "report:輸出的最後幾行：\na\nb"]
+    assert texts(done) == ["report:a\nb"]
     [action] = h.actions()
     assert action["recipe"] == "model-fallback" and action["trust"] == "draft" and action["risk"] == "read"
     assert action["query"] == "這裡有什麼" and action["argv"] == ["ls", "-la"]

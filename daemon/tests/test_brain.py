@@ -385,14 +385,14 @@ async def test_imported_read_needs_confirmation_but_curated_read_runs_directly(t
 
     direct = say_of(await h.query("狀態"))
     assert h.executor.calls == [["statuser"]]
-    assert texts(direct) == ["report:已執行完成。", "report:輸出的最後幾行：\nall good"]
+    assert texts(direct) == ["report:all good"]  # 唯讀的查詢：輸出就是答案
     assert h.actions() == []  # read 沒有副作用，不記錄
 
 
 async def test_auto_read_shows_the_result_first_and_keeps_the_concept_behind_explain(tmp_path):
     h = Harness(tmp_path, FakeExecutor({"prober": "awake\n"}), DIRECT)
     say = say_of(await h.query("探測"))
-    assert texts(say) == ["report:已執行完成。", "report:輸出的最後幾行：\nawake"]
+    assert texts(say) == ["report:awake"]
     assert option_ids(say) == ["explain", "ok"]
     explained = texts(say_of(await h.choose(say.turn, "explain")))
     assert explained[:3] == ["report:完整指令：prober -q", "report:探測會讀取硬體狀態。", "report:-q：安靜模式"]
@@ -732,3 +732,15 @@ async def test_wifi_diagnose_not_in_range_shows_the_networks_it_did_see(tmp_path
     assert concluded[0] == "report:掃描結果中沒有「MyNet」。"
     assert concluded[-1].startswith("report:目前掃得到的網路：") and "HomeNet" in concluded[-1] and "Lab" in concluded[-1]
     assert not any(t.startswith("proposal:") for t in concluded)
+
+
+async def test_long_read_output_shows_the_head_and_counts_the_rest(tmp_path):
+    out = "".join(f"line {i}\n" for i in range(20))
+    h = Harness(tmp_path, FakeExecutor({"statuser": out}), DIRECT)
+    [text] = texts(say_of(await h.query("狀態")))
+    assert text.startswith("report:line 0\n") and "line 14" in text and "line 15" not in text and text.endswith("（後面還有 5 行）")
+
+
+async def test_empty_read_output_says_so(tmp_path):
+    h = Harness(tmp_path, FakeExecutor({"statuser": ""}), DIRECT)
+    assert texts(say_of(await h.query("狀態"))) == ["report:查完了，沒有輸出。"]

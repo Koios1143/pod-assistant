@@ -324,6 +324,22 @@ def _tail(text: str, n: int) -> str:
     return "\n".join(text.strip().splitlines()[-n:])
 
 
+def _report_output(reply: Reply, stdout: str, read: bool) -> None:
+    """唯讀的查詢：輸出就是答案，直接當一段，從頭顯示（狀態報告的重點在前面）；不要「已執行完成。」「輸出的最後幾行：」
+    兩段客套（2026-12-07 #43：「我的硬碟還剩多少空間」要按三次 Enter）。會改東西的：先說做完了，再附輸出的最後幾行（進度、結果在後面）。"""
+    lines = stdout.strip().splitlines()
+    if read:
+        if not lines:
+            reply.add("report", "查完了，沒有輸出。")
+            return
+        more = f"\n…（後面還有 {len(lines) - OUTPUT_LINES} 行）" if len(lines) > OUTPUT_LINES else ""
+        reply.add("report", "\n".join(lines[:OUTPUT_LINES]) + more)
+        return
+    reply.add("report", "已執行完成。")
+    if lines:
+        reply.add("report", "輸出的最後幾行：\n" + "\n".join(lines[-OUTPUT_LINES:]))
+
+
 def _decision_json(d: Decision) -> dict[str, Any]:
     match d:
         case Direct(recipe_id=rid):
@@ -795,9 +811,7 @@ class RouterBrain:
         if p.after and p.after.say:
             reply.says(p.after.say, p.task.values)
         else:
-            reply.add("report", "已執行完成。")
-            if result.stdout.strip():
-                reply.add("report", "輸出的最後幾行：\n" + _tail(result.stdout, OUTPUT_LINES))
+            _report_output(reply, result.stdout, p.level == "read")
         if p.resume is not None:
             return await self._drive(turn, reply, p.task, p.resume)
         return Idle()
@@ -891,9 +905,7 @@ class RouterBrain:
         if not result.ok:
             self._failure(reply, "say", result)
             return Idle()
-        reply.add("report", "已執行完成。")
-        if result.stdout.strip():
-            reply.add("report", "輸出的最後幾行：\n" + _tail(result.stdout, OUTPUT_LINES))
+        _report_output(reply, result.stdout, level == "read")
         # 學習迴圈（design.md §4）之後接在這裡：提議「記錄成 recipe 嗎」，由模型整理成 draft
         return Idle()
 
