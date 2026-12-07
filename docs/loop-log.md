@@ -7,7 +7,7 @@
 （「加上模型判斷」那一行的總代價）不高於基準；動到 UI 時用測試實例（`POD_SOCKET` ＋ `--fake`）實際操作並截圖。
 
 **基準**：使用者給的基準是 18，但 2026-12-07 開始時量到的是 **27**——加入 `clipboard-image-to-jpg` 之後就是 27
-（schema/recipe.md §12「加入 clipboard-image-to-jpg 之後的評估」）。所以以實際量到的值當基準，往 18 降。目前基準：**16**（#22，低於使用者給的 18）。
+（schema/recipe.md §12「加入 clipboard-image-to-jpg 之後的評估」）。所以以實際量到的值當基準，往 18 降。目前基準：**13**（#25，低於使用者給的 18）。
 
 ---
 
@@ -269,3 +269,12 @@ answer 不會這樣（原理只在 ▸ 解說）。
   建議先做載入與 opt-in、以 screenshot 驗證）、P4 對話 log 視窗（協定加 history）、P5 外觀 skin 目錄、P6 地堡（只由使用者觸發、先預覽遮蔽）、
   P7 Direct 時抽 string slot（先量測）。每份都附現況、選項與建議，沒有實作。
 - **下一步**：可以不等使用者的：P7 的量測（不改行為）；評估資料裡剩下會寫入的 recipe（zip-folder、unzip-extract、image-resize、ytdlp-audio…）。
+
+### 2026-12-07 #25 office-to-pdf（feat/office-to-pdf）
+
+- **做了什麼**：`recipes/convert/office-to-pdf.toml`（command、write、path slot 從選取／剪貼簿）：`soffice --headless --convert-to pdf --outdir 原檔資料夾`，
+  `after.check` 確認 PDF 存在，undo 刪掉輸出。slot 不設 glob（fnmatch 一次只能一個副檔名），檔案類型由 soffice 判斷。
+- **為什麼**：r040 原本 Direct 到 tldr 的 soffice「整個資料夾轉換」（錯誤，−3），是剩下最大的單句代價。
+- **驗證**：eval **16 → 13**（r040 Direct 正確；r041「合成一個 pdf」沒被搶）；soffice 實際轉過 txt → pdf（1.2 秒）；
+  測試實例帶 `selection.file` 情境：slot 自動填好、顯示完整指令、選取消；pytest 1184 passed。
+- **下一步**：image-resize（r042）、ytdlp-audio（r038）、pacman-upgrade（r029，sudo：只顯示）。
