@@ -304,6 +304,29 @@ def cmd_import(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_refresh(args: argparse.Namespace) -> int:
+    """design.md §4.11：這台變了（新指令、Hyprland 設定）就重跑那部分的匯入、補 embedding，有變時重新啟動 daemon。"""
+    from . import refresh as rf
+
+    root = _require_root()
+    if root is None:
+        return 2
+    s = rf.refresh(root)
+    if s.first:
+        print(f"第一次：記下目前的快照（{s.recipes_after} 份匯入的 recipe），之後有變再更新")
+        return 0
+    if not s.changed:
+        print("沒有變化")
+        return 0
+    print(f"新的指令 {len(s.new_commands)} 個、移除 {s.gone_commands} 個；Hyprland 設定{'改過' if s.hyprland_changed else '沒變'}")
+    print(f"匯入的 recipe {s.recipes_before} → {s.recipes_after}；新算 embedding：{'服務不通，交給 daemon' if s.embedded is None else s.embedded}")
+    for cmd, n in sorted(s.learned.items(), key=lambda kv: -kv[1])[:10]:
+        print(f"  {cmd}：{n} 種用法")
+    if not args.no_restart:
+        rf.restart_daemon()
+    return 0
+
+
 def cmd_index_build(args: argparse.Namespace) -> int:
     import time
 
@@ -496,6 +519,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--judge-cache", help="預設 private_data/index/judge-cache.json")
     p.set_defaults(func=cmd_eval_route)
 
+    ref = top.add_parser("refresh", help="這台變了（新指令、Hyprland 設定）就重跑匯入與 embedding（design.md §4.11）")
+    ref.add_argument("--no-restart", action="store_true", help="有變時不要重新啟動 pod-daemon.service")
+    ref.set_defaults(func=cmd_refresh)
     imp = top.add_parser("import", help="從本機設定或外部知識產生 recipe").add_subparsers(dest="source", required=True)
     for name, helptext in (("hyprland", "hyprland.lua 的快捷鍵"), ("tldr", "tldr-pages（只匯入已安裝的指令）"), ("navi", "navi 的 .cheat 檔")):
         p = imp.add_parser(name, help=helptext)

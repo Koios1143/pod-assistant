@@ -1,0 +1,12 @@
+[Unit]
+Description=Pod assistant: catch up with new commands and Hyprland config (pod-dev refresh)
+Documentation=file://%h/pod-assistant/docs/design.md
+
+# design.md §4.11. Runs from pod-refresh.timer; restarts pod-daemon.service when something changed.
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/uv run --project %h/pod-assistant/daemon pod-dev refresh
+# Same PATH as pod-daemon.service, so the snapshot of commands matches what recipes can use.
+Environment=PATH=%h/.local/bin:%h/.cargo/bin:/usr/local/bin:/usr/bin
+Environment=LANG=zh_TW.UTF-8
+Nice=10

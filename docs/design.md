@@ -541,6 +541,13 @@ loop #39–#58 補的東西大致分三類，Pod 要能自己處理前兩類：
 
 loop 從 #59 開始依序做 1 → 2 → 3。
 
+**1 已做（#59）**：`pod-dev refresh`（`daemon/src/pod_assistant/refresh.py`）＋ `config/systemd/pod-refresh.{service,timer}`（登入 10 分鐘後、之後每天一次）。
+快照在 `private_data/index/refresh-state.json`（PATH 上的指令、hyprland.lua 的雜湊），摘要在 `private_data/history/refresh.jsonl`；
+有變時重新啟動 daemon，下一次沒有選項的回覆最後加一段〔更新〕「你新裝了 …，Pod 從它們的說明學會了 N 種用法」，說一次就記下（`refresh-seen`）。
+實測：10 月之後這台多了一些指令，tldr 匯入從 8550 份變 9248 份、新算 1529 句 embedding（78 秒）；eval 仍是 7。
+**timer 要使用者自己啟用**（loop 不替使用者裝常駐的東西）：
+`systemctl --user link ~/pod-assistant/config/systemd/pod-refresh.{service,timer} && systemctl --user enable --now pod-refresh.timer`
+
 ## 5. 情境感知
 
 Wayland 下 Pod 一拿到 focus，前景視窗就變成 Pod 自己。解法：**按下快捷鍵時，先由
