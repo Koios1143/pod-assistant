@@ -13,7 +13,6 @@ type = "manual"
 examples = [
   "藍牙耳機連不上",
   "藍牙滑鼠一直斷線",
-  "耳機配對了但是連不起來",
   "藍牙找不到我的耳機",
   "bluetooth headphones won't connect",
 ]
