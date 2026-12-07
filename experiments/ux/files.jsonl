@@ -1,0 +1,5 @@
+{"id": "f01", "query": "幫我把 Downloads 資料夾壓縮起來", "intent": "do", "expect": "zip-folder", "note": "曾 Direct 到 clipboard-save-image（FTS 31.3）；沒說格式時 zip 最通用"}
+{"id": "f02", "query": "把這個資料夾打包", "intent": "do", "expect": "compress-folder"}
+{"id": "f03", "query": "剪貼簿的圖片存起來", "intent": "do", "expect": "clipboard-save-image"}
+{"id": "f04", "query": "壓縮成 tar.gz", "intent": "do", "expect": "compress-folder"}
+{"id": "f05", "query": "幫我做一個 zip 檔", "intent": "do", "expect": "zip-folder"}

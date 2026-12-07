@@ -1,0 +1,62 @@
+schema  = 1
+id      = "zip-folder"
+kind    = "command"
+title   = "把資料夾壓成 zip"
+summary = "把一個資料夾（或檔案）壓成 .zip，放在它旁邊；Windows、macOS 都能直接打開。用 Python 內建的 zipfile，不用另外裝 zip"
+tags    = ["archive", "compress", "zip"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "壓成 zip 給別人",
+  "把作業資料夾打包成 zip 上傳",
+  "幫我做一個 zip 檔",
+  "這個資料夾轉成 zip",
+  "zip this folder",
+]
+keywords = ["zip", "壓縮", "打包", "壓成"]
+negative = [
+  "解壓縮這個 zip",
+  "壓縮成 tar.gz",
+]
+
+[requires]
+cmd = ["python3"]
+pkg = ["python"]
+
+[slots.input]
+type     = "path"
+required = true
+from     = ["selection.file", "clipboard.file", "window.cwd"]
+ask      = "要壓縮哪個資料夾或檔案？"
+
+[slots.output]
+type    = "path"
+default = "{input|dir}/{input|name}.zip"
+
+# python -m zipfile -c 以來源的名稱當壓縮檔裡最上層的名字，不會帶著完整路徑
+[run]
+argv = ["python3", "-m", "zipfile", "-c", "{output}", "{input}"]
+
+[risk]
+level = "write"
+undo  = ["rm", "--", "{output}"]
+
+[after]
+check = { exists = "{output}" }
+say   = [{ tag = "report", text = "已壓成 {output|name}，放在 {output|dir}。" }]
+on_fail = "say"
+
+[explain]
+concept = """
+zip 是 Windows、macOS、Linux 都能直接打開的壓縮格式，交作業、傳給別人時最不會出問題。
+這裡用 Python 內建的 zipfile 模組（python3 -m zipfile），所以不用另外裝 zip 指令；原本的資料夾不會被動到。"""
+args = { "-c" = "建立 zip：第一個是壓縮檔的檔名，後面是要放進去的資料夾或檔案" }
+alternatives = [
+  { tool = "zip -r 名稱.zip 資料夾", when = "有裝 zip 套件、想設定壓縮等級或排除檔案時" },
+  { tool = "tar -czf 名稱.tar.gz 資料夾", when = "只在 Linux／macOS 之間傳時（壓得比較小）" },
+]
+see_also = ["tldr:zip"]

@@ -118,6 +118,9 @@ _SPLIT = re.compile(r"[\s，。、！？；：「」『』（）()]+")
 _INT = re.compile(r"(?<![A-Za-z0-9_.\-/])\d+(?![A-Za-z0-9_./])")
 
 
+_BARE_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_-]{2,}")
+
+
 def _path_like(token: str) -> bool:
     return any(ch in token for ch in "/.~")
 
@@ -151,15 +154,21 @@ def _exists_under(name: str, bases: Sequence[Path]) -> bool:
 def from_sentence(slots: Mapping[str, Slot], text: str, context: Context) -> Values:
     base = base_dir(context)
     tokens = [t.strip(_QUOTES) for t in _SPLIT.split(text) if t.strip(_QUOTES)]
-    existing = list(dict.fromkeys(str(as_path(t, base)) for t in tokens if _path_like(t) and as_path(t, base).exists()))
+    # 像路徑的詞（有 / . ~），或在目前的資料夾底下真的存在的英文名稱（「幫我把 Downloads 資料夾壓縮起來」，2026-12-07 #53）
+    existing = list(dict.fromkeys(
+        str(as_path(t, base)) for t in tokens
+        if (_path_like(t) or _BARE_NAME.fullmatch(t)) and _exists(str(as_path(t, base)))
+    ))
     out: Values = {}
 
     path_slots = {n: s for n, s in slots.items() if isinstance(s, PathSlot)}
+    # 輸出檔（有 default 樣板）不從句子撿現有的檔案；沒有 glob 的輸入 slot 只有一個時才填
+    inputs = {n: s for n, s in path_slots.items() if s.default is None}
     for name, slot in path_slots.items():
         if slot.glob is not None:
             hits = [p for p in existing if fnmatch.fnmatch(Path(p).name, slot.glob)]
         else:
-            hits = existing if len(path_slots) == 1 else []
+            hits = existing if name in inputs and len(inputs) == 1 else []
         if len(hits) == 1:
             out[name] = hits[0]
 

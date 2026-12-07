@@ -41,3 +41,14 @@ def test_an_input_path_must_exist_but_an_output_path_need_not(tmp_path):
     (tmp_path / "real.docx").write_text("x")
     assert parse_value(inp, "real.docx", tmp_path) == str(tmp_path / "real.docx")
     assert parse_value(out, "new.pdf", tmp_path) == str(tmp_path / "new.pdf")
+
+
+def test_a_bare_existing_name_fills_the_only_input_path(tmp_path):
+    """2026-12-07 #53：「幫我把 Downloads 資料夾壓縮起來」——沒有 / . ~ 的名稱、還有一個輸出檔 slot 時，原本都不填。"""
+    from pod_assistant.recipe import PathSlot
+    from pod_assistant.slots import from_sentence
+    (tmp_path / "Downloads").mkdir()
+    slots_ = {"input": PathSlot(type="path"), "output": PathSlot(type="path", default="{input}.tar.gz")}
+    ctx = {"window.cwd": str(tmp_path)}
+    assert from_sentence(slots_, "幫我把 Downloads 資料夾壓縮起來", ctx) == {"input": str(tmp_path / "Downloads")}
+    assert from_sentence(slots_, "幫我把 Music 資料夾壓縮起來", ctx) == {}  # 不存在

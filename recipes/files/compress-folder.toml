@@ -1,0 +1,63 @@
+schema  = 1
+id      = "compress-folder"
+kind    = "command"
+title   = "把資料夾或檔案壓縮成 tar.gz"
+summary = "把一個資料夾（或檔案）打包壓縮成 .tar.gz，放在它旁邊，原本的不動"
+tags    = ["archive", "compress", "tar"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "把這個資料夾壓縮起來",
+  "幫我打包 project 資料夾",
+  "壓縮成一個檔案寄給別人",
+  "把照片資料夾打包成 tar.gz",
+  "compress this folder into a tarball",
+]
+keywords = ["壓縮", "打包", "tar", "tar.gz", "compress", "archive"]
+negative = [
+  "解壓縮這個",
+  "把剪貼簿的圖片存起來",
+  "壓成 zip",
+]
+
+[requires]
+cmd = ["tar"]
+pkg = ["tar"]
+
+[slots.input]
+type     = "path"
+required = true
+from     = ["selection.file", "clipboard.file"]
+ask      = "要壓縮哪個資料夾或檔案？"
+
+[slots.output]
+type    = "path"
+default = "{input|dir}/{input|name}.tar.gz"
+
+# -C 先切到上一層，壓縮檔裡只有「資料夾名稱/…」，不會帶著 /home/… 的完整路徑
+[run]
+argv = ["tar", "-czf", "{output}", "-C", "{input|dir}", "{input|name}"]
+
+[risk]
+level = "write"
+undo  = ["rm", "--", "{output}"]
+
+[after]
+check = { exists = "{output}" }
+say   = [{ tag = "report", text = "已壓縮成 {output|name}，放在 {output|dir}。" }]
+on_fail = "say"
+
+[explain]
+concept = """
+tar 把很多檔案打包成一個檔，-z 再用 gzip 壓縮，所以副檔名是 .tar.gz；原本的資料夾不會被動到。
+Linux、macOS 都能直接解開；要給 Windows 的人，zip 比較方便（要裝 zip 套件）。"""
+args = { "-czf" = "建立（c）用 gzip 壓縮（z）的檔案（f，後面接壓縮檔的檔名）", "-C" = "先切到這個資料夾，壓縮檔裡才不會帶著完整路徑" }
+alternatives = [
+  { tool = "zip -r 名稱.zip 資料夾", when = "要給 Windows 使用者時（要裝 zip）" },
+  { tool = "tar -cJf 名稱.tar.xz 資料夾", when = "想壓得更小、不在意速度時（xz）" },
+]
+see_also = ["man:tar", "tldr:tar"]
