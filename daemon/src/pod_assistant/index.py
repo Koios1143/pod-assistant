@@ -151,6 +151,15 @@ class RecipeIndex:
             )
         self._db.commit()
 
+    def add(self, r: RecipeBase) -> None:
+        """執行中加入一份 recipe（學來的作法，design.md §4.11）。"""
+        fields = recipe_fields(r)
+        self._db.execute(
+            f"INSERT INTO recipes VALUES (?, ?{', ?' * len(FIELDS)})",
+            (r.id, r.trust, *(self._tok.doc_text(fields[f]) for f in FIELDS)),
+        )
+        self._db.commit()
+
     def search(self, query: str, k: int = 5, prior: TrustPrior = TrustPrior()) -> list[tuple[str, float]]:
         """回傳 [(recipe_id, score)]，分數越大越相關（bm25 取負再乘 trust 倍數）；沒有任何 token 可查就回空。"""
         expr = match_expr(self._tok.query_tokens(query))

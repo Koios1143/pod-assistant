@@ -17,10 +17,11 @@ import os
 import re
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field, replace
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal
 
-from . import actions, agent, bunker, embed, facts, index, lint, localize, plugins, tools, wiki
+from . import actions, agent, bunker, embed, facts, index, learn, lint, localize, plugins, tools, wiki
 from . import conversation as conv
 from . import fallback as fb
 from . import judge as judging
@@ -173,7 +174,17 @@ class BunkerDraft:
     panel: str
 
 
-Pending = Proposal | ClarifyChoice | AnswerNote | ModelPending | ConfirmWithWarnings | BunkerOffer | BunkerDraft
+@dataclass(frozen=True)
+class LearnOffer:
+    """模型的指令執行成功之後：▸ 了解 ▸ 記成作法（design.md §4.11，learn.py）。"""
+
+    query: str
+    command: str
+    level: RiskLevel
+    explain: str | None
+
+
+Pending = Proposal | ClarifyChoice | AnswerNote | ModelPending | ConfirmWithWarnings | BunkerOffer | BunkerDraft | LearnOffer
 
 
 @dataclass(frozen=True)
@@ -264,6 +275,9 @@ def options_for(pending: Pending) -> list[Option]:
             return [*opts[:-1], BUNKER, opts[-1]]  # 最後一個是取消／了解，留在最後
         case BunkerDraft():
             return [Option(id="cancel", label="取消")]
+        case LearnOffer():
+            # 了解在前：多按一下 Enter 不會記下任何東西
+            return [Option(id="ok", label="了解"), Option(id="learn", label="記成作法")]
 
 
 BUNKER = Option(id="bunker", label="請求地堡支援")
@@ -447,6 +461,7 @@ class RouterBrain:
         self.bunker: bunker.Config | None = None  # private_data/config.toml 的 [bunker]；沒有就沒有這一層
         self.bunker_post: bunker.Post = bunker._http_post
         self.private: Path | None = None  # 有值時，refresh 學到的新東西在下一次回覆的最後說一次（refresh.unseen_note）
+        self.on_learned: Callable[[RecipeBase], None] | None = None  # 學來的作法加進語意索引（build 接上背景補算）
 
 
     async def recall(self, query: str, k: int) -> list[RecipeBase]:
@@ -746,6 +761,10 @@ class RouterBrain:
                 if option == "explain" and isinstance(nxt, Idle):
                     return AwaitingChoice(turn, replace(pending, inner=None))
                 return nxt
+            case LearnOffer() as lo:
+                if option == "learn":
+                    self._learn(reply, lo)
+                return Idle() if option in ("ok", "learn") else None
             case BunkerDraft():
                 if option == "cancel":
                     reply.add("report", "已取消，沒有送出。")
@@ -904,7 +923,7 @@ class RouterBrain:
             case "run":
                 assert isinstance(mp, ModelProposal)
                 if not mp.warnings:
-                    return await self._execute_model(reply, mp)
+                    return await self._execute_model(reply, mp, turn)
                 self._ask_with_warnings(reply, mp)
                 return AwaitingChoice(turn, ConfirmWithWarnings(mp))
         return None
@@ -924,7 +943,7 @@ class RouterBrain:
             case fb.Ready(command=command) | fb.Warned(command=command) as v:
                 warnings = v.warnings if isinstance(v, fb.Warned) else ()
                 if command == target.command and set(warnings) <= set(target.warnings):
-                    return await self._execute_model(reply, target)
+                    return await self._execute_model(reply, target, turn)
                 again = replace(target, cmd=replace(cmd, text=command.display()), command=command, warnings=warnings)
                 new_warnings = not set(warnings) <= set(target.warnings)
                 if command == target.command:
@@ -950,7 +969,7 @@ class RouterBrain:
             if result.stderr.strip():
                 reply.add("report", "錯誤訊息的最後幾行：\n" + _tail(result.stderr, EVIDENCE_LINES))
 
-    async def _execute_model(self, reply: Reply, mp: ModelProposal) -> TaskState:
+    async def _execute_model(self, reply: Reply, mp: ModelProposal, turn: str = "") -> TaskState:
         """執行的就是顯示的 command。trust 一律 draft；Ready 記 risk read，有警告的記 write（不知道它會做什麼，寧可記成會寫入）
         與給使用者看過的警告。"""
         cwd = base_dir(mp.cmd.context)
@@ -961,8 +980,24 @@ class RouterBrain:
             self._failure(reply, "say", result)
             return Idle()
         _report_output(reply, result.stdout, level == "read")
-        # 學習迴圈（design.md §4）之後接在這裡：提議「記錄成 recipe 嗎」，由模型整理成 draft
+        # 學習迴圈（design.md §4.11）：成功了，問要不要記成作法
+        if turn and self.private is not None and learn.learnable(mp.cmd.text):
+            explain = mp.cmd.explain.concept.removeprefix(MODEL_EXPLAIN) if mp.cmd.explain and mp.cmd.explain.concept else None
+            return AwaitingChoice(turn, LearnOffer(mp.cmd.query, mp.cmd.text, level, explain))
         return Idle()
+
+    def _learn(self, reply: Reply, lo: LearnOffer) -> None:
+        assert self.private is not None
+        try:
+            path, recipe = learn.save(self.private, lo.query, lo.command, lo.level, lo.explain, datetime.now())
+        except (OSError, ValueError) as e:
+            reply.add("alert", f"沒辦法記下來：{e}")
+            return
+        self.recipes[recipe.id] = recipe
+        self.index.add(recipe)
+        if self.on_learned is not None:
+            self.on_learned(recipe)
+        reply.add("report", f"記下來了：下次說「{lo.query[:30]}」，Pod 會直接提這個指令（一樣要你確認）。不要了就刪掉 {str(path).replace(str(Path.home()), '~')}。")
 
     def _check(self, p: Proposal, result: Result, cwd: Path) -> bool:
         check = p.after.check if p.after else None
@@ -1119,5 +1154,10 @@ def build(
     toolbox.indicate = brain.indicate
     brain.bunker = bunker.load_config(lint.private_data_dir(root))
     brain.private = lint.private_data_dir(root)
+
+    def learned(recipe: RecipeBase) -> None:
+        leg.fill_in_background(list(brain.recipes.values()), cache)
+
+    brain.on_learned = learned
     brain.fallback = fb.FallbackLeg(fb.HttpModel(spec), deadline=spec.deadline, tools=agent.Agent(toolbox, spec) if fallback_tools and not spec.thinks else None)
     return brain
