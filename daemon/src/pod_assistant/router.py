@@ -42,7 +42,7 @@ class Thresholds:
     c_margin: float = 0.1
     c_min: float = 0.8
     agree_boost: float = 0.05
-    fused_t_min: float = 30.0
+    fused_t_min: float = 28.5
     rescue: Rescue = "off"
     rescue_c_floor: float = 0.0
     rrf_k: int = 60
