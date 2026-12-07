@@ -113,8 +113,18 @@ Scope {
         box.clearInput();
         focusTimer.restart();
     }
+    // The box shows at most this many lines of a segment; the full text is in the log panel (Ctrl+L,
+    // design.md §4.8). Without the cap a 15-line status report pushed the box off the bottom of the screen.
+    readonly property int boxLines: 8
+    function fitBox(seg) {
+        const lines = seg.text.split("\n");
+        if (lines.length <= boxLines) return seg;
+        const rest = lines.length - (boxLines - 1);
+        return Object.assign({}, seg, { text: lines.slice(0, boxLines - 1).join("\n") + "\n…（還有 " + rest + " 行，Ctrl+L 看完整的）" });
+    }
     function onSay(t, segs, opts) {
         logAdd({ who: "pod", segments: segs });
+        segs = segs.map(fitBox);
         turn = t; segments = segs; options = opts; optionIndex = 0;
         segIndex = 0; shown = 0; phase = "typing";
         if (mode === "active" || mode === "away") typer.restart();
@@ -178,7 +188,8 @@ Scope {
             if (root.phase !== "typing") { stop(); return; }
             if (root.shown < root.current.text.length) {
                 root.playTypeSound(root.current.text[root.shown]);
-                root.shown++;
+                // Command output (several lines) types four characters a tick: one at a time took ~8 s for a status report.
+                root.shown = Math.min(root.current.text.length, root.shown + (root.current.text.indexOf("\n") >= 0 ? 4 : 1));
             }
             if (root.shown >= root.current.text.length) root.segmentDone();
         }
@@ -217,7 +228,10 @@ Scope {
         logOpen = !logOpen;
         if (!logOpen) takeKeyboard();
     }
-    function esc(s) { return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\n/g, "<br>"); }
+    function esc(s) {
+        return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+                .replace(/ {2,}/g, m => "&nbsp;".repeat(m.length)).replace(/\n/g, "<br>");
+    }
     readonly property string logText: {
         if (log.length === 0) return '<p><font color="' + Theme.muted + '">這次叫出 Pod 之後還沒有對話。</font></p>';
         const rows = [];
@@ -229,7 +243,8 @@ Scope {
             else for (const g of e.segments)
                 rows.push('<p><font color="' + (g.tag === "alert" ? Theme.alert : Theme.accent) + '">' + (tagNames[g.tag] || g.tag) + "</font>"
                     + (sourceNames[g.source] ? '<font color="' + Theme.muted + '">〔' + sourceNames[g.source] + "〕</font>" : "")
-                    + '<font color="' + (g.tag === "alert" ? Theme.alert : Theme.accent) + '">：</font>' + esc(g.text) + "</p>");
+                    + '<font color="' + (g.tag === "alert" ? Theme.alert : Theme.accent) + '">：</font>'
+                    + (/\n {2,}/.test(g.text) ? '<font face="' + Theme.mono + '">' + esc(g.text) + "</font>" : esc(g.text)) + "</p>");
         }
         return rows.join("");
     }

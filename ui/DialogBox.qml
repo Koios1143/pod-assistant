@@ -25,8 +25,14 @@ Item {
     // Daemon text is untrusted, so it is escaped before the one piece of markup goes in:
     // the command of a 「執行 …」 proposal is set in the mono face.
     // RichText collapses whitespace like HTML, so line breaks become <br>.
-    function esc(s) { return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\n/g, "<br>") }
+    // Runs of spaces are kept: command output lines its columns up with them.
+    function esc(s) {
+        return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+                .replace(/ {2,}/g, m => "&nbsp;".repeat(m.length)).replace(/\n/g, "<br>")
+    }
     function styled(s) {
+        // Several lines (a status report, command output): the mono face, so the columns stay aligned.
+        if (s.indexOf("\n") >= 0 && /\n {2,}/.test(s)) return '<font face="' + Theme.mono + '">' + esc(s) + "</font>";
         const m = s.match(/^(執行 )([\s\S]*)$/);
         return m ? esc(m[1]) + '<font face="' + Theme.mono + '">' + esc(m[2]) + "</font>" : esc(s)
     }
