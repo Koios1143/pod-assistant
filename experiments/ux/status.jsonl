@@ -8,3 +8,5 @@
 {"id": "st70a", "query": "電腦開機多久了", "intent": "fact", "expect": "boot-time", "note": "#70 前：只回答開機過程花幾秒，沒說已經開了多久；現在第一行是 uptime"}
 {"id": "st70b", "query": "亮度", "intent": "fact", "expect": "brightness-status", "note": "#70 前：模型把 Hyprland 的 sdrBrightness 當成螢幕亮度"}
 {"id": "st70c", "query": "哪個程式最吃記憶體", "intent": "fact", "expect": "memory-status", "note": "好：0.3 秒、前三名"}
+{"id": "st72a", "query": "localhost:8080 是什麼服務", "intent": "fact", "expect": "none", "note": "#72：模型沒查，回頭問使用者「這台是否有服務在用 8080」（Pod 自己查得到）"}
+{"id": "st72b", "query": "有沒有掛載隨身碟", "intent": "fact", "expect": "none", "note": "#72：lsblk | grep 在沙箱裡，結果對"}

@@ -468,7 +468,8 @@ def cmd_serve(args: argparse.Namespace) -> int:
         if args.dry_run:
             # 情境測試用：唯讀照常，會改東西的不執行；也不碰使用者的紀錄（路由、回饋、學來的作法、更新的提示）
             brain.dry_run = True
-            brain.routing = None
+            from .actionlog import StderrLog
+            brain.routing = StderrLog()  # 路由與工具軌跡印到 stderr，不寫檔
             brain.feedback = None
             brain.private = None
             print("dry-run：會改東西的指令不執行，不寫任何紀錄", file=sys.stderr)
