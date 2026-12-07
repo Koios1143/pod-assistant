@@ -566,3 +566,15 @@ async def test_the_short_reply_is_joined_to_the_question_that_needed_it(tmp_path
     assert h.routing()[-1]["query"] == "台北明天天氣如何"
     await h.query("新竹")  # 只併一次
     assert h.routing()[-1]["query"] == "新竹"
+
+
+async def test_a_playbook_with_no_matching_rule_asks_the_local_model_about_the_collected_data(tmp_path):
+    script = Script(finals=[{"kind": "answer", "say": [{"tag": "report", "text": "訊號很弱，靠近基地台再試。"}]}])
+    ex = FakeExecutor({"blocker": "Soft blocked: no", "scanner": "lab 30\nhome 80", "logger": "error: link quality low\nok"})
+    h = Harness(tmp_path, ex, DIRECT, fallback=fb.FallbackLeg(fb.HttpModel(transport=script)))
+    await h.query("連不上")
+    say = say_of(await h.query("lab"))
+    assert texts(say)[0].startswith("report:規則沒有找到已知的原因；以下是本地模型讀了收集到的資料（scan、log）")
+    assert texts(say)[1] == "report:訊號很弱，靠近基地台再試。" and say.segments[1].source == "model"
+    asked = script.of("final")[0]["messages"][-1]["content"]
+    assert "lab 怎麼了" in asked and "〔scan〕" in asked and "error: link quality low" in asked and "ok" not in asked.split("〔log〕")[1]
