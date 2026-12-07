@@ -135,6 +135,7 @@ python3 tools/demo/rehearse.py                 # 連到 daemon 彩排 demo（一
 ```
 daemon/        Python（uv）：router、recipe、executor、匯入器、評估工具
 ui/            Quickshell 的 Pod UI
+summon/        pod-summon（Rust）：叫出 Pod 時拍下前景視窗、選取與剪貼簿
 recipes/       通用、手寫的 recipe
 schema/        recipe 格式與 UI ↔ daemon 協定
 config/        llama-swap 設定、systemd user unit

@@ -1,0 +1,11 @@
+[package]
+name = "pod-summon"
+version = "0.1.0"
+edition = "2021"
+description = "Snapshot of the desktop context when Pod is summoned (design.md §5)"
+
+[dependencies]
+serde_json = "1"
+
+[profile.release]
+strip = true

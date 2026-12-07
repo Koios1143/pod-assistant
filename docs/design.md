@@ -362,6 +362,13 @@ Wayland 下 Pod 一拿到 focus，前景視窗就變成 Pod 自己。解法：**
 | Dolphin / Thunar | 選取的檔案 | 較難；Ctrl+C 後讀剪貼簿 |
 | 其他 | 畫面內容 | `grim -g` 擷取 → VLM（延後） |
 
+**`pod-summon`（2026-12-07，`summon/`，Rust）**：印出一個 JSON 物件，key 是 recipe 的情境來源名稱：
+`window.class`、`window.title`（`hyprctl activewindow -j`）、`window.cwd`（前景視窗的行程底下最近啟動的 shell 的 cwd；kitty 開多個分頁時不保證是正在用的那個）、
+`selection.text`／`.file`（`wl-paste --primary`）、`clipboard.text`／`.file`（`text/uri-list` 取第一個存在的檔案，文字是一行的存在路徑時也填 `.file`）。
+文字最多 4000 字、每個外部指令最多等 0.4 秒（來源程式沒回應時 wl-paste 會卡住），圖片等二進位內容不讀，任何一步失敗都略過、一律 exit 0。
+實測約 35 ms。內容只給本機的 daemon；daemon 只把它放進本地模型的 prompt，`routing.jsonl` 不記情境。
+`terminal.last_output`（要 kitty remote control）還沒做。**UI 還沒有呼叫它**（loop-log 待辦 6）。
+
 ---
 
 ## 6. 知識庫與 init / update

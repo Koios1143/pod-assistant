@@ -24,7 +24,7 @@
    每份都要量 eval，例句不放評估原句
 4a. ✋ command／playbook 執行前先把 `explain.concept` 整段說出來 → 提案見下方「等使用者決定」
 5. ~~開源準備：安裝步驟~~（#11 docs/install.md）；剩下：路徑仍寫死在 systemd unit 與 llama-swap.yaml（文件已列出要改哪裡）
-6. UI 送出 `context`（`pod-summon` 情境快照，design.md §5 已設計）：slot 現在大多靠 ask
+6. UI 送出 `context`：~~`pod-summon` CLI~~（#12 完成）；剩 UI 在叫出時執行它、把結果附在 query 上（協定已有 `context`，不是協定變更），要用測試實例截圖驗證
 7. vet 的「4B 不照拒絕訊息的建議走」（CLAUDE.md 3a）：先量再說
 8. ✋ 支柱 6「thinking 或輸出時釋放鍵盤焦點」：目前 active 時 Pod 獨占鍵盤。改法會改變使用者可見行為 → 寫提案
 9. ✋ plugin 架構（web search、截圖、錄影、圖表；連網／錄影 opt-in ＋可見指示）→ 寫提案
@@ -154,3 +154,11 @@ answer 不會這樣（原理只在 ▸ 解說）。
 - **為什麼**：README 的「執行」少了模型下載與第一次建 recipe／索引，照著做 daemon 起得來但什麼都找不到。內容取自這台實際的設定（tlrc config、hyprland.lua、llama-swap.yaml）。
 - **驗證**：每個指令與路徑都對過這台的設定；**沒有在全新的機器上照做過**，文件開頭寫明。pytest 1182 passed；eval 不受影響。
 - **下一步**：待辦 6（UI 送出 context，design.md §5 已設計）——先確認協定是否已經有 `context` 欄位；有的話不算協定變更。
+
+### 2026-12-07 #12 pod-summon（feat/pod-summon）
+
+- **做了什麼**：`summon/`（Rust，依 CLAUDE.md「Rust 用在 pod-summon」）：印出情境快照 JSON（細節在 design.md §5）。5 個單元測試：路徑判斷、file URI 解碼（含 `%` 後面接中文不會 panic）、
+  文字截斷、外部指令不存在與逾時、終端機 cwd 取最新的 shell。
+- **為什麼**：slot 現在大多靠 ask；「把這個轉成 png」這類句子的「這個」要靠選取或剪貼簿。協定的 `query.context` 早就定好，只缺收集端。
+- **驗證**：`cargo test --release` 5 passed；實際執行 35 ms，key 正確（輸出含剪貼簿與視窗標題，只在本機看過，沒有記錄）；pytest 不受影響。
+- **下一步**：待辦 6 的 UI 端。
