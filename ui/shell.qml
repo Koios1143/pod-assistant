@@ -41,6 +41,7 @@ Scope {
         mode = next;
         switch (next) {
         case "active":
+            snapshot();
             if (prev === "docked") resume(); else { spots.reset(); start(); }  // after Esc: default spots
             fly.to = 0; fly.restart();
             break;
@@ -134,8 +135,27 @@ Scope {
         client.choose(turn, id);
         options = []; phase = "busy";
     }
+    // The desktop context at summon time (design.md §5): the window, selection and clipboard the user
+    // was looking at. Taken on every switch to active, docked → active too, since the user may have
+    // selected something else meanwhile. The layer-shell window does not change Hyprland's active window,
+    // so the snapshot still sees the app underneath. Without pod-summon on PATH it stays empty.
+    property var summonContext: ({})
+    function snapshot() {
+        summonContext = {};
+        summoner.running = false;
+        summoner.running = true;
+    }
+    Process {
+        id: summoner
+        command: [Quickshell.env("POD_SUMMON") || "pod-summon"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try { root.summonContext = JSON.parse(text) || {}; } catch (e) { root.summonContext = {}; }
+            }
+        }
+    }
     function submit(text) {
-        client.query(text);
+        client.query(text, summonContext);
         box.clearInput();
         phase = "busy";
     }
@@ -211,6 +231,9 @@ Scope {
         function dock(): void { root.send("dock"); }
         function dismiss(): void { root.send("dismiss"); }
         function uiState(): string { return root.mode; }
+        // Dev only: send a query as if typed, and show the context that goes with it.
+        function debugQuery(text: string): void { if (root.mode === "active" && root.phase === "input") root.submit(text); }
+        function contextJson(): string { return JSON.stringify(root.summonContext); }
         // Dev only: show an animation state until the daemon sends the next one.
         function debugState(state: string): void { root.setPodState(state); }
         // Dev only: put a mode's spot (body centre, window px) through the same clamp and save as a drag.
