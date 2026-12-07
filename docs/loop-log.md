@@ -15,7 +15,7 @@
 
 1. ~~vet 把 `2>&1` 當成「寫入檔案 1」~~（#2 完成）
 2. ~~fallback 把「模型沒有網路」說成「這台電腦沒有網路」~~（#3 完成）
-2a. 「我現在有連上網路嗎」：工具模式把 nm-online／nmcli 放進沙箱執行、失敗，回答「查不到」（3/3）。網路類的唯讀查詢應該走 READ_ONLY 的 Ready 形式（`nmcli -t -f STATE general`、`nmcli device status`）或 SANDBOX_BLIND 的處理
+2a. ~~（#4 完成）~~ 「我現在有連上網路嗎」：工具模式把 nm-online／nmcli 放進沙箱執行、失敗，回答「查不到」（3/3）。網路類的唯讀查詢應該走 READ_ONLY 的 Ready 形式（`nmcli -t -f STATE general`、`nmcli device status`）或 SANDBOX_BLIND 的處理
 2b. 「Linux 最新的 kernel 版本是多少」：把已安裝的版本說成最新版（3/3）。本機事實和「最新」混在一起；至少要說「這台裝的是…，最新版 Pod 查不到」
 3. wifi-diagnose 的 not_in_range 問了問題卻沒有選項（CLAUDE.md 7）
 4. curated recipe：nvidia-dgpu-status、top-processes、envycontrol（demo 第 3 句）、hdmi-extend-display（CLAUDE.md 4）；
@@ -65,3 +65,13 @@
   說這台沒有網路 **7/24 → 1/24**，笑話 3/3 照常；pytest 1152 passed；eval 24。腳本與輸出在 `experiments/fallback/network_*`。
 - **順便看到的**：待辦 2a（網路狀態查不到）、2b（最新版本說成已安裝的版本）。
 - **下一步**：待辦 2a。
+
+### 2026-12-07 #4 網路狀態查得到（feat/network-status-tools）
+
+- **做了什麼**：`nm-online`、`ping` 列入 `SANDBOX_BLIND`；沙箱看不到時的拒絕訊息依類別給白名單上的替代用法，並提醒不要加 shell 語法；
+  白名單收 `nmcli networking [connectivity]` 與 nmcli 物件縮寫（動詞仍要完整）；`nmcli -f … dev wifi` 沒選 IN-USE／ACTIVE 時附註「這是掃描列表」。
+  細節在 schema/recipe.md §12「唯讀沙箱」的最後。
+- **為什麼**：最常見的本機狀態問題（有沒有網路、連到哪個 Wi-Fi）工具模式一直答「查不到」；修到一半時模型開始把掃描列表裡訊號最強的說成「連上的」，所以加了附註。
+- **驗證**：pytest 1181 passed（新增：縮寫 Ready、縮寫的寫入動詞不 Ready、nm-online／ping／帶 `2>&1 ||` 的 ip 被擋且指向 nmcli、附註的 7 種情況）；
+  eval 24；6 句 × 3 次答對 7/18 → 15/18，沒有答錯的。剩下 3 次是模型被拒絕 nm-online 後就停了。
+- **下一步**：待辦 2b（「最新 kernel」說成已安裝的版本）。

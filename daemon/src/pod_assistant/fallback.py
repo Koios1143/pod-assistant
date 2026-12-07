@@ -493,6 +493,19 @@ def _subcommands(names: Sequence[str], rest: Callable[[str], bool] | None = _any
     return {(n,): rest for n in names}
 
 
+# nmcli 的物件可以縮寫（dev、con、g…），模型常寫 `nmcli dev wifi`。只展開物件；動詞一律要完整，
+# 縮寫的動詞可能對到寫入的那個（`con d` 是 down 還是 delete 要看 nmcli 的順序）
+NMCLI_OBJECT_ABBREVS = {"general": ("g", "gen"), "networking": ("n", "net"), "radio": ("r",), "connection": ("c", "con"), "device": ("d", "dev")}
+
+
+def _nmcli_abbrev(paths: dict[tuple[str, ...], Callable[[str], bool] | None]) -> dict[tuple[str, ...], Callable[[str], bool] | None]:
+    out = dict(paths)
+    for key, rest in paths.items():
+        for short in NMCLI_OBJECT_ABBREVS.get(key[0] if key else "", ()):
+            out[(short, *key[1:])] = rest
+    return out
+
+
 def _pacman(args: Sequence[str]) -> bool:
     """只有查詢：-Q 的任何修飾；-S 只能是 -Ss／-Si／-Sl／-Sg（沒有 y、u，也不能單獨 -S 安裝）；-F 不能 -y。"""
     if not args or not re.fullmatch(r"-[QSF][a-z]*", args[0]) or any(a.startswith("-") for a in args[1:]):
@@ -577,15 +590,16 @@ READ_ONLY: dict[str, Shape | Callable[[Sequence[str]], bool]] = {
         frozenset({"-4", "-6", "-j", "-json", "-p", "-pretty", "-br", "-brief", "-c", "-color", "-s", "-stats", "-statistics", "-d", "-details", "-o", "-oneline"}),
         clusters=False,
     ),
-    # 不收 -s／--show-secrets、-a（會問密碼）；radio 只能看，不能 on／off
+    # 不收 -s／--show-secrets、-a（會問密碼）；radio、networking 只能看，不能 on／off
     "nmcli": Shape(
-        {
+        _nmcli_abbrev({
             (): None, ("general",): None, ("general", "status"): None,
             ("device",): None, ("device", "status"): None, ("device", "show"): _anything,
             ("device", "wifi"): None, ("device", "wifi", "list"): _anything,
             ("connection",): None, ("connection", "show"): _anything,
             ("radio",): None, ("radio", "wifi"): None, ("radio", "wwan"): None, ("radio", "all"): None,
-        },
+            ("networking",): None, ("networking", "connectivity"): None,  # 不收 check（會連外檢查）與 on／off
+        }),
         frozenset({"-t", "--terse", "-p", "--pretty", "--active"}) | _NMCLI_VALUED,
         _NMCLI_VALUED,
         clusters=False,

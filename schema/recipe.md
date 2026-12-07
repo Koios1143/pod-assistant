@@ -1107,6 +1107,14 @@ demo 不管用哪個模型都該有 envycontrol 的 curated recipe。
 天氣、新聞、股價、匯率、最新版本、笑話、「有連上網路嗎」、「上網查 hyprland 最新版」8 句各 3 次，經過 daemon 的完整路徑：
 說這台沒有網路 7/24 → 1/24；笑話 3/3 照常。`experiments/fallback/network_ab.py`、`out/network-{before,after}.jsonl`。）
 
+網路狀態題（2026-12-07，loop #4）：「我現在有連上網路嗎」模型先試 `nm-online`（不在白名單、也不在 `SANDBOX_BLIND`，進沙箱連不到 D-Bus 而失敗）、
+再試帶 `2>&1 ||` 的 `ip addr`（shell，被擋），始終沒試白名單上的 `nmcli general status`，回答「查不到」。改了四件事：
+`nm-online`、`ping` 列入 `SANDBOX_BLIND`（網路）；拒絕訊息依看不到的東西給白名單上的替代用法（網路：`nmcli general status`、`nmcli device status`、
+`nmcli networking connectivity`、`ip addr`…），並說「不要加 2>&1、||、管線」；白名單收 `nmcli networking [connectivity]`（不收 `check`、on／off）
+與 nmcli 物件的縮寫（`dev`、`d`、`con`、`c`、`g`、`n`、`r`；動詞一律要完整，縮寫的動詞可能對到寫入的那個）；
+`nmcli … dev wifi` 的 `-f` 沒選 IN-USE／ACTIVE 時，結果後面附「這是掃描列表，看不出連到哪一個」（加之前模型把訊號最強的說成連上的，3 次裡 2 次）。
+6 句網路狀態題各 3 次：答對 7/18 → 15/18，沒有答錯的（輸出有 SSID 與 IP，放在 `private_data/experiments/network-status-*.jsonl`）。
+
 擋不住的：讀取 HIDDEN 以外的檔案（只到本地模型）、CPU 與記憶體（只有 10 秒逾時與輸出上限；fork bomb 會在逾時時跟著 PID namespace 一起被殺掉）、
 `keyctl add … @s` 寫進 daemon 的 session keyring（只在記憶體；使用者的 `@u` 寫不到；要擋得加 seccomp）。
 實測擋得住的繞路：`/proc/<主機 pid>/root`、`cwd`、`fd/*` 都是 Permission denied（連直接的父行程也是），藏起來的 socket 從這裡繞不回去；setuid 程式不會提權（NoNewPrivs）。
