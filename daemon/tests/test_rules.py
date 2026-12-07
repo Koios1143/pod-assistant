@@ -1,0 +1,42 @@
+import pytest
+from test_brain import DIRECT, FakeExecutor, Harness, say_of, texts
+
+from pod_assistant import rules
+
+
+@pytest.mark.parametrize("text, port", [
+    ("誰在用 8080 port", 8080), ("8080 port 被誰佔用", 8080), ("哪個程式佔了 8080 port", 8080), ("port 3000 被誰佔走了", 3000),
+    ("what is using port 8080", 8080), ("5432 埠在聽嗎", 5432),
+    ("怎麼開放 8080 port", None), ("8080 port", None), ("防火牆開 443 port", None), ("誰在用 99999 port", None),
+])
+def test_port_owner_rule(text, port):
+    hit = rules.match(text)
+    assert (hit.slots["port"] if hit else None) == port
+
+
+PORT_OWNER = """schema = 1
+id = "port-owner"
+kind = "command"
+title = "哪個程式在用這個 port"
+summary = "查 port"
+trust = "curated"
+[source]
+type = "manual"
+[match]
+examples = ["哪個程式在聽 5432", "port 3000 被誰佔走了", "address already in use"]
+keywords = ["port"]
+[slots.port]
+type = "int"
+required = true
+[run]
+argv = ["ss", "-H", "-tulpn", "sport = :{port}"]
+[risk]
+level = "read"
+"""
+
+
+@pytest.mark.asyncio
+async def test_the_rule_runs_the_recipe_with_the_port(tmp_path):
+    h = Harness(tmp_path, FakeExecutor({"ss": "tcp LISTEN 0 4096 127.0.0.1:8080 0.0.0.0:* users:((\"llama-swap\",pid=1,fd=3))"}), DIRECT, texts=[PORT_OWNER])
+    say = say_of(await h.query("誰在用 8080 port"))
+    assert h.executor.calls == [["ss", "-H", "-tulpn", "sport = :8080"]] and "llama-swap" in " ".join(texts(say))

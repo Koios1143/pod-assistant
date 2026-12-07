@@ -406,6 +406,11 @@ active 或 away 時按 **Ctrl+L**（或 `qs -p ui ipc call pod log`）開關一�
 「取消開會的提醒／取消全部提醒」提案 `systemctl --user stop …`（write、確認；有好幾個又沒指名時列出來問），
 「怎麼設定／取消提醒」說明用法（原本交給模型，講了不相干的通知服務）（#67）。
 
+### 規則層的直接路由（2026-12-07 #71）
+
+句型固定、召回卻常抓不到的要求，用 `rules.py` 的正規表示式直接交給一份 recipe 並帶上 slot（目前：「誰在用 8080 port」→ port-owner）。
+規則只選 recipe 與 slot，之後照常走 recipe（風險、確認不變）。用在加例句會讓別的說法掉出去的時候（#29、#68、#71 都遇過 BM25 漂移）。
+
 ### context 預算
 
 - `qwen3-4b-instruct` 改成 `--parallel 4 --ctx-size 32768`：每個 slot 8192 token（原本 16 × 2048 放不下聊天紀錄）。

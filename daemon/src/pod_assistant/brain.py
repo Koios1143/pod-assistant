@@ -21,7 +21,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal
 
-from . import actions, agent, bunker, embed, facts, feedback, followup, index, learn, lint, localize, plugins, reminders, tools, wiki
+from . import actions, agent, bunker, embed, facts, feedback, followup, index, learn, lint, localize, plugins, reminders, rules, tools, wiki
 from . import conversation as conv
 from . import fallback as fb
 from . import judge as judging
@@ -506,6 +506,9 @@ class RouterBrain:
             recipe = RECIPE_ADAPTER.validate_python(reminders.recipe_dict(rem, at))
             reply.add("report", f"要在 {reminders.describe(rem.when, at)} 提醒你：{rem.message}。")
             nxt, kind = await self._command(turn, reply, Task(recipe, q.text, q.context or {}, {})), "command"
+        elif (hit := rules.match(q.text)) is not None and hit.recipe in self.recipes:
+            # 規則層的直接路由（rules.py，#71）：之後照常走 recipe（風險、確認不變）
+            nxt, kind = await self._handle(turn, reply, self.recipes[hit.recipe], q, seed=hit.slots), self.recipes[hit.recipe].kind
         elif reminders.howto(q.text):
             reply.add("report", reminders.USAGE)  # 規則層：提醒怎麼用（#67；原本模型講不相干的通知服務）
             nxt, kind = Idle(), "answer"
