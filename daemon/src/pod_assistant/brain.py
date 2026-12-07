@@ -471,6 +471,7 @@ class RouterBrain:
         self._last_route: tuple[str, str | None] | None = None  # 上一句與它直接走的 recipe，給「不對」用
         # 短追問改寫（followup.py）：(上一句, 這一句) → 完整的一句或 None；build 接上本地 4B，測試裡是 None
         self.rewrite_followup: Callable[[str, str], str | None] | None = None
+        self._needs_for: str | None = None  # Pod 剛問了工具缺的值（地點）時，原本的那一句（#69）
         self.dry_run = False  # pod-dev serve --dry-run：唯讀照常，會改東西的不執行（情境測試用）
 
 
@@ -493,6 +494,7 @@ class RouterBrain:
         await send(State(pod="thinking"))
         reply = Reply()
         st = self.state
+        pending, self._needs_for = self._needs_for, None  # 只等下一句
         if isinstance(st, AwaitingSlot) and self._answers(st, q.text):
             kind: conv.Kind = st.task.recipe.kind
             nxt = await self._fill(turn, reply, st, q.text)
@@ -527,7 +529,9 @@ class RouterBrain:
                 reply.add("report", SLOT_ESCAPE)
                 self.state = Idle()
             rewritten = None
-            if (self.rewrite_followup is not None and self.conversation.turns and self.conversation.last_kind != "chat"
+            if pending is not None and len(q.text.strip()) <= 12 and not re.search(r"[？?嗎呢]", q.text):
+                rewritten = q.text.strip() + pending  # 「台北」＋「明天天氣如何」（#69）
+            elif (self.rewrite_followup is not None and self.conversation.turns and self.conversation.last_kind != "chat"
                     and followup.candidate(q.text)):
                 rewritten = await asyncio.to_thread(self.rewrite_followup, self.conversation.turns[-1].user, q.text)
             start = len(reply.segments)
@@ -705,6 +709,11 @@ class RouterBrain:
     def _advise(self, turn: str, reply: Reply, q: Query, advice: fb.Advice, vetted: fb.Vetted | None, source: Literal["model", "bunker"] = "model") -> TaskState:
         """模型說的話照原樣當段落（已轉台灣用語）；指令依 vet 的結果提案、只顯示，或改成說明。閒聊不加「來自模型」的聲明。
         地堡有設定、這是本地模型的回答（不是閒聊）時，選項多一個 ▸ 請求地堡支援。"""
+        if advice.needs:
+            # Pod 自己的問句（工具缺使用者才知道的值），不標「來自模型」、不提供地堡；下一句短回答會併回這一句
+            reply.segments.extend(advice.say)
+            self._needs_for = q.text
+            return Idle()
         state = self._advise_inner(turn, reply, q, advice, vetted, source)
         if self.bunker is None or source != "model" or advice.kind == "chat":
             return state

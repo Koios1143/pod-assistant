@@ -7,3 +7,5 @@
 {"id": "w07", "query": "螢幕太亮了", "intent": "do", "expect": "hyprland-bind/brightness-down"}
 {"id": "w08", "query": "台北明天會下雨嗎", "intent": "fact", "expect": "none", "note": "weather plugin；明天的日期要對"}
 {"id": "w09", "query": "新竹今天要帶傘嗎", "intent": "fact", "expect": "none"}
+{"id": "w69a", "query": "明天天氣如何", "intent": "fact", "expect": "none", "note": "#69 前：模型提 `echo '請問您想查詢哪個城市'` 當指令；現在 Pod 自己問地點（0.6 秒），回答「台北」後併成「台北明天天氣如何」"}
+{"id": "w69b", "query": "外面幾度", "intent": "fact", "expect": "none", "note": "#69 前：「無法提供…因為未指定地點」＋又問城市"}

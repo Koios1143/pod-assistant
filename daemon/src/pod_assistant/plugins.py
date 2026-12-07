@@ -191,9 +191,10 @@ def as_tool(plugin: Plugin, t: PluginTool) -> tools.Tool:
         value_in = value
         value, note = grounded_value(t, plugin, value, asked.said)
         if value is None:
-            hint = f"（也可以請使用者在 private_data/config.toml 設定 [{plugin.name}] {t.default_setting}）" if t.default_setting else ""
+            hint = f"（常用的可以設成預設：private_data/config.toml 的 [{plugin.name}] {t.default_setting}）" if t.default_setting else ""
             return tools.ToolResult(
-                f"沒有執行：使用者的句子裡沒有說{label(t)}（你填的「{value_in}」是猜的）。不要再查，回答時用 query 問使用者{label(t)}{hint}。", False,
+                f"沒有執行：使用者的句子裡沒有說{label(t)}（你填的「{value_in}」是猜的）。", False,
+                ask=f"要查哪裡的{plugin.manifest.title}？說{label(t)}就好。{hint}",
             )
         kind = plugin.indicator
         if kind is not None and box.indicate is not None:

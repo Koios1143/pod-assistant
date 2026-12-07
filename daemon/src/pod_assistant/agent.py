@@ -29,6 +29,7 @@ from .fallback import (
     ToolCall, parse_reply, reply_content, request_body, rules,
 )
 from .judge import JudgeError, Transport, http_transport
+from .protocol import Segment
 from .recipe import RecipeBase
 from .tools import Asked, Toolbox, ToolResult, page_name
 
@@ -572,6 +573,9 @@ class Agent:
                 trace.append(ToolCall(fn["name"][:40], args[:200], len(result.text), (self.clock() - t0) * 1000, result.ok))
                 added.append({"role": "tool", "tool_call_id": call["id"], "content": _data(fn["name"][:40], result.text)})
                 pending += estimate_tokens(json.dumps(added[-1], ensure_ascii=False))
+                if result.ask:
+                    return Advice(kind="answer", say=(Segment(tag="query", text=result.ask),), latency_ms=(self.clock() - start) * 1000,
+                                  model=self.spec.name, route=route, tools=tuple(trace), needs=True)
             msgs += added
             base = step.prompt_tokens if step.prompt_tokens is not None else used
             used = base + sum(estimate_tokens(json.dumps(m, ensure_ascii=False)) for m in added)
