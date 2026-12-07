@@ -774,3 +774,27 @@ async def test_without_on_request_a_request_is_still_a_proposal(tmp_path):
     h = Harness(tmp_path, FakeExecutor(), DIRECT)
     say = say_of(await h.query("截圖"))
     assert "proposal:要現在截圖嗎？" in texts(say) and h.executor.calls == []
+
+
+async def test_saying_wrong_excludes_that_recipe_for_the_same_sentence(tmp_path):
+    """design.md §4.11 自我更新的第三步：「不對」之後，同一句話不再直接走那份 recipe。"""
+    from pod_assistant import feedback
+    h = Harness(tmp_path, FakeExecutor({"statuser": "ok\n"}), DIRECT)
+    h.brain.feedback = feedback.Feedback(tmp_path / "private")
+    assert texts(say_of(await h.query("狀態"))) == ["report:ok"]
+    ack = texts(say_of(await h.query("不對")))
+    assert ack[0].startswith("report:記下了：「狀態」不該用「demo-status」")
+    again = texts(say_of(await h.query("狀態")))
+    assert again[0] == "report:沒有找到符合這個需求的 recipe。"  # 沒有接上 fallback 的 harness：改走 NoMatch
+    assert h.executor.calls == [["statuser"]]
+    rec = [json.loads(line) for line in (tmp_path / "private" / "history" / "feedback.jsonl").read_text().splitlines()]
+    assert rec[0]["kind"] == "wrong" and rec[0]["recipe"] == "demo-status"
+    assert feedback.Feedback(tmp_path / "private").excluded("狀態。", "demo-status")  # 重新載入也記得；標點不影響
+
+
+async def test_wrong_without_a_previous_turn_is_just_a_sentence(tmp_path):
+    from pod_assistant import feedback
+    h = Harness(tmp_path, FakeExecutor(), DIRECT)
+    h.brain.feedback = feedback.Feedback(tmp_path / "private")
+    await h.query("不對")
+    assert not (tmp_path / "private" / "history" / "feedback.jsonl").exists()

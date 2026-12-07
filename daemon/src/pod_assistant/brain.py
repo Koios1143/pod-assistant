@@ -21,7 +21,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal
 
-from . import actions, agent, bunker, embed, facts, index, learn, lint, localize, plugins, tools, wiki
+from . import actions, agent, bunker, embed, facts, feedback, index, learn, lint, localize, plugins, tools, wiki
 from . import conversation as conv
 from . import fallback as fb
 from . import judge as judging
@@ -462,6 +462,8 @@ class RouterBrain:
         self.bunker_post: bunker.Post = bunker._http_post
         self.private: Path | None = None  # 有值時，refresh 學到的新東西在下一次回覆的最後說一次（refresh.unseen_note）
         self.on_learned: Callable[[RecipeBase], None] | None = None  # 學來的作法加進語意索引（build 接上背景補算）
+        self.feedback: feedback.Feedback | None = None  # 從失敗學（feedback.py）；None 時不記
+        self._last_route: tuple[str, str | None] | None = None  # 上一句與它直接走的 recipe，給「不對」用
 
 
     async def recall(self, query: str, k: int) -> list[RecipeBase]:
@@ -486,6 +488,17 @@ class RouterBrain:
         if isinstance(st, AwaitingSlot) and self._answers(st, q.text):
             kind: conv.Kind = st.task.recipe.kind
             nxt = await self._fill(turn, reply, st, q.text)
+        elif self.feedback is not None and feedback.is_wrong(q.text) and self._last_route is not None:
+            # 「不對」：記下上一句答錯了；同一句話之後不再直接走那份 recipe（design.md §4.11）
+            prev, rid = self._last_route
+            self.feedback.record(prev, rid, "wrong")
+            self.state = Idle()
+            if rid in self.recipes:
+                reply.add("report", f"記下了：「{prev[:30]}」不該用「{self.recipes[rid].title}」。之後同一句話會改交給本地模型；也可以換個說法、說得更具體一點再問一次。")
+            else:
+                reply.add("report", "記下了，這次的回答不對。可以換個說法、說得更具體一點再問一次。")
+            self._last_route = None
+            nxt, kind = Idle(), "chat"
         else:
             if isinstance(st, AwaitingSlot):
                 reply.add("report", SLOT_ESCAPE)
@@ -592,6 +605,9 @@ class RouterBrain:
             pool = [self.recipes[i] for i in stage1.pool]
             verdict = await self.judge.ask(q.text, ctx, pool)
         final = NoMatch() if chatting else judging.resolve(stage1, verdict)
+        if isinstance(final, Direct) and self.feedback is not None and self.feedback.excluded(q.text, final.recipe_id):
+            final = NoMatch()  # 使用者說過這句用這份是錯的（feedback.py）
+        self._last_route = (q.text, final.recipe_id if isinstance(final, Direct) else None)
         judged: Values = {}
         dropped: dict[str, str] = {}
         if isinstance(final, Direct) and isinstance(verdict, judging.Verdict):
@@ -726,6 +742,8 @@ class RouterBrain:
         match pending:
             case ClarifyChoice(candidates=cands, query=q):
                 if option == "none":
+                    if self.feedback is not None:
+                        self.feedback.record(q.text, None, "none")
                     self._no_match(reply)
                     return Idle()
                 m = re.fullmatch(r"c(\d+)", option)
@@ -734,6 +752,8 @@ class RouterBrain:
                 return await self._handle(turn, reply, cands[int(m[1])], q)
             case Proposal() as p:
                 if option == "cancel":
+                    if self.feedback is not None:
+                        self.feedback.record(p.task.query, p.task.recipe.id, "cancel")
                     reply.add("report", "已取消。")
                     return Idle()
                 if option == "explain":
@@ -1159,5 +1179,6 @@ def build(
         leg.fill_in_background(list(brain.recipes.values()), cache)
 
     brain.on_learned = learned
+    brain.feedback = feedback.Feedback(lint.private_data_dir(root))
     brain.fallback = fb.FallbackLeg(fb.HttpModel(spec), deadline=spec.deadline, tools=agent.Agent(toolbox, spec) if fallback_tools and not spec.thinks else None)
     return brain
