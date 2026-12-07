@@ -246,7 +246,10 @@ OFFER = re.compile(r"^(?:是否|要不要|需不需要|要我|需要我|還需�
 CHAT_CLAIM = re.compile(
     r"已(?:經)?(?:調|開|關|設|執行|記錄|切換|幫你|為你|啟動|完成)|電量|\d+\s*%|磁碟|CPU|記憶體|已啟動|執行正常|系統(?:狀態)?(?:正常|穩定|運作)"
     r"|環境穩定|狀態(?:正常|良好)|無異常"
-    r"|(?:系統|環境|溫度|負載|電力|電流|心率|節奏|運作)[^。，]{0,8}(?:正常|穩定|範圍|消耗|偏低|偏高)",
+    r"|(?:系統|環境|溫度|負載|電力|電流|心率|節奏|運作)[^。，]{0,8}(?:正常|穩定|範圍|消耗|偏低|偏高)"
+    # 2026-12-08 #82：「晚安」→「系統已進入低功耗模式，螢幕將在 10 分鐘後熄滅。」（什麼都沒做）
+    r"|已(?:經)?進入|進入[^。，？！]{0,6}模式|記錄為|狀態為|暫存"
+    r"|(?:螢幕|系統|電腦|裝置)[^。，？！]{0,8}(?:熄滅|休眠|鎖定|關機|待機|低功耗|省電|節能|漸暗|變暗)",
 )
 
 
@@ -325,9 +328,45 @@ class HttpModel:
     def _advise(self, query: str, context: Mapping[str, Any], references: Sequence[RecipeBase], history: Sequence[Exchange]) -> Advice:
         post = self.transport or http_transport(self.base_url, self.timeout)
         start = self.clock()
-        resp = post(request_body(self.spec, query, context, references, history))
+        body = request_body(self.spec, query, context, references, history)
+        advice = parse_reply(reply_content(post(body), self.spec))
+        if advice.kind == "chat":
+            advice = _retry_chat(advice, GOODBYE.search(query) is not None,
+                                 lambda note: parse_reply(reply_content(post(_with_note(body, note)), self.spec)))
         latency = (self.clock() - start) * 1000
-        return replace(parse_reply(reply_content(resp, self.spec)), latency_ms=latency, model=self.spec.name)
+        return replace(advice, latency_ms=latency, model=self.spec.name)
+
+
+# 2026-12-08 #82：閒聊的回答整段都在報告電腦或自己的狀態（「系統已進入低功耗模式，螢幕將在 10 分鐘後熄滅」），
+# without_chat_claims 依規定留著唯一的一段；道別時 4B 幾乎只回反問（「掰什麼？是想分開還是要拆解？」）。這兩種重問一次，
+# 附註只說「這次的回答哪裡不對」；重問後還是一樣就照原樣（不換成固定台詞）。提示裡直接寫「不要說記錄了什麼」反而讓 4B 寫出「疲勞狀態已記錄」。
+GOODBYE = re.compile(r"晚安|掰|再見|拜拜|bye|先這樣|先走了|去睡|要睡了|下線|下班了", re.I)
+CLAIM_NOTE = "（剛才的回答在描述電腦或你自己的狀態，但你什麼都沒做、也看不到電腦。重寫：只回應使用者這句話。）"
+GOODBYE_NOTE = "（使用者在道別。只寫一段 report 收尾，不要問句。）"
+
+
+def _with_note(body: dict[str, Any], note: str) -> dict[str, Any]:
+    msgs = [dict(m) for m in body["messages"]]
+    msgs[-1]["content"] = f"{msgs[-1]['content']}\n{note}"
+    return {**body, "messages": msgs}
+
+
+def _retry_chat(advice: Advice, goodbye: bool, again: Callable[[str], Advice]) -> Advice:
+    claims = bool(advice.say) and all(CHAT_CLAIM.search(s.text) for s in advice.say)
+    only_questions = goodbye and all(s.tag == "query" for s in advice.say)
+    if not (claims or only_questions):
+        return _closing(advice) if goodbye else advice
+    retry = again(GOODBYE_NOTE if only_questions else CLAIM_NOTE)
+    if retry.kind != "chat" or not retry.say or all(CHAT_CLAIM.search(s.text) for s in retry.say):
+        return advice
+    retry = _closing(retry) if goodbye else retry
+    return retry if not (goodbye and all(s.tag == "query" for s in retry.say)) else advice
+
+
+def _closing(advice: Advice) -> Advice:
+    """道別：只留不是問句的段落（都是問句就不動）。"""
+    closing = tuple(s for s in advice.say if s.tag != "query")
+    return replace(advice, say=closing) if closing else advice
 
 
 def reply_content(resp: Any, spec: ModelSpec) -> str:
