@@ -583,9 +583,16 @@ class RouterBrain:
         self._record_routing(q, fts, sem, stage1, verdict, dropped, final, _fallback_json(advice, vetted), chatting)
         match final:
             case Direct(recipe_id=rid):
+                start = len(reply.segments)
+                nxt = await self._handle(turn, reply, self.recipes[rid], q, judged=judged)
                 if isinstance(verdict, judging.Verdict):
-                    reply.add("report", f"判斷你要的是「{self.recipes[rid].title}」。")
-                return await self._handle(turn, reply, self.recipes[rid], q, judged=judged), self.recipes[rid].kind
+                    # 判斷模型選的：標在第一段的前綴旁（UI 的小字〔判斷：…〕），不另外佔一段（2026-12-07 #56：要多按一次 Enter 才看到提案）
+                    note = f"判斷：{self.recipes[rid].title}"
+                    if len(reply.segments) > start:
+                        reply.segments[start] = reply.segments[start].model_copy(update={"note": note})
+                    else:
+                        reply.add("report", f"判斷你要的是「{self.recipes[rid].title}」。")
+                return nxt, self.recipes[rid].kind
             case Clarify(candidates=ids):
                 reply.add("query", "你是指哪一個？")
                 return AwaitingChoice(turn, ClarifyChoice(tuple(self.recipes[i] for i in ids), q)), "clarify"
