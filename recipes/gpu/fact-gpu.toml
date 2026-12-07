@@ -1,0 +1,44 @@
+schema  = 1
+id      = "fact/gpu"
+kind    = "command"
+title   = "這台有哪些顯示卡"
+summary = "列出顯示卡的型號、PCI 位址與載入的驅動程式（內顯與獨顯都列），不會叫醒休眠中的獨顯"
+tags    = ["gpu", "hardware", "fact"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "這台電腦是什麼顯卡",
+  "顯示卡型號是什麼",
+  "我有獨立顯卡嗎",
+  "GPU 是哪一張",
+  "顯卡用的是哪個驅動",
+  "what graphics card do i have",
+]
+keywords = ["顯卡", "顯示卡", "GPU", "型號", "驅動", "nvidia", "intel", "amd"]
+negative = [
+  "現在獨顯有在跑嗎",
+  "怎麼把獨顯關掉",
+]
+
+# 不用 lspci：它讀 PCI 設定空間，會把 runtime 休眠中的獨顯叫醒。vendor／device／class 這幾個 sysfs 檔案是核心存好的值，
+# 名稱用 hwdata 的 pci.ids 查。
+[run]
+shell = "ids=/usr/share/hwdata/pci.ids; n=0; for d in /sys/bus/pci/devices/*; do case \"$(cat \"$d/class\" 2>/dev/null)\" in 0x03*) ;; *) continue;; esac; n=$((n+1)); v=$(cut -c3- \"$d/vendor\"); p=$(cut -c3- \"$d/device\"); name=; [ -r \"$ids\" ] && name=$(awk -v v=\"$v\" -v p=\"$p\" '$0 ~ \"^\"v\" \" {vn=substr($0, 7); inv=1; next} inv && /^[0-9a-f]/ { exit } inv && $0 ~ \"^\\t\"p\" \" {print vn \" \" substr($0, 8); exit}' \"$ids\"); drv=$(basename \"$(readlink \"$d/driver\" 2>/dev/null)\" 2>/dev/null); echo \"${name:-未知的顯示卡（$v:$p）}\"; echo \"  PCI ${d##*/}，驅動程式：${drv:-沒有載入}\"; done; [ $n -gt 0 ] || echo '找不到顯示卡。'"
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+筆電常有兩張顯示卡：內顯（CPU 裡的，接筆電螢幕、省電）與獨顯（NVIDIA／AMD，效能高、耗電）。
+PCI 位址（例如 0000:01:00.0）是它在主機板上的位置；驅動程式是核心用來控制它的模組（i915、amdgpu、nvidia、nouveau）。
+獨顯沒有驅動程式時可以看到卡，但用不了硬體加速。"""
+alternatives = [
+  { tool = "lspci -k | grep -A3 -E 'VGA|3D'", when = "想看更完整的資訊時（會叫醒休眠中的獨顯）" },
+  { tool = "nvidia-smi", when = "要看 NVIDIA 獨顯的使用率、記憶體與溫度時（也會叫醒它）" },
+]
+see_also = ["file:/usr/share/hwdata/pci.ids", "archwiki:PRIME"]

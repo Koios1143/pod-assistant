@@ -7,7 +7,7 @@
 （「加上模型判斷」那一行的總代價）不高於基準；動到 UI 時用測試實例（`POD_SOCKET` ＋ `--fake`）實際操作並截圖。
 
 **基準**：使用者給的基準是 18，但 2026-12-07 開始時量到的是 **27**——加入 `clipboard-image-to-jpg` 之後就是 27
-（schema/recipe.md §12「加入 clipboard-image-to-jpg 之後的評估」）。所以以實際量到的值當基準，往 18 降。目前基準：**22**（#15）。
+（schema/recipe.md §12「加入 clipboard-image-to-jpg 之後的評估」）。所以以實際量到的值當基準，往 18 降。目前基準：**20**（#20）。
 
 ---
 
@@ -34,7 +34,7 @@
 12. ✋ 外觀可替換（Pod 042 為預設）→ 寫提案
 13. ✋ recipe 的提案顯示整段 shell（clipboard-* 兩份都有幾百字的指令）；改成先顯示 summary、▸ 解說 才看完整指令 → 使用者可見行為，寫提案
 14. ✋ §13 增補是否進 router、全部跑完（schema/recipe.md「待決定」）
-14a. 評估資料裡還沒寫、唯讀、常問的 recipe：~~disk-usage（#18）~~、~~systemd-failed-units（#19）~~、fact/gpu（r014）、port-owner（r033）、ufw-status（r052）、pacman-installed-check（r032）
+14a. 評估資料裡還沒寫、唯讀、常問的 recipe：~~disk-usage（#18）~~、~~systemd-failed-units（#19）~~、~~fact/gpu（#20）~~、port-owner（r033）、ufw-status（r052）、pacman-installed-check（r032）
 15. ✋ r003（追問）、r040（soffice 是否收進標記二）→ 動到 eval 標記
 
 ---
@@ -225,3 +225,11 @@ answer 不會這樣（原理只在 ▸ 解說）。
 - **做了什麼**：`recipes/system/systemd-failed-units.toml`（command、read）：系統與使用者層級各列一次 failed 的 unit 與說明；解說指向 `journalctl -u … -b`。
 - **驗證**：eval 22（r053 Direct 正確，其他不變）；失敗的路徑用 `systemd-run --user false` 造一個 failed unit 試過，之後 `reset-failed` 清掉；pytest 1184 passed。
 - **下一步**：fact/gpu（r014）。
+
+### 2026-12-07 #20 fact/gpu（feat/fact-gpu）
+
+- **做了什麼**：`recipes/gpu/fact-gpu.toml`（command、read）：從 /sys 讀每張顯示卡的 vendor／device／class 與驅動程式，名稱查 hwdata 的 pci.ids。
+  **不用 lspci**：它讀 PCI 設定空間，會把休眠中的獨顯叫醒（和 nvidia-dgpu-status 不用 nvidia-smi 同一個理由）。
+- **驗證**：eval **22 → 20**（r014 Direct 正確）；pytest 1184 passed；測試實例端到端執行過。
+  lint 抓到 awk 的 `{exit}` 被當成模板的 slot（schema/recipe.md「待決定」的模板沒有跳脫寫法），改成 `{ exit }`。之後寫 shell 的 recipe 要避開 `{單字}`。
+- **下一步**：port-owner（r033）。
