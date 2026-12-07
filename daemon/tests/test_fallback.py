@@ -639,3 +639,13 @@ def test_a_goodbye_keeps_the_closing_and_retries_when_it_is_only_questions():
     assert [s.text for s in out.say] == ["路上小心。"]
     stubborn = _chat(("query", "明天需要什麼協助？"))
     assert fb._retry_chat(stubborn, True, lambda note: stubborn) == stubborn  # 不換成固定台詞
+
+
+@pytest.mark.parametrize("last, dropped", [
+    ("若需翻譯其他語句，可提供原文，Pod 可協助翻譯。", True), ("有其他問題可以再問我。", True),
+    ("若需在系統中自動顯示此訊息，可在啟動指令碼加入。", True), ("建議出門帶傘。", False), ("可以用 rsync 同步。", False),
+])
+def test_a_trailing_proposal_that_offers_pods_help_is_dropped(last, dropped):
+    data = {"kind": "answer", "say": [{"tag": "report", "text": "good morning 是早安。"}, {"tag": "proposal", "text": last}]}
+    say = fb.parse_reply(json.dumps(data, ensure_ascii=False)).say
+    assert (len(say) == 1) is dropped
