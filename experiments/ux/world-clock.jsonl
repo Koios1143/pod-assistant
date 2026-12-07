@@ -2,3 +2,5 @@
 {"id": "wc02", "query": "紐約現在幾點", "intent": "fact", "expect": "none", "note": "#114 規則層；之前模型說時差但沒給時間"}
 {"id": "wc03", "query": "離聖誕節還有幾天", "intent": "fact", "expect": "none", "note": "#114 規則層倒數；之前模型 5 秒"}
 {"id": "wc04", "query": "東京天氣", "intent": "fact", "expect": "none", "note": "#114 看到的：天氣 recipe 沒抽到地點，反問「要查哪裡」"}
+{"id": "wc05", "query": "高雄明天會不會下雨", "intent": "fact", "expect": "none", "note": "#115 weather 的 ground_pattern：模型把地點翻成英文時從句子取"}
+{"id": "wc06", "query": "明天天氣如何", "intent": "fact", "expect": "none", "note": "#115 沒說地點：照舊問（或用設定的預設）"}
