@@ -55,7 +55,7 @@ Scope {
             fly.to = 1; fly.restart();
             break;
         case "leaving":
-            log = []; logOpen = false; logPanel.reset(); draftId = ""; draftPanel.reset();
+            log = []; logOpen = false; logPanel.reset(); docOpen = false; docPanel.reset(); draftId = ""; draftPanel.reset();
             client.dismiss();
             pod.leave();
             break;
@@ -207,7 +207,7 @@ Scope {
     // gives it back. Hyprland only hands an OnDemand layer the keyboard when it maps (2026-12-07:
     // switching Exclusive → OnDemand on a mapped window drops focus), so a summon maps it again.
     property bool remapping: false
-    readonly property bool focused: stage.Window.active || logPanel.focused || draftPanel.focused
+    readonly property bool focused: stage.Window.active || logPanel.focused || draftPanel.focused || docPanel.focused
     // Opening or closing the log moves the keyboard between our own windows; the box loses it a moment
     // before the panel gets it, so blur waits a tick.
     onFocusedChanged: {
@@ -249,6 +249,15 @@ Scope {
         return rows.join("");
     }
 
+    // A long read-only text (a long ▸ 解說, design.md §4.8): scrollable, selectable, Esc closes.
+    property string docTitle: ""
+    property string docBody: ""
+    property bool docOpen: false
+    function openDocument(title, content) {
+        docTitle = title; docBody = esc(content); docOpen = true;
+    }
+    function closeDocument() { docOpen = false; takeKeyboard(); }
+
     // The bunker preview (design.md §4.10): what would be sent, editable, in a floating panel. Nothing
     // leaves the machine until 送出 there; the daemon cancels on 取消 in either place.
     property string draftId: ""
@@ -288,7 +297,10 @@ Scope {
         onDaemonError: msg => root.onSay(root.turn, [{ tag: "alert", text: msg }], [])
         onUpChanged: { root.setPodState(up ? "idle" : "alert"); if (!up) root.indicators = ({}); }
         onIndicator: (kind, on) => root.indicators = Object.assign({}, root.indicators, { [kind]: on })
-        onPanel: (id, kind, title, content) => { if (kind === "editor") root.openDraft(id, title, content); }
+        onPanel: (id, kind, title, content) => {
+            if (kind === "editor") root.openDraft(id, title, content);
+            else if (kind === "document") root.openDocument(title, content);
+        }
     }
 
     // Dragging the Pod's body, in either mode, moves that mode's spot (PodSpots).
@@ -547,5 +559,16 @@ Scope {
         presence: root.presence
         onSubmitted: text => root.submitDraft(text)
         onDismissed: root.cancelDraft()
+    }
+
+    PodPanel {
+        id: docPanel
+        screen: win.screen
+        visible: root.docOpen && (root.mode === "active" || root.mode === "away")
+        title: root.docTitle + "（Esc 關閉）"
+        body: root.docBody
+        followEnd: false
+        presence: root.presence
+        onDismissed: root.closeDocument()
     }
 }

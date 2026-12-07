@@ -95,11 +95,12 @@ class Indicator(_Message):
 
 
 class Panel(_Message):
-    """開一個浮動面板（design.md §4.8）。kind editor：content 是可以修改的純文字，使用者送出 panel_submit 或 panel_cancel。"""
+    """開一個浮動面板（design.md §4.8）。kind editor：content 是可以修改的純文字，使用者送出 panel_submit 或 panel_cancel。
+    kind document：唯讀的純文字（長的解說），使用者看完關掉，不回任何訊息。"""
 
     type: Literal["panel"] = "panel"
     id: str
-    kind: Literal["editor"]
+    kind: Literal["editor", "document"]
     title: str
     content: str
 
