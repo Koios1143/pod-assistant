@@ -402,6 +402,17 @@ class ToolMode(Protocol):
     ) -> Advice: ...
 
 
+# 說自己的生活（「今天要考試」「肚子好餓」）：三類分類常判成 local／knowledge，工具模式搜到 gtest 回答「可以用 gtest 執行測試」（#84）。
+# 白名單：有生活詞、沒有任何電腦相關的詞、不是問作法或要 Pod 做事。在 eval/route-kind.jsonl 上只改到 2 句、都是標成 chat 的（#111）
+LIFE_WORDS = re.compile(r"考試|期中|期末|上班|下班|上課|下課|開會|報告|作業|吃飯|午餐|晚餐|睡覺|好累|很累|好餓|肚子|無聊|開心|難過|好煩|放假|約會|生日|面試|出門|回家|運動|感冒|頭痛")
+TECH_WORDS = re.compile(r"[A-Za-z]|電腦|筆電|系統|網路|檔案|資料夾|程式|設定|螢幕|鍵盤|滑鼠|音量|聲音|亮度|藍牙|硬碟|記憶體|安裝|下載|更新|風扇|投影|輸入法|快捷鍵|照片|影片|圖片|模式|指令|視窗")
+
+
+def looks_like_life(text: str) -> bool:
+    t = text.strip()
+    return len(t) <= 16 and LIFE_WORDS.search(t) is not None and TECH_WORDS.search(t) is None and not re.search(r"[？?]|怎麼|如何|幫我|提醒", t)
+
+
 class FallbackLeg:
     """daemon 用的 fallback：失敗時回 FallbackFailure，之後 retry_after 秒內不再呼叫（同 judge.JudgeLeg）。
 
@@ -447,6 +458,8 @@ class FallbackLeg:
             return await asyncio.to_thread(self.model.advise, query, context, references, history)
         start = time.perf_counter()  # 工具模式的延遲含分類
         route = await tools.classify(query, history)
+        if route != "chat" and looks_like_life(query):
+            route = "chat"  # 分類提示改了會讓別的句子變差（#84），所以在分類之後檢查（#111）
         if route != "chat":
             advice = await tools.advise(query, context, references, history, route)
         else:
