@@ -20,7 +20,7 @@
 2c. ~~（#6 查過，重現不出來，不改程式）~~ 判斷不穩定：「firefox 最新版本是多少」的判斷 prompt 完全相同（472 token），不同的 daemon 實例有時選 none、有時選 `tldr/fc-cache/display-version`。
     先查判斷的 temperature／seed 與 llama.cpp 的平行 slot 是否造成不確定（CLAUDE.md 2「模型很願意選看起來相關的 tldr」）
 3. ~~wifi-diagnose 的 not_in_range 問了問題卻沒有選項~~（#7 完成）
-4. curated recipe：nvidia-dgpu-status、top-processes、envycontrol（demo 第 3 句）、hdmi-extend-display（CLAUDE.md 4）；
+4. curated recipe：nvidia-dgpu-status、top-processes、~~envycontrol（demo 第 3 句，#8 完成）~~、hdmi-extend-display（CLAUDE.md 4）；
    每份都要量 eval，例句不放評估原句
 5. 開源準備：README 的安裝步驟、寫死的路徑（`~/llama.cpp`、`~/Blender-…`）改成可設定；不改行為的部分
 6. UI 送出 `context`（`pod-summon` 情境快照，design.md §5 已設計）：slot 現在大多靠 ask
@@ -102,3 +102,13 @@
 - **為什麼**：CLAUDE.md 下一步候選 7。加一個 read 的 fix 也行，但 curated＋read 會自動執行，問句一樣沒有意義；直接給清單比較快。
 - **驗證**：test_brain 新增一個測試，用 repo 裡真的 wifi-diagnose.toml 跑到 not_in_range（改之前失敗、之後通過）；pytest 1182 passed；eval 24（match 沒動）。
 - **下一步**：待辦 4（curated recipe：nvidia-dgpu-status、top-processes、envycontrol、hdmi-extend-display）。
+
+### 2026-12-07 #8 關閉獨顯的 curated recipe（feat/dgpu-off-recipe）
+
+- **做了什麼**：`recipes/gpu/dgpu-off.toml`（answer）：`sudo envycontrol --switch integrated`／`hybrid`、要重新開機；警告接在獨顯上的外接螢幕會失效；
+  offer「看目前的模式」= `envycontrol --query`（read）。解說寫三種模式與 hybrid 下的 RTD3 休眠。內容寫成一般的 Optimus 筆電都適用（開源），
+  沒有寫死這台的 PCI 位址。
+- **為什麼**：demo 第 3 句一直落到模型、答錯（docs/demo.md）。這台的 HDMI 接在獨顯上，切 integrated 會讓投影失效，這個警告比指令本身重要。
+- **驗證**：eval 24、逐句沒有變化（r015「現在獨顯有在跑嗎」仍是 NoMatch，沒被搶走）；pytest 1182 passed；測試實例：demo 句 Clarify → 判斷選它、
+  「怎麼讓筆電只用內顯」「nvidia 顯卡要怎麼停用」Direct；docs/demo.md 第 3 節已更新。
+- **下一步**：nvidia-dgpu-status（r015、r016）。
