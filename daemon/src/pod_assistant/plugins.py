@@ -45,6 +45,20 @@ class PluginTool(_Model):
     # [<plugin 名稱>] 的 default_setting，也沒有就不執行、要模型問使用者
     grounded: bool = False
     default_setting: str | None = None
+    # ground_pattern：模型填的值不在句子裡時（「東京天氣」填成 Tokyo），用這個 regex 的 (?P<value>…) 從句子裡取（#115）
+    ground_pattern: str | None = None
+
+    @field_validator("ground_pattern")
+    @classmethod
+    def _ground_pattern(cls, v: str | None) -> str | None:
+        if v is not None:
+            try:
+                rx = re.compile(v)
+            except re.error as e:
+                raise ValueError(f"ground_pattern 不是合法的 regex：{e}") from e
+            if "value" not in rx.groupindex:
+                raise ValueError("ground_pattern 要有 (?P<value>…)")
+        return v
 
     @field_validator("name")
     @classmethod
@@ -169,6 +183,8 @@ def grounded_value(t: PluginTool, plugin: Plugin, value: str, said: str) -> tupl
     """(要用的值, 給模型的附註)。值不是 None 就執行。"""
     if not t.grounded or (_normalize(value) and _normalize(value) in _normalize(said)):
         return value, ""
+    if t.ground_pattern and (m := re.search(t.ground_pattern, said.strip())) and m["value"].strip():
+        return m["value"].strip(), f"（你填的「{value}」不在句子裡，改用使用者說的「{m['value'].strip()}」）\n"
     default = plugin.settings.get(t.default_setting) if t.default_setting else None
     if isinstance(default, str) and default.strip():
         return default.strip(), f"（使用者沒有說{label(t)}，用設定的預設：{default.strip()}）\n"

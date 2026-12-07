@@ -195,3 +195,22 @@ def test_web_sources_are_written_by_the_program():
     assert a.explain.startswith("模型的說明\n（網路搜尋：「rust release」；讀過的網頁：https://blog.rust-lang.org/")
     assert "failed one" not in a.explain
     assert agent.with_web_sources(Advice("chat", (Segment(tag="report", text="嗨"),)), trace).explain is None
+
+
+@pytest.mark.asyncio
+async def test_a_translated_place_falls_back_to_what_the_user_said(tmp_path):
+    root, private = tmp_path / "repo", tmp_path / "private"
+    text = WEATHER.format(name="wx") + "ground_pattern    = '^(?!明天)(?P<value>[^\\\\s的]{2,8}?)(?:明天)?(?:天氣|會下雨)'\n"
+    write(root / "plugins", "wx", text=text)
+    ex = FakeExecutor({"python3": "晴\n"})
+    box = toolbox(tmp_path, ex, plugins.plugin_tools(plugins.enabled(root, private)))
+    r = await box.call("weather_x", json.dumps({"place": "Tokyo"}), tools.Asked("東京天氣", {}))
+    assert r.ok and ex.calls == [["python3", "東京"]] and "東京" in r.text
+    r = await box.call("weather_x", json.dumps({"place": "台北"}), tools.Asked("明天天氣如何", {}))
+    assert not r.ok and r.ask  # 句子裡沒有地點：照舊問
+
+
+def test_ground_pattern_needs_a_value_group(tmp_path):
+    write(tmp_path, "wx", text=WEATHER.format(name="wx") + "ground_pattern = '^(.+)天氣'\n")
+    found, problems = plugins.discover([tmp_path])
+    assert found == [] and "value" in str(problems[0])
