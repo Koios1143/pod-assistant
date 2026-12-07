@@ -38,5 +38,6 @@
 {"id": "d238", "query": "把麥克風靜音", "intent": "do", "expect": "hyprland-bind/mic-mute", "note": "#127 照舊直接切換"}
 {"id": "d239", "query": "幫我查 docker 有沒有在跑", "intent": "fact", "expect": "system/docker-status", "note": "#127 先說「沒有執行中的容器」（錯，有 6 個）又說「查不到」；#128 curated"}
 {"id": "d240", "query": "我有幾個工作區", "intent": "fact", "expect": "none", "note": "#127 看到的：hyprctl 在沙箱裡查不到，請使用者自己跑"}
-{"id": "d241", "query": "怎麼看系統的錯誤 log", "intent": "howto", "expect": "none", "note": "#127 看到的：模型給 journalctl -u <service_name> 佔位；應該是 journalctl -p err -b"}
+{"id": "d241", "query": "怎麼看系統的錯誤 log", "intent": "howto", "expect": "system/journal-errors", "note": "#127 模型給 journalctl -u <service_name> 佔位；#129 curated"}
 {"id": "d242", "query": "現在有哪些容器在跑", "intent": "fact", "expect": "system/docker-status", "note": "#128"}
+{"id": "d243", "query": "系統最近有什麼錯誤", "intent": "fact", "expect": "system/journal-errors", "note": "#129"}

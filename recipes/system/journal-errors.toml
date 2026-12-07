@@ -1,0 +1,66 @@
+schema  = 1
+id      = "system/journal-errors"
+kind    = "command"
+title   = "系統的錯誤訊息（journal）"
+summary = "整理 journal 裡錯誤等級以上的訊息：哪些程式報錯、各幾次、最近一則是什麼"
+tags    = ["journal", "log", "diagnose"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "怎麼看系統的錯誤 log",
+  "系統最近有什麼錯誤",
+  "有哪些錯誤訊息",
+  "journal 裡有沒有 error",
+  "show me system errors",
+]
+keywords = ["錯誤", "error", "log", "journal", "journalctl", "日誌"]
+negative = ["有沒有服務啟動失敗", "我是什麼時候裝 obs 的"]
+
+[requires]
+cmd = ["journalctl"]
+pkg = ["systemd"]
+
+# -p err：錯誤等級（err、crit、alert、emerg）；-b：這次開機。照來源（SYSLOG_IDENTIFIER）分組，避免同一個程式洗版
+[run]
+shell = '''out=$(journalctl -b -p err -q --no-pager -o json --output-fields=SYSLOG_IDENTIFIER,MESSAGE,__REALTIME_TIMESTAMP 2>/dev/null); if [ -z "$out" ]; then echo "這次開機以來沒有錯誤等級的訊息（或沒有權限讀系統的 journal）。"; exit 0; fi; printf '%s\n' "$out" | python3 -c '
+import sys, json, datetime
+rows = []
+for line in sys.stdin:
+    try:
+        r = json.loads(line)
+    except ValueError:
+        continue
+    m = r.get("MESSAGE")
+    if isinstance(m, list):
+        m = "（二進位訊息）"
+    rows.append((r.get("SYSLOG_IDENTIFIER") or "（不明）", str(m or "").strip(), int(r.get("__REALTIME_TIMESTAMP", 0))))
+by = dict()
+for src, msg, ts in rows:
+    n, last = by.get(src, (0, None))
+    by[src] = (n + 1, (msg, ts) if last is None or ts >= last[1] else last)
+print("這次開機以來有 %d 則錯誤，來自 %d 個程式（次數多的在前）：" % (len(rows), len(by)))
+for src, (n, (msg, ts)) in sorted(by.items(), key=lambda kv: -kv[1][0])[:10]:
+    t = datetime.datetime.fromtimestamp(ts / 1e6).strftime("%m/%d %H:%M")
+    print("  %s：%d 次，最近 %s「%s」" % (src, n, t, msg[:80]))
+if len(by) > 10:
+    print("  …還有 %d 個程式" % (len(by) - 10))
+''''
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+systemd 的 journal 收集核心與所有服務的訊息；-p err 只看錯誤等級以上，-b 只看這次開機。
+很多「錯誤」是無害的（找不到不需要的硬體、某個選用功能沒裝），重點看重複很多次的、和你遇到的問題時間吻合的。
+要看某個程式的完整紀錄：journalctl -b -t 程式名稱；即時跟著看：journalctl -f。"""
+alternatives = [
+  { tool = "journalctl -b -p err", when = "想看完整的錯誤訊息" },
+  { tool = "journalctl -b -1 -p err", when = "想看上一次開機（例如當機前）的錯誤" },
+  { tool = "journalctl -u 服務名稱 -b", when = "只看某個服務" },
+]
+see_also = ["man:journalctl(1)", "archwiki:Systemd/Journal"]
