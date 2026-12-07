@@ -31,5 +31,5 @@
 {"id": "d231", "query": "電腦重啟一下", "intent": "do", "expect": "power/reboot", "note": "#125"}
 {"id": "d232", "query": "重新啟動 Pod", "intent": "do", "expect": "none", "note": "#125 看到的：判斷選了 power/reboot（要確認、會顯示 systemctl reboot）；Pod 自己重新啟動沒有 recipe"}
 {"id": "d233", "query": "早安", "intent": "chat", "expect": "none", "note": "#126 回「早晨，系統時間是 06:42」（其實 05:34，模型編的）；提示加上現在時間後 2/2 不再說錯的時間"}
-{"id": "d234", "query": "幫我開 spotify", "intent": "do", "expect": "none", "note": "#126 看到的：沒裝，提 paru -S spotify、說要 root（paru 自己會叫 sudo、是互動式的，只能複製是對的，但理由不準）"}
+{"id": "d234", "query": "幫我開 spotify", "intent": "do", "expect": "none", "note": "#126 看到的：沒裝，提 paru -S spotify、說要 root（paru 自己會叫 sudo 要密碼，ROOT 刻意收它，不是錯）"}
 {"id": "d235", "query": "藍牙耳機連不上", "intent": "diagnose", "expect": "bluetooth/bluetooth-diagnose", "note": "#126 0.1 秒，可以"}
