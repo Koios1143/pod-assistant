@@ -1,0 +1,46 @@
+schema  = 1
+id      = "desktop/wallpaper-set"
+kind    = "command"
+title   = "把這張圖設成桌布"
+summary = "用 hyprpaper 把一張圖片設成所有螢幕的桌布（這次登入有效）"
+tags    = ["desktop", "wallpaper", "hyprpaper"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "把這張圖設成桌布",
+  "用這張照片當背景",
+  "桌布換成 ~/Pictures/sea.jpg",
+  "set this as wallpaper",
+]
+keywords = ["桌布", "背景圖", "wallpaper", "設成"]
+
+[requires]
+cmd = ["hyprctl", "hyprpaper"]
+pkg = ["hyprpaper"]
+
+[slots.image]
+type     = "path"
+required = true
+from     = ["selection.file", "clipboard.file"]
+ask      = "要用哪張圖？（給完整路徑，或先在檔案管理員選取）"
+
+# 2026-12-08 #89：hyprpaper 0.8 的寫法從 `hyprctl hyprpaper --help` 確認：wallpaper [mon],[path],[fit_mode]，mon 留空是所有螢幕，不用 preload
+[run]
+argv = ["hyprctl", "hyprpaper", "wallpaper", ",{image}"]
+
+[risk]
+level = "write"
+
+[after]
+say = [{ tag = "report", text = "桌布換成 {image|name} 了（這次登入有效）。要一直用這張，把 ~/.config/hypr/hyprpaper.conf 的 path 改成它。" }]
+
+[explain]
+concept = """
+hyprctl hyprpaper wallpaper 螢幕,圖片,填滿方式：螢幕留空代表所有螢幕；填滿方式預設 cover（裁切填滿），也可以 contain（完整顯示、留邊）。
+這只改目前執行中的 hyprpaper，重新登入後回到 hyprpaper.conf 的設定。"""
+args = { ",{image}" = "逗號前是螢幕（留空＝全部），逗號後是圖片的完整路徑" }
+see_also = ["archwiki:Hyprland#Wallpaper"]

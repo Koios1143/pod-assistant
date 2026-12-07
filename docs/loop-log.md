@@ -100,6 +100,15 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #89 換桌布（feat/wallpaper-set）
+
+**接續 #88**：hyprpaper 0.8 換桌布的 shell 寫法——原始碼（v0.8.4，clone 到 scratchpad、只讀）裡沒有 listactive 這些字，它們在 Hyprland 的 hyprctl；
+`hyprctl hyprpaper --help` 寫明 `wallpaper [mon],[path],[fit_mode]`（mon 留空＝所有螢幕，不用 preload）。
+**做了什麼**：curated write `recipes/desktop/wallpaper-set.toml`：`hyprctl hyprpaper wallpaper ,{image}`，image 從選取的檔案、剪貼簿或問；照常確認；
+after 說只對這次登入有效、要永久就改 hyprpaper.conf 的 path。#88 的說明改成「想現在就換，說『把 … 設成桌布』」。
+**驗證**：dry-run：給路徑 → 提案（取消，桌布仍是原本那張）；沒給 → 問；不存在的路徑 → 「找不到」再問；eval 逐句不變、7；pytest 1372。
+**經驗**：要確認一個指令怎麼用，先看它自己的 `--help`，再看原始碼——比問 DeepWiki 直接。
+
 ### 2026-12-08 #88 桌布（feat/wallpaper）
 
 **情境**：#85 的「桌布在哪裡設定」被帶到 Hyprland 快捷鍵的設定檔。這台的桌布是 hyprpaper 0.8.4（設定檔 hyprpaper.conf）。
