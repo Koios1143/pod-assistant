@@ -7,7 +7,7 @@
 （「加上模型判斷」那一行的總代價）不高於基準；動到 UI 時用測試實例（`POD_SOCKET` ＋ `--fake`）實際操作並截圖。
 
 **基準**：使用者給的基準是 18，但 2026-12-07 開始時量到的是 **27**——加入 `clipboard-image-to-jpg` 之後就是 27
-（schema/recipe.md §12「加入 clipboard-image-to-jpg 之後的評估」）。所以以實際量到的值當基準，往 18 降。目前基準：**20**（#20）。
+（schema/recipe.md §12「加入 clipboard-image-to-jpg 之後的評估」）。所以以實際量到的值當基準，往 18 降。目前基準：**18**（#21，回到使用者給的基準）。
 
 ---
 
@@ -34,7 +34,7 @@
 12. ✋ 外觀可替換（Pod 042 為預設）→ 寫提案
 13. ✋ recipe 的提案顯示整段 shell（clipboard-* 兩份都有幾百字的指令）；改成先顯示 summary、▸ 解說 才看完整指令 → 使用者可見行為，寫提案
 14. ✋ §13 增補是否進 router、全部跑完（schema/recipe.md「待決定」）
-14a. 評估資料裡還沒寫、唯讀、常問的 recipe：~~disk-usage（#18）~~、~~systemd-failed-units（#19）~~、~~fact/gpu（#20）~~、port-owner（r033）、ufw-status（r052）、pacman-installed-check（r032）
+14a. 評估資料裡還沒寫、唯讀、常問的 recipe：~~disk-usage（#18）~~、~~systemd-failed-units（#19）~~、~~fact/gpu（#20）~~、~~port-owner（#21）~~、ufw-status（r052）、pacman-installed-check（r032）
 15. ✋ r003（追問）、r040（soffice 是否收進標記二）→ 動到 eval 標記
 
 ---
@@ -233,3 +233,11 @@ answer 不會這樣（原理只在 ▸ 解說）。
 - **驗證**：eval **22 → 20**（r014 Direct 正確）；pytest 1184 passed；測試實例端到端執行過。
   lint 抓到 awk 的 `{exit}` 被當成模板的 slot（schema/recipe.md「待決定」的模板沒有跳脫寫法），改成 `{ exit }`。之後寫 shell 的 recipe 要避開 `{單字}`。
 - **下一步**：port-owner（r033）。
+
+### 2026-12-07 #21 port-owner（feat/port-owner）
+
+- **做了什麼**：`recipes/network/port-owner.toml`（command、read、int slot `port`）：`ss -H -tulpn "sport = :port"`，每列印協定、位址與程式（PID）；
+  root 或別的使用者的服務看不到程式時說明要 sudo；沒人聽時說沒有。句子裡有唯一的數字就直接填（brain 的抽取），沒有就問「哪一個 port？」。
+- **驗證**：eval **20 → 18**（r033 Direct 正確，其他不變）；8080（llama-swap）、沒人聽的 port、別的使用者的 port（只看得到位址）三種都試過；
+  測試實例：有數字直接執行、沒數字先問；pytest 1184 passed。
+- **下一步**：ufw-status（r052）、pacman-installed-check（r032）。
