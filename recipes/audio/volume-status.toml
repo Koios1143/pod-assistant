@@ -1,0 +1,42 @@
+schema  = 1
+id      = "volume-status"
+kind    = "command"
+title   = "現在的音量"
+summary = "看目前喇叭或耳機的音量是百分之幾、有沒有靜音（wpctl，唯讀）"
+tags    = ["audio", "volume", "pipewire", "status"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "現在音量多少",
+  "音量",
+  "有沒有靜音",
+  "聲音開多大",
+]
+keywords = ["音量", "靜音", "volume"]
+
+[requires]
+cmd = ["wpctl"]
+pkg = ["wireplumber"]
+
+# 2026-12-08 #94：「亮度」→「那音量呢」改寫成「音量」，走到 volume-set 反問「要調到百分之幾？」
+[run]
+shell = '''
+v=$(wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>/dev/null) || { echo "讀不到音量（PipeWire／WirePlumber 沒有在跑？）"; exit 0; }
+dev=$(wpctl inspect @DEFAULT_AUDIO_SINK@ 2>/dev/null | sed -n 's/^.*node\.description = "\(.*\)"$/\1/p' | head -1)
+printf '%s\n' "$v" | awk -v dev="$dev" '{p = int($2 * 100 + 0.5); m = ($0 ~ /MUTED/) ? "（靜音中）" : "";
+  printf "音量：%d%%%s%s\n", p, m, (dev != "" ? "，輸出到 " dev : "")}'
+echo "要調整的話說「音量調到 50」；靜音按靜音鍵或說「靜音」。"
+'''
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+PipeWire 是這台的音訊系統，wpctl 是 WirePlumber 的命令列工具；@DEFAULT_AUDIO_SINK@ 是目前預設的輸出（喇叭或耳機）。
+音量 1.00 是 100%；超過 100% 會放大訊號，容易破音。"""
+see_also = ["archwiki:WirePlumber", "tldr:wpctl"]

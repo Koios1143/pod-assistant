@@ -6,3 +6,4 @@
 {"id": "a06", "query": "下一首", "intent": "do", "expect": "hyprland-bind/media-next"}
 {"id": "a07", "query": "幫我暫停音樂", "intent": "do", "expect": "hyprland-bind/media-play-pause"}
 {"id": "a08", "query": "螢幕亮一點", "intent": "do", "expect": "hyprland-bind/brightness-up"}
+{"id": "a94a", "query": "那音量呢", "intent": "fact", "expect": "volume-status", "note": "#94：接在「亮度」後面，改寫成「音量」；之前走 volume-set 反問要調到多少"}

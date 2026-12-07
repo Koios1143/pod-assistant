@@ -100,6 +100,15 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #94 現在的音量（feat/volume-status）
+
+**情境**（dry-run，多輪追問）：亮度→那音量呢、電池→那記憶體呢、藍牙有開嗎→那 wifi 呢。追問改寫都對；但「音量」只有 volume-set，
+「那音量呢」反問「要調到百分之幾？」。（「wifi 有開嗎」交給模型，答得出「已啟用」，5.7 秒。）
+**做了什麼**：curated read `recipes/audio/volume-status.toml`：「音量：35%（靜音中），輸出到 <裝置>」＋怎麼調整。
+**驗證**：dry-run：「那音量呢」「現在音量多少」→ volume-status，「音量調到 50」仍是 volume-set（dry-run 沒有真的改，實際音量沒變），「靜音」仍是媒體鍵；
+靜音的判讀用假資料確認；eval 逐句不變、7；pytest 1373。
+**下一步**：wifi 狀態的追問走 connection-status？（看 eval 漂移再說）
+
 ### 2026-12-08 #93 提醒的提案不放一長串指令（feat/pod-proposal-text）
 
 **情境**（測試實例 UI＋dry-run，只用 IPC：在測試實例上送 Enter 的 wtype 被權限擋下，改用 `ipc call pod log` 看完整對話）：
