@@ -22,8 +22,7 @@
 3. ~~wifi-diagnose 的 not_in_range 問了問題卻沒有選項~~（#7 完成）
 4. curated recipe：~~nvidia-dgpu-status（#9 完成）~~、top-processes、~~envycontrol（demo 第 3 句，#8 完成）~~、hdmi-extend-display（CLAUDE.md 4）；
    每份都要量 eval，例句不放評估原句
-4a. command recipe 執行前先把 `explain.concept` 整段當 report 說出來（例如 nvidia-dgpu-status 先四行原理才給結果），
-    和 design.md §4.5「預設精簡、脈絡放 ▸ 解說」不一致。先查 §4.5 與 §7 的「自動組合」哪個是後來的決定
+4a. ✋ command／playbook 執行前先把 `explain.concept` 整段說出來 → 提案見下方「等使用者決定」
 5. 開源準備：README 的安裝步驟、寫死的路徑（`~/llama.cpp`、`~/Blender-…`）改成可設定；不改行為的部分
 6. UI 送出 `context`（`pod-summon` 情境快照，design.md §5 已設計）：slot 現在大多靠 ask
 7. vet 的「4B 不照拒絕訊息的建議走」（CLAUDE.md 3a）：先量再說
@@ -35,6 +34,25 @@
 13. ✋ recipe 的提案顯示整段 shell（clipboard-* 兩份都有幾百字的指令）；改成先顯示 summary、▸ 解說 才看完整指令 → 使用者可見行為，寫提案
 14. ✋ §13 增補是否進 router、全部跑完（schema/recipe.md「待決定」）
 15. ✋ r003（追問）、r040（soffice 是否收進標記二）→ 動到 eval 標記
+
+---
+
+## 等使用者決定
+
+### P1 原理先說還是放進 ▸ 解說（2026-12-07，#10）
+
+**現況**：command 與 playbook 一開始就把 `explain.concept` 整段當 report 說出來（`brain._command`、`_handle` 的 playbook 分支），
+read 的指令接著自動執行，所以使用者要先按幾次 Enter 讀完原理才看到結果。例：「現在獨顯有在跑嗎」先四行 RTD3 原理，才是「獨顯：醒著」與程式清單。
+answer 不會這樣（原理只在 ▸ 解說）。
+
+**衝突**：design.md §4.5（2026-10-19 使用者實測後決定）「預設精簡，脈絡放 ▸ 解說」；但 docs/demo.md 第 2 步刻意展示先說原理
+（「報告：PNG 是無損壓縮……JPEG 是有損壓縮……」），schema/recipe.md §7 的自動組合也是「concept → 指令 → 結果」。
+
+**提案**（選一個）：
+- A. 一律照 §4.5：concept 不先說；需要確認的提案保留 ▸ 解說（裡面第一段是 concept），自動執行的 read 在結果後面加 ▸ 解說 ▸ 了解。demo 第 2 步改成按 ▸ 解說 展示原理
+- B. 只有自動執行的 read 照 §4.5（結果先出來），需要確認的提案維持先說原理（使用者決定要不要執行前，先知道它在做什麼）
+- C. recipe 加一個欄位決定（例如 `explain.upfront = true`）——這是 recipe 規格變更
+建議 B：改動最小、demo 不用改，又解決「查狀態要先讀原理」。
 
 ---
 
@@ -123,3 +141,8 @@
 - **驗證**：eval 24（r015、r016 從「尚未寫、NoMatch」變成 Direct 正確，其他不變）。第一版 r016 判斷選 none（代價 26）：
   title／summary 只寫「獨顯」沒寫 GPU 與「哪些程式」，改了之後判斷選它；例句沒有用評估原句。pytest 1182 passed；測試實例實際執行過。
 - **下一步**：待辦 4a（執行前整段原理）。
+
+### 2026-12-07 #10 原理先說的不一致（docs/concept-first-proposal，只有提案）
+
+- 查了 4a：兩種行為都是 2026-10-19 定的，demo 刻意用到「先說原理」，改了是使用者可見的行為 → 寫成提案 P1，不實作。
+- **下一步**：待辦 5（開源準備：寫死的路徑）。
