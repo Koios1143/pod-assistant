@@ -20,7 +20,7 @@
 2c. ~~（#6 查過，重現不出來，不改程式）~~ 判斷不穩定：「firefox 最新版本是多少」的判斷 prompt 完全相同（472 token），不同的 daemon 實例有時選 none、有時選 `tldr/fc-cache/display-version`。
     先查判斷的 temperature／seed 與 llama.cpp 的平行 slot 是否造成不確定（CLAUDE.md 2「模型很願意選看起來相關的 tldr」）
 3. ~~wifi-diagnose 的 not_in_range 問了問題卻沒有選項~~（#7 完成）
-4. curated recipe：~~nvidia-dgpu-status（#9 完成）~~、top-processes、~~envycontrol（demo 第 3 句，#8 完成）~~、hdmi-extend-display（CLAUDE.md 4）；
+4. curated recipe：~~nvidia-dgpu-status（#9 完成）~~、~~top-processes（#16）~~、~~envycontrol（demo 第 3 句，#8 完成）~~、hdmi-extend-display（CLAUDE.md 4）；
    每份都要量 eval，例句不放評估原句
 4a. ✋ command／playbook 執行前先把 `explain.concept` 整段說出來 → 提案見下方「等使用者決定」
 5. ~~開源準備：安裝步驟~~（#11 docs/install.md）；剩下：路徑仍寫死在 systemd unit 與 llama-swap.yaml（文件已列出要改哪裡）
@@ -191,3 +191,12 @@ answer 不會這樣（原理只在 ▸ 解說）。
 - **驗證**：eval **24 → 22**（只有 r024 變成 Direct 正確）；假的 BAT0（energy_* 格式、放電中）算出 42%、2 小時 0 分、健康度 87%；
   這台實際：100%、已充飽、健康度 68%；測試實例端到端執行過；pytest 1184 passed。
 - **下一步**：top-processes（r034、r035）。
+
+### 2026-12-07 #16 top-processes（feat/top-processes）
+
+- **做了什麼**：`recipes/system/top-processes.toml`（command、read）：負載與核心數、`top -b -n 2 -d 1` 第二次取樣的前 5 名 CPU（ps 的 %CPU 是生命期平均，不能用）、
+  RSS 前 5 名；名稱有空白的程式（「Isolated Web Co」）完整顯示；`LC_ALL=C` 固定小數點。約 1.3 秒。
+- **為什麼**：r034、r035 的標記；電腦卡、風扇吵是日常最常問的。
+- **驗證**：eval 22（r034、r035 從「尚未寫」變成 Direct 正確）。第一版 r035「風扇好吵」沒接到（代價 24），加上「風扇一直轉很大聲」「筆電好燙」兩句例句（不是評估原句）與 keyword「風扇」。
+  pytest 1184 passed。順便看到：`qs -c nierbar`（使用者自己的 bar，不是 Pod）閒置時約 30% CPU，不在這個 repo 的範圍，記下來給使用者參考。
+- **下一步**：hdmi-extend-display（r017、r018），要先看 monitors.lua 的實際設定。
