@@ -1106,6 +1106,11 @@ demo 不管用哪個模型都該有 envycontrol 的 curated recipe。
 （2026-12-07 改了措辭：「你自己不能上網查資料……這是 Pod 的限制，不是這台電腦沒有網路」，並要它說「Pod 查不到」。
 天氣、新聞、股價、匯率、最新版本、笑話、「有連上網路嗎」、「上網查 hyprland 最新版」8 句各 3 次，經過 daemon 的完整路徑：
 說這台沒有網路 7/24 → 1/24；笑話 3/3 照常。`experiments/fallback/network_ab.py`、`out/network-{before,after}.jsonl`。）
+（2026-12-07 loop #5，「最新版」：Wiki 的「Officially supported kernels」加上本機事實，模型把這台裝的 7.2.11 說成最新版（3/3），python 憑記憶說 3.12／3.13。
+`SITUATION` 與工具模式的 `FINAL` 都加上「問最新版時不要說哪一版是最新版；這台裝的只能說成『這台裝的是 X』」。只加在 SITUATION 時 kernel 只好了 1/3，
+FINAL（最靠近生成的位置）也加之後：kernel、hyprland、python 各 3 次，誠實的回答 3/9 → 8/9；對照「我的 kernel 版本是多少」3/3 照常。
+firefox 那句在這次量測中途變成由判斷 Direct 到 `tldr/fc-cache/display-version`（同一個判斷 prompt 在不同的 daemon 實例選得不同），不算進來。
+`experiments/fallback/latest_ab.py`、`out/latest-{before,after}.jsonl`。）
 
 網路狀態題（2026-12-07，loop #4）：「我現在有連上網路嗎」模型先試 `nm-online`（不在白名單、也不在 `SANDBOX_BLIND`，進沙箱連不到 D-Bus 而失敗）、
 再試帶 `2>&1 ||` 的 `ip addr`（shell，被擋），始終沒試白名單上的 `nmcli general status`，回答「查不到」。改了四件事：
