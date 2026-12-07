@@ -1,0 +1,47 @@
+schema  = 1
+id      = "files/big-files"
+kind    = "command"
+title   = "家目錄裡最大的檔案"
+summary = "列出家目錄裡最大的檔案（超過 100 MB 的前 15 個），找出佔空間的大檔（find，唯讀）"
+tags    = ["disk", "files", "find"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "找出家目錄裡大於 1G 的檔案",
+  "有哪些很大的檔案",
+  "最大的檔案是哪些",
+  "find large files",
+]
+keywords = ["大檔", "最大的檔案", "大於", "large files"]
+
+[requires]
+cmd = ["find"]
+pkg = ["findutils"]
+
+# 2026-12-08 #112：「找出家目錄裡大於 1G 的檔案」走 tldr 的 du 範例，問「要填什麼？（範例是 path/to/directory）」。
+# disk-usage-top 看資料夾、這份看單一檔案；不跨到別的磁碟（-xdev）
+[run]
+shell = '''
+out=$(find "$HOME" -xdev -type f -size +100M -printf '%s\t%p\n' 2>/dev/null | sort -rn | head -15)
+[ -n "$out" ] || { echo "家目錄裡沒有超過 100 MB 的檔案。"; exit 0; }
+echo "家目錄裡最大的檔案（超過 100 MB）："
+printf '%s\n' "$out" | LC_ALL=C.UTF-8 awk -F'\t' -v home="$HOME" '{ s = $1 / 1073741824; p = $2; sub("^" home, "~", p)
+  if (length(p) > 70) p = "…" substr(p, length(p) - 68)
+  note = (p ~ /\.cache\/huggingface/) ? "（Pod 的模型，不要刪）" : ""
+  printf "  %6.1f GB  %s%s\n", s, p, note }'
+'''
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+find 從家目錄往下找：-xdev 不跨到別的磁碟，-type f 只看檔案，-size +100M 只留超過 100 MB 的，-printf 印出大小與路徑，再依大小排序。
+常見的大檔：下載的安裝檔或壓縮檔、影片、虛擬機映像、模型檔（~/.cache/huggingface 是 Pod 用的，不要刪）。
+想一層層看資料夾，用「哪個資料夾最佔空間」。"""
+args = { "-xdev" = "不跨到別的磁碟（例如掛載的隨身碟）", "-size +100M" = "只找超過 100 MB 的檔案" }
+see_also = ["tldr:find"]

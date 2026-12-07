@@ -136,6 +136,13 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #113 家目錄裡最大的檔案（feat/big-files）
+
+**情境**：#112 的「找出家目錄裡大於 1G 的檔案」走 tldr 的 du 範例，問「要填什麼？（範例是 path/to/directory）」。
+**做了什麼**：curated read `recipes/files/big-files.toml`：`find ~ -xdev -type f -size +100M`，最大的 15 個、GB、長路徑從前面截短、~/.cache/huggingface 標「Pod 的模型，不要刪」
+（約 0.3–0.9 秒）。disk-usage-top 看資料夾、這份看檔案，兩句都各走各的。
+**驗證**：`--max-cost 7` 過；情境回歸（--rules）0 錯；dry-run 兩句路由正確；pytest 1446。紀錄裡不寫檔名。
+
 ### 2026-12-08 #112 判斷不能替選填的選項亂填（feat/optional-enum-grounded）
 
 **情境**（dry-run，檔案類）：「下載資料夾有幾個檔案」→ recent-downloads，但判斷模型填了 kind=pdf（句子沒說）；值來自模型所以一律確認，
