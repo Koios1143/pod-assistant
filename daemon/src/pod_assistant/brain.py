@@ -20,7 +20,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
-from . import actions, agent, embed, facts, index, lint, localize, plugins, tools, wiki
+from . import actions, agent, bunker, embed, facts, index, lint, localize, plugins, tools, wiki
 from . import conversation as conv
 from . import fallback as fb
 from . import judge as judging
@@ -28,7 +28,7 @@ from .actionlog import ActionRecord, JsonlLog, RoutingRecord, now
 from .actions import DEFAULT_RISK, Gate, display, explain_lines, gate
 from .executor import COLLECT_TIMEOUT, DEFAULT_TIMEOUT, OUTPUT_LIMIT, Argv, Command, Executor, ProcessExecutor, Result, Shell
 from .playbook import case_holds, trim
-from .protocol import Choose, Indicator, Option, Query, Say, Segment, ServerMessage, State
+from .protocol import Choose, Indicator, Option, Panel, PanelCancel, PanelSubmit, Query, Say, Segment, ServerMessage, State
 from .recipe import (
     After,
     AnswerRecipe,
@@ -155,7 +155,26 @@ class ModelCopyOnly:
 
 
 ModelPending = ModelProposal | ModelCopyOnly
-Pending = Proposal | ClarifyChoice | AnswerNote | ModelPending | ConfirmWithWarnings
+
+
+@dataclass(frozen=True)
+class BunkerOffer:
+    """本地模型回答之後、地堡有設定時：原本的選項（inner，沒有就是 None）再加上 ▸ 請求地堡支援（design.md §4.10）。"""
+
+    query: str
+    context: Mapping[str, Any]
+    local: tuple[Segment, ...]
+    inner: "AnswerNote | ModelPending | None" = None
+
+
+@dataclass(frozen=True)
+class BunkerDraft:
+    """預覽已經開在浮動面板裡，等 panel_submit／panel_cancel；對話框只有 ▸ 取消。"""
+
+    panel: str
+
+
+Pending = Proposal | ClarifyChoice | AnswerNote | ModelPending | ConfirmWithWarnings | BunkerOffer | BunkerDraft
 
 
 @dataclass(frozen=True)
@@ -239,6 +258,18 @@ def options_for(pending: Pending) -> list[Option]:
         case ConfirmWithWarnings():
             # 取消在前：UI 每次都停在第一個選項，多按一下 Enter 只會取消
             return [Option(id="cancel", label="取消"), Option(id="confirm", label="確定執行")]
+        case BunkerOffer(inner=None):
+            return [Option(id="ok", label="了解"), BUNKER]
+        case BunkerOffer(inner=inner):
+            opts = options_for(inner)
+            return [*opts[:-1], BUNKER, opts[-1]]  # 最後一個是取消／了解，留在最後
+        case BunkerDraft():
+            return [Option(id="cancel", label="取消")]
+
+
+BUNKER = Option(id="bunker", label="請求地堡支援")
+BUNKER_DRAFT = "要送給地堡的內容在旁邊的視窗，已遮蔽個人資料，可以再修改；在那裡按「送出」才會連線。"
+FROM_BUNKER = "以下是地堡（遠端 AI）的回答，未經確認。"
 
 
 def _offer_note(turn: str, state: TaskState, explain: Explain | None, commands: tuple[Command, ...] = ()) -> TaskState:
@@ -380,6 +411,8 @@ class RouterBrain:
         self.conversation = conv.Conversation()
         self._turns = 0
         self._send: Send | None = None
+        self.bunker: bunker.Config | None = None  # private_data/config.toml 的 [bunker]；沒有就沒有這一層
+        self.bunker_post: bunker.Post = bunker._http_post
 
 
     async def recall(self, query: str, k: int) -> list[RecipeBase]:
@@ -424,6 +457,51 @@ class RouterBrain:
             return
         self.conversation = self.conversation.extend_last(reply.segments)
         await self._finish(c.turn, reply, nxt)
+
+    async def on_panel(self, msg: PanelSubmit | PanelCancel, send: Send) -> None:
+        """地堡的預覽面板：送出或取消。不是目前等著的面板（過期）就只回 idle。"""
+        self._send = send
+        st = self.state
+        if not (isinstance(st, AwaitingChoice) and isinstance(st.pending, BunkerDraft) and st.pending.panel == msg.id):
+            await send(State(pod="idle"))
+            return
+        reply = Reply()
+        if isinstance(msg, PanelCancel):
+            reply.add("report", "已取消，沒有送出。")
+            nxt: TaskState = Idle()
+        else:
+            nxt = await self._ask_bunker(st.turn, reply, msg.content)
+        self.conversation = self.conversation.extend_last(reply.segments)
+        await self._finish(st.turn, reply, nxt)
+
+    async def _ask_bunker(self, turn: str, reply: Reply, edited: str) -> TaskState:
+        assert self.bunker is not None and self._send is not None
+        text = bunker.outgoing(edited)
+        if not text:
+            reply.add("report", "沒有要送的內容，已取消。")
+            return Idle()
+        await self._send(State(pod="thinking"))
+        await self._send(Indicator(kind="network", on=True))
+        try:
+            advice = await asyncio.to_thread(bunker.ask, self.bunker, text, self.bunker_post)
+        except bunker.BunkerError as e:
+            reply.add("alert", f"地堡沒有回應：{e}。")
+            return Idle()
+        finally:
+            await self._send(Indicator(kind="network", on=False))
+        self._log_bunker(len(text))
+        vetted = _vet(advice.command, self.executor.has_command, text, {}) if advice.command is not None else None
+        return self._advise(turn, reply, Query(text=text), advice, vetted, source=FROM_BUNKER)
+
+    def _log_bunker(self, chars: int) -> None:
+        """只記送出了、送了多少字，不記內容。"""
+        if self.routing is None:
+            return
+        try:
+            self.routing.append(RoutingRecord(ts=now(), query="（送出到地堡）", fts=[], sem=None, stage1={}, judge=None,
+                                              outcome={"kind": "bunker", "chars": chars}))
+        except (OSError, TypeError, ValueError) as e:
+            log.warning("could not write the routing record: %s", e)
 
     async def _finish(self, turn: str, reply: Reply, nxt: TaskState) -> None:
         assert self._send is not None
@@ -509,10 +587,18 @@ class RouterBrain:
         else:
             reply.add("report", "沒有 recipe 的請求本來會交給本地模型帶工具處理，但本地模型還沒有接上這個功能。")
 
-    def _advise(self, turn: str, reply: Reply, q: Query, advice: fb.Advice, vetted: fb.Vetted | None) -> TaskState:
-        """模型說的話照原樣當段落（已轉台灣用語）；指令依 vet 的結果提案、只顯示，或改成說明。閒聊不加「來自模型」的聲明。"""
+    def _advise(self, turn: str, reply: Reply, q: Query, advice: fb.Advice, vetted: fb.Vetted | None, source: str = FROM_MODEL) -> TaskState:
+        """模型說的話照原樣當段落（已轉台灣用語）；指令依 vet 的結果提案、只顯示，或改成說明。閒聊不加「來自模型」的聲明。
+        地堡有設定、這是本地模型的回答（不是閒聊）時，選項多一個 ▸ 請求地堡支援。"""
+        state = self._advise_inner(turn, reply, q, advice, vetted, source)
+        if self.bunker is None or source != FROM_MODEL or advice.kind == "chat":
+            return state
+        inner = state.pending if isinstance(state, AwaitingChoice) else None
+        return AwaitingChoice(turn, BunkerOffer(q.text, dict(q.context or {}), tuple(advice.say), inner))  # type: ignore[arg-type]
+
+    def _advise_inner(self, turn: str, reply: Reply, q: Query, advice: fb.Advice, vetted: fb.Vetted | None, source: str) -> TaskState:
         if advice.kind != "chat":
-            reply.add("report", FROM_MODEL)
+            reply.add("report", source)
         # 模型常在 say 裡重複指令；指令由下面的提案或警告顯示一次就好
         reply.segments.extend(s for s in advice.say if advice.command is None or advice.command not in s.text)
         explain = Explain(concept=MODEL_EXPLAIN + advice.explain) if advice.explain else None
@@ -597,6 +683,27 @@ class RouterBrain:
                 return None
             case ModelProposal() | ModelCopyOnly() as mp:
                 return await self._choose_model(turn, reply, mp, option)
+            case BunkerOffer(query=query, context=context, local=local, inner=inner):
+                if option == "bunker" and self.bunker is not None and self._send is not None:
+                    redact = await asyncio.to_thread(bunker.local_redactor)
+                    content = bunker.preview(self.bunker, redact, query, context, local)
+                    await self._send(Panel(id=turn, kind="editor", title="要送給地堡的內容（可以修改）", content=content))
+                    reply.add("proposal", BUNKER_DRAFT)
+                    return AwaitingChoice(turn, BunkerDraft(turn))
+                if inner is None:
+                    return Idle() if option == "ok" else None
+                nxt = await self._choose(turn, reply, inner, option)
+                # ▸ 解說 之後還在同一個回答上：地堡的選項留著
+                if isinstance(nxt, AwaitingChoice) and isinstance(nxt.pending, (AnswerNote, ModelProposal, ModelCopyOnly)):
+                    return AwaitingChoice(turn, replace(pending, inner=nxt.pending))
+                if option == "explain" and isinstance(nxt, Idle):
+                    return AwaitingChoice(turn, replace(pending, inner=None))
+                return nxt
+            case BunkerDraft():
+                if option == "cancel":
+                    reply.add("report", "已取消，沒有送出。")
+                    return Idle()
+                return None
             case ConfirmWithWarnings(target=target):
                 if option == "cancel":
                     reply.add("report", "已取消。")
@@ -942,5 +1049,6 @@ def build(
         extra=plugins.plugin_tools(plugins.enabled(root, lint.private_data_dir(root))),
     )
     toolbox.indicate = brain.indicate
+    brain.bunker = bunker.load_config(lint.private_data_dir(root))
     brain.fallback = fb.FallbackLeg(fb.HttpModel(spec), deadline=spec.deadline, tools=agent.Agent(toolbox, spec) if fallback_tools and not spec.thinks else None)
     return brain

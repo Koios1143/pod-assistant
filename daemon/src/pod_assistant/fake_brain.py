@@ -127,6 +127,9 @@ class FakeBrain:
     async def on_dismiss(self) -> None:
         self._pending.clear()
 
+    async def on_panel(self, msg, send: Send) -> None:
+        await send(State(pod="idle"))
+
     async def _play(self, turn: str, steps: list[Step], send: Send) -> None:
         for step in steps:
             if isinstance(step, float):

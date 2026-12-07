@@ -452,6 +452,30 @@ active 或 away 時按 **Ctrl+L**（或 `qs -p ui ipc call pod log`）開關一�
 - `chart`（`window`）：數字畫成圖、開 §4.8 的圖表面板；需要 daemon → UI 的 `panel` 訊息
 - 錄影（`record-screen`）：支柱 3 寫的是「會錄影的 plugin 必須 opt-in」，使用者這次決定 plugin 預設啟用——做錄影 plugin 之前要再確認一次
 
+## 4.10 地堡：遠端 AI（2026-12-07，支柱 1、7，docs/proposals.md P6；**未經實際的遠端服務測試**）
+
+逐層升級的最後一層。使用者還沒有 API，所以先實作、標記未測試；整條路徑用本機 llama-swap 當 OpenAI 相容端點跑過一次（`daemon/src/pod_assistant/bunker.py`）。
+
+- **設定**（沒有就沒有這一層，選項也不出現）：`private_data/config.toml`
+  ```toml
+  [bunker]
+  base_url    = "https://api.openai.com/v1"        # 任何 OpenAI 相容的 /chat/completions（OpenRouter、Gemini 的相容端點等）
+  model       = "gpt-4.1-mini"
+  key_command = ["pass", "show", "pod/bunker"]     # 或 ["secret-tool", "lookup", "service", "pod-bunker"]
+  ```
+  API key 每次送出時由 `key_command` 取得（argv，不經 shell），不進設定檔、不進 log。改了設定要重新啟動 daemon
+- **只由使用者觸發**：本地模型回答後（不是閒聊），選項多一個 ▸ 請求地堡支援（▸ 解說 之後也還在）；不自動升級
+- **預覽與編輯**（使用者的要求：內容可能很長，要彈出浮動介面，可以改）：選了之後 daemon 送 `panel`（kind `editor`），UI 開 §4.8 的浮動面板，
+  內容是**遮蔽後**、要送出的全文：使用者的問題、情境（視窗、選取、剪貼簿的文字）、本地模型的回答。以 # 開頭的說明行不送。
+  游標在最後，打的字接在後面。▸ 送出（Ctrl+Enter）才連線；▸ 取消（Esc）或對話框的 ▸ 取消 都不送
+- **遮蔽**在預覽之前、任何網路呼叫之前：家目錄 → `~`，使用者名稱、主機名稱、已存的 NetworkManager 連線名稱（多半是 SSID）、
+  IPv4／IPv6、MAC、email、像 token 的字串（`sk-`、`ghp_`、JWT、32 字以上的 hex／base64）→ `<USER>` 這類標記。
+  使用者在面板裡改過的內容照原樣送出（看到的就是送出的）
+- **回答**：要求和本地模型同一種 JSON（`fallback.ANSWER_FORMAT`），經過 s2twp、vet、確認，和本地模型的回答一樣處理；前綴改成
+  「以下是地堡（遠端 AI）的回答，未經確認。」送出期間 Pod 旁顯示「⇅ 連網中」（`indicator`）
+- **紀錄**：`routing.jsonl` 記一行 `{"outcome": {"kind": "bunker", "chars": N}}`，不記內容（`pod-dev eval label` 會略過這一行）
+- 還沒做：Anthropic 原生 API（它的 OpenAI 相容端點可以先用）、串流、地堡的回答進這次的對話紀錄給本地模型接著用（目前只併進同一輪）
+
 ## 5. 情境感知
 
 Wayland 下 Pod 一拿到 focus，前景視窗就變成 Pod 自己。解法：**按下快捷鍵時，先由

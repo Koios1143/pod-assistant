@@ -55,7 +55,7 @@ Scope {
             fly.to = 1; fly.restart();
             break;
         case "leaving":
-            log = []; logOpen = false; logPanel.reset();
+            log = []; logOpen = false; logPanel.reset(); draftId = ""; draftPanel.reset();
             client.dismiss();
             pod.leave();
             break;
@@ -139,6 +139,7 @@ Scope {
     function choose() {
         const id = options[optionIndex].id;
         logAdd({ who: "choice", text: options[optionIndex].label });
+        if (draftId !== "") draftId = "";  // 取消 in the box while the bunker draft is open: the daemon cancels it
         if (id === "run" || id === "confirm") pod.confirm();
         client.choose(turn, id);
         options = []; phase = "busy";
@@ -194,7 +195,7 @@ Scope {
     // gives it back. Hyprland only hands an OnDemand layer the keyboard when it maps (2026-12-07:
     // switching Exclusive → OnDemand on a mapped window drops focus), so a summon maps it again.
     property bool remapping: false
-    readonly property bool focused: stage.Window.active || logPanel.focused
+    readonly property bool focused: stage.Window.active || logPanel.focused || draftPanel.focused
     // Opening or closing the log moves the keyboard between our own windows; the box loses it a moment
     // before the panel gets it, so blur waits a tick.
     onFocusedChanged: {
@@ -230,6 +231,31 @@ Scope {
         return rows.join("");
     }
 
+    // The bunker preview (design.md §4.10): what would be sent, editable, in a floating panel. Nothing
+    // leaves the machine until 送出 there; the daemon cancels on 取消 in either place.
+    property string draftId: ""
+    property string draftTitle: ""
+    function openDraft(id, title, content) {
+        draftTitle = title; draftId = id;
+        draftPanel.edit(content);
+    }
+    function submitDraft(text) {
+        const id = draftId;
+        draftId = "";
+        options = []; phase = "busy";
+        logAdd({ who: "choice", text: "送出到地堡" });
+        client.panelSubmit(id, text);
+        takeKeyboard();
+    }
+    function cancelDraft() {
+        const id = draftId;
+        draftId = "";
+        options = []; phase = "busy";
+        logAdd({ who: "choice", text: "取消（沒有送出）" });
+        client.panelCancel(id);
+        takeKeyboard();
+    }
+
     // Plugins that reach the network or record (pillar 3): the daemon turns these on and off around the
     // tool run. The UI draws them, so a plugin cannot hide its own indicator.
     property var indicators: ({})
@@ -244,6 +270,7 @@ Scope {
         onDaemonError: msg => root.onSay(root.turn, [{ tag: "alert", text: msg }], [])
         onUpChanged: { root.setPodState(up ? "idle" : "alert"); if (!up) root.indicators = ({}); }
         onIndicator: (kind, on) => root.indicators = Object.assign({}, root.indicators, { [kind]: on })
+        onPanel: (id, kind, title, content) => { if (kind === "editor") root.openDraft(id, title, content); }
     }
 
     // Dragging the Pod's body, in either mode, moves that mode's spot (PodSpots).
@@ -295,6 +322,13 @@ Scope {
         // Dev only: send a query as if typed, and show the context that goes with it.
         function debugQuery(text: string): void { if (root.mode === "active" && root.phase === "input") root.submit(text); }
         function contextJson(): string { return JSON.stringify(root.summonContext); }
+        // Dev only: 送出 the bunker draft as it stands (test instances; Ctrl+Enter is not sent from scripts).
+        function debugSubmitDraft(): void { if (root.draftId !== "") root.submitDraft(draftPanel.editedText); }
+        // Dev only: choose an option by id, as if picked with the keys (test instances; never `run` on a real daemon).
+        function debugChoose(id: string): void {
+            const i = root.options.findIndex(o => o.id === id);
+            if (root.phase === "options" && i >= 0) { root.optionIndex = i; root.choose(); }
+        }
         // Dev only: show an animation state until the daemon sends the next one.
         function debugState(state: string): void { root.setPodState(state); }
         // Dev only: put a mode's spot (body centre, window px) through the same clamp and save as a drag.
@@ -480,5 +514,16 @@ Scope {
         presence: root.presence
         onDismissed: root.toggleLog()
         Shortcut { sequence: "Ctrl+L"; onActivated: root.toggleLog() }
+    }
+
+    PodPanel {
+        id: draftPanel
+        screen: win.screen
+        editable: true
+        visible: root.draftId !== "" && (root.mode === "active" || root.mode === "away")
+        title: root.draftTitle
+        presence: root.presence
+        onSubmitted: text => root.submitDraft(text)
+        onDismissed: root.cancelDraft()
     }
 }

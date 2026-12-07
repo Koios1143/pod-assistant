@@ -8,7 +8,10 @@ from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Protocol
 
-from .protocol import Ack, Choose, ClientMessage, Dismiss, Error, Hello, Indicator, Query, Say, ServerMessage, State, parse_line, serialize
+from .protocol import (
+    Ack, Choose, ClientMessage, Dismiss, Error, Hello, Indicator, Panel, PanelCancel, PanelSubmit, Query, Say, ServerMessage, State, parse_line,
+    serialize,
+)
 
 log = logging.getLogger("pod.server")
 
@@ -29,6 +32,8 @@ class Brain(Protocol):
     async def on_choose(self, c: Choose, send: Send) -> None: ...
 
     async def on_dismiss(self) -> None: ...
+
+    async def on_panel(self, msg: PanelSubmit | PanelCancel, send: Send) -> None: ...
 
 
 class Server:
@@ -92,6 +97,8 @@ class Server:
                 self._spawn(lambda: self.brain.on_choose(msg, self.broadcast))
             case Dismiss():
                 self._spawn(self.brain.on_dismiss)
+            case PanelSubmit() | PanelCancel():
+                self._spawn(lambda: self.brain.on_panel(msg, self.broadcast))
             case Ack():
                 pass
 
@@ -104,7 +111,7 @@ class Server:
                 except ValueError as e:
                     await self.broadcast_to(writer, Error(message=str(e)))
                     continue
-                if msg is not None and not isinstance(msg, (Say, State, Error, Indicator)):
+                if msg is not None and not isinstance(msg, (Say, State, Error, Indicator, Panel)):
                     await self._handle(msg, writer)
         except ConnectionError:
             pass

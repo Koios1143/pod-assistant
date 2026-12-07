@@ -18,6 +18,8 @@ pod-daemon 是 server；Quickshell UI、`pod` CLI 都是 client。
 | `query` | `text`、選填 `context` | 使用者輸入一句話。`context` 是 `pod-summon` 拍下的情境快照，key 是 `schema/recipe.md` §3 的情境來源名稱 |
 | `choose` | `turn`、`option` | 使用者在選項中選了 `option`（選項的 `id`） |
 | `ack` | `turn`、`index` | 使用者按 Enter 讀完了第 `index` 段（從 0 起算）；代表「已理解」，教學統計用 |
+| `panel_submit` | `id`、`content` | 浮動面板（`panel`）裡使用者按了送出；`content` 是面板裡（可能改過的）全文。目前只有地堡的預覽 |
+| `panel_cancel` | `id` | 浮動面板裡按了取消或 Esc |
 | `dismiss` | 無 | Esc，Pod 退場。daemon 清掉等待中的選項或 slot 詢問，也清掉這次的對話（design.md §4.7，只存在記憶體）；UI 下次叫出來一律回到輸入列 |
 
 ## Daemon → client
@@ -27,6 +29,7 @@ pod-daemon 是 server；Quickshell UI、`pod` CLI 都是 client。
 | `say` | `turn`、`segments`、選填 `options` | Pod 要說的話。`segments` 是 `[{tag, text}]`，tag 同 recipe 的 `say`（report／proposal／alert／query）。有 `options` 時，UI 在最後一段之後顯示選項並等待 `choose` |
 | `state` | `pod` | Pod 的狀態，決定動畫：`idle`、`thinking`、`working`、`report`、`alert` |
 | `error` | `message` | daemon 端的錯誤（不是 Pod 的台詞） |
+| `panel` | `id`、`kind`（`editor`）、`title`、`content` | 開一個浮動面板（design.md §4.8）。`editor`：`content` 是可以修改的純文字，使用者回 `panel_submit` 或 `panel_cancel`。同時送的 `say` 選項只有 `cancel`（對話框裡也能取消）；`id` 不是 daemon 正在等的面板時，daemon 只回 `state: idle` |
 | `indicator` | `kind`（`network` \| `record`）、`on` | 連網、錄影的 plugin 工作期間的可見指示（支柱 3，design.md §4.9）：`on: true` 之後一定有同一個 `kind` 的 `on: false`。UI 畫指示（Pod 旁的「⇅ 連網中」、螢幕右上角的紅點），plugin 自己關不掉 |
 
 - `turn` 由 daemon 指定，是字串。一個 turn 從一則 `query`（或 daemon 主動提醒）開始，

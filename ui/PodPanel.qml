@@ -3,7 +3,7 @@ import Quickshell
 import Quickshell.Wayland
 
 // A floating rectangle beside the dialog box for content that does not suit it (design.md §4.8):
-// the full log of this summon for now; documents, the bunker preview and plugin views later.
+// the full log of this summon, the bunker preview (editable), and documents and plugin views later.
 // A layer window, so Hyprland never tiles it; mapping it takes the keyboard (OnDemand), so Esc and
 // Ctrl+C work at once. Drag the title bar to move it, the corner to resize it. Not full screen.
 PanelWindow {
@@ -11,6 +11,13 @@ PanelWindow {
 
     property string title: ""
     property string body: ""             // rich text; the owner escapes anything untrusted
+    // Editable: plain text the user may change, loaded once with edit(); 送出 hands back what is there.
+    property bool editable: false
+    property string submitLabel: "送出"
+    // The caret starts at the end, below the # notes, so what the user types is sent.
+    function edit(text) { editor.text = text; editor.cursorPosition = editor.length; }
+    readonly property alias editedText: editor.text
+    signal submitted(string text)
     property bool followEnd: true        // keep the last line in view as body grows
     property real presence: 1            // the owner's translucency while the user works elsewhere
     readonly property bool focused: frame.Window.active
@@ -48,6 +55,11 @@ PanelWindow {
         border.color: Theme.frameSoft; border.width: 1
         focus: true
         Keys.onEscapePressed: root.dismissed()
+        Keys.onPressed: event => {
+            if (root.editable && (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && (event.modifiers & Qt.ControlModifier)) {
+                root.submitted(editor.text); event.accepted = true;
+            }
+        }
 
         // Title bar: drag to move.
         Rectangle {
@@ -83,14 +95,15 @@ PanelWindow {
 
         Flickable {
             id: flick
-            anchors { top: bar.bottom; left: parent.left; right: parent.right; bottom: parent.bottom; margins: 16 }
-            contentWidth: width; contentHeight: text.contentHeight
+            anchors { top: bar.bottom; left: parent.left; right: parent.right; bottom: footer.top; margins: 16 }
+            contentWidth: width; contentHeight: root.editable ? editor.contentHeight + 8 : text.contentHeight
             clip: true
             boundsBehavior: Flickable.StopAtBounds
             onContentHeightChanged: if (root.followEnd) contentY = Math.max(0, contentHeight - height)
 
             TextEdit {
                 id: text
+                visible: !root.editable
                 width: flick.width
                 readOnly: true
                 selectByMouse: true
@@ -101,6 +114,55 @@ PanelWindow {
                 font.family: Theme.face; font.pixelSize: 17
                 text: root.body
                 Keys.onEscapePressed: root.dismissed()
+            }
+            TextEdit {
+                id: editor
+                visible: root.editable
+                focus: root.editable
+                width: flick.width
+                selectByMouse: true
+                wrapMode: TextEdit.Wrap
+                textFormat: TextEdit.PlainText
+                color: Theme.ink; selectionColor: Theme.accent; selectedTextColor: Theme.bg
+                font.family: Theme.mono; font.pixelSize: 15
+                Keys.onEscapePressed: root.dismissed()
+                Keys.onPressed: event => {
+                    if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && (event.modifiers & Qt.ControlModifier)) {
+                        root.submitted(editor.text); event.accepted = true;
+                    }
+                }
+                // Keep the caret in view while typing.
+                onCursorRectangleChanged: {
+                    if (cursorRectangle.y < flick.contentY) flick.contentY = cursorRectangle.y;
+                    else if (cursorRectangle.y + cursorRectangle.height > flick.contentY + flick.height)
+                        flick.contentY = cursorRectangle.y + cursorRectangle.height - flick.height;
+                }
+            }
+        }
+
+        // Editable only: 送出 (Ctrl+Enter) and 取消 (Esc).
+        Item {
+            id: footer
+            anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+            height: root.editable ? 48 : 0
+            visible: root.editable
+            Rectangle { width: parent.width; height: 1; color: Theme.rail }
+            Row {
+                anchors { right: parent.right; rightMargin: 28; verticalCenter: parent.verticalCenter }
+                spacing: 18
+                Repeater {
+                    model: [{ id: "submit", label: root.submitLabel + "（Ctrl+Enter）" }, { id: "cancel", label: "取消（Esc）" }]
+                    delegate: Text {
+                        required property var modelData
+                        text: "▸ " + modelData.label
+                        color: area.containsMouse ? Theme.selInk : modelData.id === "submit" ? Theme.accent : Theme.muted
+                        font.family: Theme.face; font.pixelSize: 16
+                        MouseArea {
+                            id: area; anchors.fill: parent; anchors.margins: -6; hoverEnabled: true
+                            onClicked: if (parent.modelData.id === "submit") root.submitted(editor.text); else root.dismissed()
+                        }
+                    }
+                }
             }
         }
 

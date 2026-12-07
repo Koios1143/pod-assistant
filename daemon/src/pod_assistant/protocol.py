@@ -53,6 +53,19 @@ class Dismiss(_Message):
     type: Literal["dismiss"] = "dismiss"
 
 
+class PanelSubmit(_Message):
+    """浮動面板（design.md §4.8）裡使用者確認的內容：目前只有地堡的預覽（可以改過）。"""
+
+    type: Literal["panel_submit"] = "panel_submit"
+    id: str
+    content: str
+
+
+class PanelCancel(_Message):
+    type: Literal["panel_cancel"] = "panel_cancel"
+    id: str
+
+
 class Say(_Message):
     type: Literal["say"] = "say"
     turn: str
@@ -78,12 +91,22 @@ class Indicator(_Message):
     on: bool
 
 
-ClientMessage = Hello | Query | Choose | Ack | Dismiss
-ServerMessage = Say | State | Error | Indicator
+class Panel(_Message):
+    """開一個浮動面板（design.md §4.8）。kind editor：content 是可以修改的純文字，使用者送出 panel_submit 或 panel_cancel。"""
+
+    type: Literal["panel"] = "panel"
+    id: str
+    kind: Literal["editor"]
+    title: str
+    content: str
+
+
+ClientMessage = Hello | Query | Choose | Ack | Dismiss | PanelSubmit | PanelCancel
+ServerMessage = Say | State | Error | Indicator | Panel
 Message = ClientMessage | ServerMessage
 
 _adapter: TypeAdapter[Message] = TypeAdapter(Annotated[Message, Field(discriminator="type")])
-_known_types = {"hello", "query", "choose", "ack", "dismiss", "say", "state", "error", "indicator"}
+_known_types = {"hello", "query", "choose", "ack", "dismiss", "panel_submit", "panel_cancel", "say", "state", "error", "indicator", "panel"}
 
 
 def parse_line(line: str | bytes) -> Message | None:
