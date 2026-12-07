@@ -402,7 +402,9 @@ active 或 away 時按 **Ctrl+L**（或 `qs -p ui ipc call pod log`）開關一�
 產生一份 curated、write 的 recipe `pod/reminder`：`systemd-run --user --unit pod-remind-<時間> --on-calendar … notify-send -a Pod -u critical …`。
 一次性的使用者 timer：不用 root、不用裝東西、時間到跳桌面通知；重開機就沒了（說明裡講）。照常提案、確認，undo 是 `systemctl --user stop <unit>.timer`。
 「現在幾點」「今天幾號」「星期幾」整句符合時直接回答。原本這兩類交給模型：模型說做了沒做的事（「已設定關機」）或提 sudo。
-解析不到的（「怎麼設定提醒」）照常路由。
+「有哪些提醒」查 `systemctl --user show 'pod-remind-*.timer'`（唯讀，直接查；內容在 timer 的 Description），
+「取消開會的提醒／取消全部提醒」提案 `systemctl --user stop …`（write、確認；有好幾個又沒指名時列出來問），
+「怎麼設定／取消提醒」說明用法（原本交給模型，講了不相干的通知服務）（#67）。
 
 ### context 預算
 

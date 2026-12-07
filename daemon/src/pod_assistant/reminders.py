@@ -20,6 +20,7 @@ ABSOLUTE = re.compile(
     rf"(?P<day>今天|明天|後天)?\s*(?P<part>早上|上午|中午|下午|傍晚|晚上)?\s*(?P<h>{NUM})\s*(?:點|時|:|：)\s*(?:(?P<m>{NUM})\s*分?|(?P<half>半))?"
 )
 WEEKDAYS = "一二三四五六日"
+DESCRIPTION = "Pod 提醒："
 
 
 def number(text: str) -> int | None:
@@ -46,7 +47,7 @@ class Reminder:
 
     def argv(self) -> list[str]:
         return [
-            "systemd-run", "--user", "--unit", self.unit(), "--on-calendar", f"{self.when:%Y-%m-%d %H:%M:%S}",
+            "systemd-run", "--user", "--unit", self.unit(), "--description", f"{DESCRIPTION}{self.message}", "--on-calendar", f"{self.when:%Y-%m-%d %H:%M:%S}",
             "--timer-property=AccuracySec=1s", "notify-send", "-a", "Pod", "-u", "critical", "Pod 提醒", self.message,
         ]
 
@@ -115,9 +116,9 @@ def recipe_dict(rem: Reminder, now: datetime) -> dict:
 
 def describe(when: datetime, now: datetime) -> str:
     day = (when.date() - now.date()).days
-    label = {0: "今天", 1: "明天", 2: "後天"}.get(day, f"{when:%m/%d}")
+    label = {0: "今天", 1: "明天", 2: "後天"}.get(day, f"{when:%m/%d}" if when.year == now.year else f"{when:%Y/%m/%d}")
     mins = round((when - now).total_seconds() / 60)
-    rel = f"{mins} 分鐘後" if mins < 120 else f"{mins // 60} 小時 {mins % 60} 分鐘後"
+    rel = f"{mins} 分鐘後" if mins < 120 else f"{mins // 60} 小時 {mins % 60} 分鐘後" if mins < 48 * 60 else f"{day} 天後"
     return f"{label} {when:%H:%M}（{rel}）"
 
 
@@ -128,3 +129,93 @@ def time_answer(text: str, now: datetime) -> str | None:
     if TIME_QUESTION.fullmatch(text.strip()) is None:
         return None
     return f"現在是 {now.year} 年 {now.month} 月 {now.day} 日（星期{WEEKDAYS[now.weekday()]}）{now:%H:%M}。"
+
+
+# ── 列出與取消（#67）──────────────────────────────────────────────────────────
+
+LIST_ARGV = ["systemctl", "--user", "show", "pod-remind-*.timer", "-p", "Id", "-p", "Description", "-p", "ActiveState"]
+LIST_Q = re.compile(r"(?:我)?(?:有|還有|設了|設定了|現在有)?\s*(?:哪些|什麼|幾個)\s*提醒[？?]?|提醒(?:清單|列表|有哪些)[？?]?|(?:列出|看看?)(?:我的)?提醒")
+CANCEL_Q = re.compile(r"(?:把)?(?:取消|刪掉|刪除|關掉|停掉)\s*(?P<what>.{0,12}?)\s*(?:的)?提醒(?:取消|刪掉)?[。！!]?|不用(?:再)?提醒我了?|(?:把)?(?P<what2>.{1,12}?)的提醒(?:取消|刪掉|關掉)[。！!]?")
+ALL = re.compile(r"全部|所有|都")
+UNIT = re.compile(r"^pod-remind-(\d{8}-\d{6})\.timer$")
+
+
+@dataclass(frozen=True)
+class Active:
+    unit: str
+    when: datetime
+    message: str
+
+
+def active(show_output: str, now: datetime) -> list[Active]:
+    """`systemctl --user show 'pod-remind-*.timer'` 的輸出 → 還沒到時間的提醒（依時間排序）。"""
+    out = []
+    for block in show_output.strip().split("\n\n"):
+        props = dict(line.split("=", 1) for line in block.splitlines() if "=" in line)
+        m = UNIT.match(props.get("Id", ""))
+        if m is None or props.get("ActiveState") != "active":
+            continue
+        when = datetime.strptime(m[1], "%Y%m%d-%H%M%S")
+        if when <= now:
+            continue
+        desc = props.get("Description", "")
+        out.append(Active(props["Id"], when, desc.removeprefix(DESCRIPTION) if desc.startswith(DESCRIPTION) else "時間到了"))
+    return sorted(out, key=lambda a: a.when)
+
+
+def wants_list(text: str) -> bool:
+    return LIST_Q.fullmatch(text.strip()) is not None
+
+
+def cancel_target(text: str) -> str | None:
+    """取消提醒的要求 → 要取消哪個（"" 表示沒指定、"*" 表示全部）；不是取消提醒就 None。"""
+    t = text.strip()
+    if re.search(r"怎麼|如何|為什麼", t):
+        return None
+    m = CANCEL_Q.fullmatch(t)
+    if m is None:
+        return None
+    what = (m["what"] or m["what2"] or "").strip(" 那個這個一下")
+    if ALL.search(what) or ALL.search(t):
+        return "*"
+    return re.sub(r"^(?:要|去)", "", what)
+
+
+def pick(items: list[Active], target: str) -> list[Active]:
+    if target == "*":
+        return items
+    if not target:
+        return items if len(items) == 1 else []
+    return [a for a in items if target in a.message or a.message in target]
+
+
+def cancel_recipe_dict(chosen: list[Active], now: datetime) -> dict:
+    names = "、".join(f"{describe(a.when, now).split('（')[0]} 的「{a.message}」" for a in chosen)
+    return {
+        "schema": 1, "id": "pod/reminder-cancel", "kind": "command", "title": "取消提醒", "summary": f"取消 {names}",
+        "trust": "curated", "source": {"type": "manual"},
+        "match": {"examples": ["取消提醒"], "keywords": ["提醒"]},
+        "run": {"argv": ["systemctl", "--user", "stop", *(a.unit for a in chosen)]},
+        "risk": {"level": "write"},
+        "after": {"say": [{"tag": "report", "text": f"取消了：{names}。"}]},
+        "explain": {"concept": "Pod 的提醒是 systemd 的使用者 timer；停掉 timer 就不會跳通知。"},
+    }
+
+
+def listing(items: list[Active], now: datetime) -> str:
+    if not items:
+        return "目前沒有 Pod 設定的提醒。"
+    return "還有這些提醒：\n" + "\n".join(f"  {describe(a.when, now)}　{a.message}" for a in items)
+
+
+HOWTO = re.compile(r".{0,6}(?:怎麼|如何|要怎樣)\s*(?:用\s*Pod\s*)?(?:設定?|取消|刪除?|關掉|看|列出|查)?\s*(?:一個)?\s*提醒[？?]?")
+USAGE = ("跟我說「十分鐘後提醒我關火」或「明天早上 8 點提醒我開會」就會設定（確認後才建立）；"
+         "「有哪些提醒」列出還沒到的；「取消開會的提醒」或「取消全部提醒」取消。")
+
+
+def howto(text: str) -> bool:
+    return HOWTO.fullmatch(text.strip()) is not None
+
+
+def cancel_summary(chosen: list[Active], now: datetime) -> str:
+    return "要取消 " + "、".join(f"{describe(a.when, now)}的「{a.message}」" for a in chosen) + "。"

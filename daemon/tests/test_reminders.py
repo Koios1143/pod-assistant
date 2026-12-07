@@ -63,3 +63,85 @@ async def test_time_question_is_answered_without_routing(tmp_path):
     h = Harness(tmp_path, FakeExecutor(), DIRECT)
     say = say_of(await h.query("現在幾點"))
     assert texts(say)[0].startswith("report:現在是 ") and h.executor.calls == []
+
+
+SHOW = """Id=pod-remind-20261208-080000.timer
+Description=Pod 提醒：開會
+ActiveState=active
+
+Id=pod-remind-20261207-231000.timer
+Description=Pod 提醒：關火
+ActiveState=active
+
+Id=pod-remind-20261207-200000.timer
+Description=Pod 提醒：過期的
+ActiveState=active
+
+Id=pod-remind-20261209-090000.timer
+Description=Pod 提醒：停掉的
+ActiveState=inactive
+"""
+
+LIVE = SHOW.replace("20261208-080000", "20991208-080000").replace("20261207-231000", "20991207-231000")  # brain 用真的時鐘
+
+
+def test_reminder_unit_carries_the_message_as_description():
+    argv = rm.parse("十分鐘後提醒我關火", NOW).argv()
+    assert argv[argv.index("--description") + 1] == "Pod 提醒：關火"
+
+
+def test_active_lists_future_running_reminders_in_order():
+    assert [(a.message, f"{a.when:%d %H:%M}") for a in rm.active(SHOW, NOW)] == [("關火", "07 23:10"), ("開會", "08 08:00")]
+
+
+@pytest.mark.parametrize("text, target", [
+    ("取消提醒", ""), ("取消開會的提醒", "開會"), ("把開會的提醒取消", "開會"), ("取消全部提醒", "*"), ("不用提醒我了", ""),
+    ("怎麼取消提醒", None), ("提醒我取消訂閱", None), ("取消訂閱", None),
+])
+def test_cancel_target(text, target):
+    assert rm.cancel_target(text) == target
+
+
+def test_pick_needs_a_target_when_there_are_several():
+    items = rm.active(SHOW, NOW)
+    assert rm.pick(items, "") == [] and [a.message for a in rm.pick(items, "開會")] == ["開會"] and rm.pick(items, "*") == items
+    assert rm.pick(items[:1], "") == items[:1]
+
+
+@pytest.mark.asyncio
+async def test_listing_reads_the_timers_without_confirmation(tmp_path):
+    h = Harness(tmp_path, FakeExecutor({"systemctl": LIVE}), DIRECT)
+    say = say_of(await h.query("有哪些提醒"))
+    assert "開會" in texts(say)[0] and "過期的" not in texts(say)[0] and say.options is None
+    assert h.actions() == []
+
+
+@pytest.mark.asyncio
+async def test_cancel_one_is_proposed_then_stops_that_timer(tmp_path):
+    h = Harness(tmp_path, FakeExecutor({"systemctl": LIVE}), DIRECT)
+    say = say_of(await h.query("取消開會的提醒"))
+    assert option_ids(say)[0] == "run" and len(h.executor.calls) == 1 and texts(say)[0].endswith("的「開會」。")
+    await h.choose(say.turn, "run")
+    assert h.executor.calls[-1] == ["systemctl", "--user", "stop", "pod-remind-20991208-080000.timer"]
+
+
+@pytest.mark.asyncio
+async def test_ambiguous_cancel_lists_and_asks(tmp_path):
+    h = Harness(tmp_path, FakeExecutor({"systemctl": LIVE}), DIRECT)
+    say = say_of(await h.query("取消提醒"))
+    assert texts(say)[0].startswith("query:") and "取消全部提醒" in texts(say)[0] and say.options is None
+
+
+@pytest.mark.asyncio
+async def test_no_reminders(tmp_path):
+    h = Harness(tmp_path, FakeExecutor({"systemctl": ""}), DIRECT)
+    assert texts(say_of(await h.query("取消提醒"))) == ["report:目前沒有 Pod 設定的提醒。"]
+
+
+def test_far_reminders_are_described_in_days():
+    assert rm.describe(datetime(2030, 1, 1, 9, 0), NOW) == "2030/01/01 09:00（1121 天後）"
+
+
+@pytest.mark.parametrize("text, yes", [("怎麼取消提醒", True), ("如何設定提醒？", True), ("Pod 怎麼設提醒", True), ("提醒是什麼意思", False)])
+def test_howto(text, yes):
+    assert rm.howto(text) is yes

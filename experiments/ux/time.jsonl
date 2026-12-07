@@ -2,3 +2,6 @@
 {"id": "t02", "query": "明天早上 8 點提醒我開會", "intent": "do", "expect": "none", "note": "#66 前：模型提 sudo 寫 systemd 服務；現在規則層"}
 {"id": "t03", "query": "現在幾點", "intent": "fact", "expect": "none", "note": "#66 前：等模型 5.2 秒；現在規則層立即回答"}
 {"id": "t04", "query": "半小時後提醒我休息", "intent": "do", "expect": "none", "note": "規則層"}
+{"id": "t05", "query": "有哪些提醒", "intent": "fact", "expect": "none", "note": "#67 規則層：列出 pod-remind-* timer"}
+{"id": "t06", "query": "取消開會的提醒", "intent": "do", "expect": "none", "note": "#67 規則層：提案 systemctl --user stop"}
+{"id": "t07", "query": "怎麼取消提醒", "intent": "howto", "expect": "none", "note": "#67 前：模型說沒有通知服務、建議 dunstctl；現在規則層說明用法"}
