@@ -3,3 +3,6 @@
 {"id": "f03", "query": "剪貼簿的圖片存起來", "intent": "do", "expect": "clipboard-save-image"}
 {"id": "f04", "query": "壓縮成 tar.gz", "intent": "do", "expect": "compress-folder"}
 {"id": "f05", "query": "幫我做一個 zip 檔", "intent": "do", "expect": "zip-folder"}
+{"id": "f06", "query": "幫我清一下暫存檔", "intent": "do", "expect": "cache-usage", "note": "模型曾提 hyprctl … hideall（#53）"}
+{"id": "f07", "query": "快取吃掉多少硬碟", "intent": "fact", "expect": "cache-usage"}
+{"id": "f08", "query": "硬碟還剩多少空間", "intent": "fact", "expect": "disk-usage"}

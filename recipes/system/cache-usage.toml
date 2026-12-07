@@ -1,0 +1,57 @@
+schema  = 1
+id      = "cache-usage"
+kind    = "command"
+title   = "暫存檔與快取佔了多少空間"
+summary = "看 ~/.cache（各程式的快取）、pacman 的套件快取、/tmp、系統日誌各佔多少，以及最大的幾個快取，再說明怎麼安全地清"
+tags    = ["cache", "disk", "cleanup"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "幫我清一下暫存檔",
+  "快取佔了多少空間",
+  "暫存檔可以刪嗎",
+  "空間不夠想清一些垃圾",
+  "pacman 的快取有多大",
+  "clean up cache files",
+]
+keywords = ["暫存", "快取", "cache", "清理", "垃圾", "空間"]
+negative = [
+  "硬碟還剩多少空間",
+  "清掉剪貼簿",
+]
+
+# 2026-12-07 #53：「幫我清一下暫存檔」→ 模型提了 hyprctl … toggle_special("hideall")。「暫存檔」可能是好幾個地方，
+# 而且 ~/.cache 不能整個刪：這台的 ~/.cache/huggingface 是 Pod 自己的模型（8.5 GB）。所以只報告，清理寫在解說裡由使用者決定。
+[run]
+shell = '''
+sz() { du -sh "$1" 2>/dev/null | cut -f1; }
+echo "~/.cache（各程式的快取）：$(sz "$HOME/.cache")"
+echo "pacman 套件快取（/var/cache/pacman/pkg）：$(sz /var/cache/pacman/pkg)"
+echo "/tmp：$(sz /tmp)"
+j=$(journalctl --disk-usage 2>/dev/null | grep -oE '[0-9.]+[KMGT]' | head -1); [ -n "$j" ] && echo "系統日誌（journal）：$j"
+echo '~/.cache 裡最大的：'
+du -sh "$HOME"/.cache/* 2>/dev/null | sort -rh | head -5 | while IFS="$(printf '\t')" read -r s p; do
+  n=${p##*/}; case "$n" in huggingface) note='（Pod 的模型，不要刪）';; *) note=;; esac
+  printf '  %-6s %s%s\n' "$s" "$n" "$note"
+done
+'''
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+快取刪掉了程式會重新下載或重建，所以多半可以刪，但不要整個刪 ~/.cache：huggingface 是 Pod 的本地模型，刪了 Pod 要重新下載好幾 GB。
+比較安全的清法：pacman 的舊版套件用 paccache（pacman-contrib 套件）只留最近兩版；uv、go 等開發工具有自己的清理指令；
+系統日誌可以縮到指定大小。需要 sudo 的 Pod 不代為執行。"""
+alternatives = [
+  { tool = "sudo paccache -rk2", when = "清 pacman 的舊版套件，只留最近兩版（要裝 pacman-contrib）" },
+  { tool = "uv cache clean", when = "清 uv（Python）的下載快取" },
+  { tool = "go clean -cache", when = "清 Go 的編譯快取" },
+  { tool = "sudo journalctl --vacuum-size=200M", when = "把系統日誌縮到 200 MB" },
+]
+see_also = ["archwiki:Pacman#Cleaning the package cache", "archwiki:System maintenance#Clean the filesystem"]
