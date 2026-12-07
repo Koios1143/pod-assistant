@@ -34,7 +34,8 @@
 12. ✋ 外觀可替換（Pod 042 為預設）→ 寫提案
 13. ✋ recipe 的提案顯示整段 shell（clipboard-* 兩份都有幾百字的指令）；改成先顯示 summary、▸ 解說 才看完整指令 → 使用者可見行為，寫提案
 14. ✋ §13 增補是否進 router、全部跑完（schema/recipe.md「待決定」）
-14a. 評估資料裡還沒寫、唯讀、常問的 recipe：~~disk-usage（#18）~~、~~systemd-failed-units（#19）~~、~~fact/gpu（#20）~~、~~port-owner（#21）~~、~~ufw-status（#22）~~、pacman-installed-check（r032）
+14a. 評估資料裡還沒寫、唯讀、常問的 recipe：~~disk-usage（#18）~~、~~systemd-failed-units（#19）~~、~~fact/gpu（#20）~~、~~port-owner（#21）~~、~~ufw-status（#22）~~、~~pacman-installed-check（#23）~~
+14b. ✋ Direct 但必填的 string slot 沒填到時一律 ask（「有沒有裝 cowsay」要兩輪）。§12 量過「交給模型抽 slot」、當時不採用；常見的「有沒有裝 X」「X 是哪個版本」值得重量 → 提案
 15. ✋ r003（追問）、r040（soffice 是否收進標記二）→ 動到 eval 標記
 
 ---
@@ -248,3 +249,14 @@ answer 不會這樣（原理只在 ▸ 解說）。
   規則內容要 `sudo ufw status verbose`，Pod 只告訴指令、不代為執行（sudo 的規則）。id 依標記用 `ufw-status`，內容不限 ufw。
 - **驗證**：eval **18 → 16**（r052 Direct 正確，其他不變）；這台：ufw 開著、開機啟動；pytest 1184 passed。
 - **下一步**：pacman-installed-check（r032，需要 string slot `package`）。
+
+### 2026-12-07 #23 pacman-installed-check（feat/pkg-installed）
+
+- **做了什麼**：`recipes/system/pacman-installed-check.toml`（command、read、string slot `package`）：`pacman -Qi` 已安裝就印版本、說明、安裝時間；
+  不是套件名稱時用 `pacman -Qo $(command -v …)` 找指令屬於哪個套件（nvidia-smi → nvidia-utils）；沒裝時查同步過的套件庫（不連網）給 `sudo pacman -S`（不代為執行），
+  再沒有就列名稱相近的。
+- **驗證**：eval 16（r032 Direct 正確，slot docker）。過程：第一版的例句「我有裝 ffmpeg 嗎」把 r031「ffmpeg 是哪個套件提供的」（pacman-owner，還沒寫）搶走（21）；
+  拿掉後 r032 階段一 Clarify、判斷一直選 none（第三個候選是 lynis 的 Dockerfile，判斷可能被 docker 這個字帶走；換 title 三種都一樣）。
+  加了兩句同一句型、不同軟體的例句（「有沒有裝 zoom」「有裝 discord 嗎」）讓階段一直接 Direct——**和 r032 是同一個句型**，這點要知道。
+  daemon 實際上 Direct 時不抽 string slot，「有沒有裝 cowsay」會先問「要查哪個套件或指令？」再回答（兩輪），見待辦 14b。pytest 1184 passed。
+- **下一步**：14a 剩下的都寫完了。接著：寫 ✋ 項目的提案（P2 起），或其他「尚未寫」的 recipe。

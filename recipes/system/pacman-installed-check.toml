@@ -1,0 +1,52 @@
+schema  = 1
+id      = "pacman-installed-check"
+kind    = "command"
+title   = "查某個軟體有沒有安裝"
+summary = "查某個套件有沒有安裝（版本、安裝時間）；沒有的話看官方套件庫有沒有，給安裝指令"
+tags    = ["pacman", "package", "status"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "我有裝 vlc 嗎",
+  "電腦裡有沒有 steam",
+  "有沒有裝 zoom",
+  "有裝 discord 嗎",
+  "這台有沒有安裝 git",
+  "nodejs 裝了沒",
+  "檢查 python 有沒有裝",
+  "neovim 是哪個版本",
+  "is htop installed",
+]
+keywords = ["有沒有裝", "安裝", "裝了", "套件", "版本", "pacman"]
+negative = [
+  "更新系統",
+  "清一下 pacman 的快取",
+]
+
+[slots.package]
+type     = "string"
+required = true
+ask      = "要查哪個套件或指令？"
+
+# 查詢都在本機資料庫：-Qi 已安裝的、-Qo 指令屬於哪個套件、-Si／-Ss 同步過的套件庫（不連網）。
+# 安裝需要 root，只顯示指令、不代為執行。
+[run]
+shell = "p={package}; if info=$(LC_ALL=C pacman -Qi -- \"$p\" 2>/dev/null); then printf '%s\\n' \"$info\" | awk -F' *: ' '/^Name/{n=$2} /^Version/{v=$2} /^Description/{d=$2} /^Install Date/{t=$2} END {printf \"已安裝：%s %s\\n  %s\\n  安裝時間：%s\\n\", n, v, d, t}'; elif own=$(LC_ALL=C pacman -Qqo -- \"$(command -v -- \"$p\" 2>/dev/null)\" 2>/dev/null) && [ -n \"$own\" ]; then echo \"「$p」這個指令有裝，屬於套件 $own。\"; else echo \"沒有裝「$p」。\"; if s=$(LC_ALL=C pacman -Si -- \"$p\" 2>/dev/null); then printf '%s\\n' \"$s\" | awk -F' *: ' -v p=\"$p\" '/^Repository/{r=$2} /^Version/{v=$2} END {printf \"官方套件庫有：%s／%s，安裝指令 sudo pacman -S %s（Pod 不代為執行）\\n\", r, v, p}' ; else hits=$(pacman -Ssq -- \"$p\" 2>/dev/null | head -5 | tr '\\n' ' '); [ -n \"$hits\" ] && echo \"名稱相近的套件：$hits\"; fi; fi"
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+pacman -Q 查的是已安裝的套件；-S 查的是官方套件庫（上次 pacman -Sy 同步下來的清單，不會連網）。
+指令名稱和套件名稱不一定一樣（nvidia-smi 屬於 nvidia-utils），所以找不到套件時會再查這個指令屬於哪個套件。
+AUR 的套件不在官方套件庫，要用 paru 查。"""
+alternatives = [
+  { tool = "paru -Ss 名稱", when = "官方套件庫沒有、想找 AUR 時" },
+  { tool = "pacman -Ql 套件", when = "想看套件裝了哪些檔案時" },
+]
+see_also = ["man:pacman(8)", "archwiki:Pacman"]
