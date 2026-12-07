@@ -52,3 +52,24 @@ def test_a_bare_existing_name_fills_the_only_input_path(tmp_path):
     ctx = {"window.cwd": str(tmp_path)}
     assert from_sentence(slots_, "幫我把 Downloads 資料夾壓縮起來", ctx) == {"input": str(tmp_path / "Downloads")}
     assert from_sentence(slots_, "幫我把 Music 資料夾壓縮起來", ctx) == {}  # 不存在
+
+
+@pytest.mark.parametrize("text, n", [("三十", 30), ("一百", 100), ("十五", 15), ("二十五", 25), ("一半", 50), ("三三", None), ("一點", None)])
+def test_cjk_int(text, n):
+    from pod_assistant.slots import cjk_int
+    assert cjk_int(text) == n
+
+
+@pytest.mark.parametrize("text, n", [
+    ("亮度調到三十", 30), ("把音量設成一半", 50), ("聲音開到百分之四十", 40), ("音量調成二十趴", 20),
+    ("螢幕調暗一點", None), ("音量調到一點點", None), ("音量 30", 30),
+])
+def test_int_slot_from_chinese_numerals_after_a_verb(text, n):
+    from pod_assistant.slots import from_sentence
+    got = from_sentence({"level": IntSlot(type="int")}, text, {})
+    assert got.get("level") == n
+
+
+def test_int_answer_accepts_chinese_numerals(tmp_path):
+    from pod_assistant.slots import parse_value
+    assert parse_value(IntSlot(type="int"), "四十", tmp_path) == 40 and parse_value(IntSlot(type="int"), "百分之六十", tmp_path) == 60

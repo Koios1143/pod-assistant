@@ -4,3 +4,7 @@
 {"id": "c04", "query": "截圖的快捷鍵是什麼", "intent": "fact", "expect": "hyprland-bind/screenshot-screen", "note": "三個截圖快捷鍵都說得通；判斷選全螢幕"}
 {"id": "c05", "query": "輸入法怎麼切換", "intent": "howto", "expect": "fcitx5-switch-im", "note": "模型曾說 Shift+Space（#57）"}
 {"id": "c06", "query": "中英文要按什麼切換", "intent": "howto", "expect": "fcitx5-switch-im"}
+{"id": "s68a", "query": "螢幕亮度調到 50", "intent": "do", "expect": "brightness-set", "note": "#68 前：採用 tldr 的 xrandr 範例（LVDS1、Wayland 上無效）"}
+{"id": "s68b", "query": "亮度調到三十", "intent": "do", "expect": "brightness-set", "note": "#68 前：中文數字抽不到，回頭問百分比"}
+{"id": "s68c", "query": "聲音開到 80", "intent": "do", "expect": "volume-set", "note": "NoMatch → 模型（wpctl，正確但要多確認一次）；加例句會讓 eval 7 → 10，沒做"}
+{"id": "s68d", "query": "亮度", "intent": "fact", "expect": "none", "note": "模型把 Hyprland 的 sdrBrightness 當成螢幕亮度；要一份亮度狀態的 read recipe"}

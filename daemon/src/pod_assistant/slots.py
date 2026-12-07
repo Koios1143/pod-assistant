@@ -93,6 +93,8 @@ def parse_value(slot: Slot, raw: str, base: Path) -> Scalar | Invalid:
             try:
                 return int(text)
             except ValueError:
+                if (n := cjk_int(text.strip().removeprefix("百分之").rstrip("%％趴"))) is not None:
+                    return n
                 return Invalid(f"「{text}」不是整數")
         case FloatSlot():
             try:
@@ -126,6 +128,30 @@ def _path_like(token: str) -> bool:
 
 
 _DIGIT = re.compile(r"[0-9０-９]")
+_CJK_DIGITS = {"零": 0, "〇": 0, "一": 1, "二": 2, "兩": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9}
+# 句子裡的中文數字只在「到／成／為／是」後面才算（「調到三十」「設成一半」）；「調暗一點」的「一」不是數字（2026-12-07 #68）
+_CJK_AFTER_VERB = re.compile(r"(?:到|成|為|是)\s*(?:百分之)?(?P<n>一半|[零〇一二兩三四五六七八九十百]+)(?:%|％|趴)?(?![零〇一二兩三四五六七八九十百點下些])")
+
+
+def cjk_int(text: str) -> int | None:
+    """「三十」→ 30、「一百」→ 100、「十五」→ 15、「一半」→ 50；不是就 None。只處理 0–999。"""
+    if text == "一半":
+        return 50
+    if not text or any(c not in _CJK_DIGITS and c not in "十百" for c in text):
+        return None
+    total, cur = 0, None
+    for c in text:
+        if c == "百":
+            total += (1 if cur is None else cur) * 100
+            cur = None
+        elif c == "十":
+            total += (1 if cur is None else cur) * 10
+            cur = None
+        else:
+            if cur is not None:
+                return None  # 「三三」這種
+            cur = _CJK_DIGITS[c]
+    return total + (cur or 0)
 _CJK_NUMBER = re.compile(r"[零〇一二兩三四五六七八九十百千萬]+")  # 只有整句都是中文數字才算：「一個」「一下」不是數字
 
 
@@ -176,6 +202,8 @@ def from_sentence(slots: Mapping[str, Slot], text: str, context: Context) -> Val
     numbers = _INT.findall(" ".join(t for t in tokens if not _path_like(t)))
     if len(int_slots) == 1 and len(numbers) == 1:
         out[int_slots[0]] = int(numbers[0])
+    elif len(int_slots) == 1 and not numbers and len(cjk := _CJK_AFTER_VERB.findall(text)) == 1 and (n := cjk_int(cjk[0])) is not None:
+        out[int_slots[0]] = n
 
     lowered = text.lower()
     for name, slot in slots.items():

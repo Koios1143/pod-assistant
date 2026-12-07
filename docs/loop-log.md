@@ -100,6 +100,19 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-07 #68 螢幕亮度與中文數字（feat/brightness-set）
+
+**情境**（dry-run daemon）：「螢幕亮度調到 50」採用了 tldr 的 xrandr 範例（`--output LVDS1 --brightness 0.5`：輸出名稱是範例的、Wayland 上也沒用）；
+「亮度調到三十」「音量調到一半」抽不到數字；「聲音開到 80」交給模型（wpctl 正確，但要多確認一次，5 秒）；
+單說「亮度」時模型把 Hyprland 的 sdrBrightness 當成螢幕亮度；天氣沒指定地點時同時問城市又說查不到；錄影提案用了不存在的 `wf-recorder --record`。
+**做了什麼**：curated `recipes/display/brightness-set.toml`（`brightnessctl --min-value=5% set {level}%`，不用 root，最低 5% 不會關黑；
+confirm never，和 volume-set 一樣）；int slot 接受中文數字（slots.py `cjk_int`）：回答「四十」「百分之六十」，句子裡只在「到／成／為／是」後面才抽
+（「調到三十」「設成一半」→ 50；「調暗一點」的「一」不算）。
+**試過不採用**：volume-set 加或換一句「聲音開到 …」的例句，eval 7 → 10（BM25 漂移，和 #29 一樣），還原。
+**驗證**：dry-run daemon 上「亮度調到三十」「把亮度設成一半」「音量調到一半」都直接採用、0.1 秒；實際的亮度與音量都沒變；
+r020「螢幕調暗一點」仍走 Hyprland 的調暗鍵；pytest 1321；eval 7。brightnessctl 的 `--min-value=5%` 用目前的 20% 試過可以解析。
+**下一步**：亮度狀態（read，`brightnessctl -m info`）；天氣沒地點時的回答重複；wf-recorder 的錯旗標（tldr 對照沒擋到）；「聲音開到 80」。
+
 ### 2026-12-07 #67 列出與取消提醒（feat/reminder-list）
 
 **情境**（dry-run daemon，加一個 2030 年、只執行 `true` 的測試 timer，測完停掉）：設了提醒之後沒辦法問「有哪些提醒」或取消；
