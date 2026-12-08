@@ -548,14 +548,14 @@ UNSURE = Thresholds(t_abs=0.0, ratio=1e9, t_min=0.0)
 async def test_judge_pick_is_handled_as_direct_with_its_checked_slots(tmp_path, svg):
     judge = FakeJudge(Verdict("demo-convert", {"input": str(svg), "width": 64}, latency_ms=300, prompt_tokens=400))
     h = Harness(tmp_path, FakeExecutor(), UNSURE, judge=judge)
-    say = say_of(await h.query(f"把 {svg} 轉檔 一下 狀態"))
+    say = say_of(await h.query(f"把 {svg} 轉檔 一下 狀態 64"))
     assert judge.calls and "demo-convert" in judge.calls[0][1] and len(judge.calls[0][1]) == 3
     png = svg.with_suffix(".png")
     assert texts(say) == [
         f"proposal:執行 converter -w 64 -o '{png}' '{svg}'",
     ]
     [line] = h.routing()
-    assert line["query"] == f"把 {svg} 轉檔 一下 狀態" and line["stage1"]["kind"] == "clarify"
+    assert line["query"] == f"把 {svg} 轉檔 一下 狀態 64" and line["stage1"]["kind"] == "clarify"
     assert line["judge"]["choice"] == "demo-convert" and line["judge"]["latency_ms"] == 300 and line["judge"]["dropped"] == {}
     assert line["outcome"] == {"kind": "direct", "recipe": "demo-convert"}
     assert line["fts"] and line["sem"] is None

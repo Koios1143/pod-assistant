@@ -257,6 +257,15 @@ def _free_text(slot: Slot) -> bool:
     return isinstance(slot, (PathSlot, StringSlot)) or (isinstance(slot, EnumSlot) and not slot.choices)
 
 
+def _numbers_in(words: Sequence[str]) -> set[int]:
+    """句子與情境裡出現的數字：阿拉伯數字、中文數字（「三十」「一半」）。"""
+    found: set[int] = set()
+    for w in words:
+        found |= {int(n) for n in re.findall(r"\d+", w)}
+        found |= {n for run in re.findall(r"一半|[零〇一二兩三四五六七八九十百]+", w) if (n := cjk_int(run)) is not None}
+    return found
+
+
 def accept(slots: Mapping[str, Slot], raw: Mapping[str, Scalar], base: Path, words: Sequence[str]) -> tuple[Values, dict[str, str]]:
     """小模型抽出的值是不可信的輸入。回傳（採用的值, 丟掉的 slot → 原因）。
 
@@ -277,6 +286,10 @@ def accept(slots: Mapping[str, Slot], raw: Mapping[str, Scalar], base: Path, wor
             dropped[name] = "句子沒有提到這個選項"
             continue
         parsed = parse_value(slot, text, base)
+        # 數字也要是使用者說的（#179：「哪個 port 有在聽」被抽成 port=3000，那是 recipe 例句裡的數字）
+        if isinstance(slot, IntSlot) and isinstance(parsed, int) and parsed not in _numbers_in(words):
+            dropped[name] = "句子裡沒有這個數字"
+            continue
         if isinstance(parsed, Invalid):
             dropped[name] = parsed.message
         else:

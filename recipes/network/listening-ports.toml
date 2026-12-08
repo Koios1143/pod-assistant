@@ -1,0 +1,52 @@
+schema  = 1
+id      = "network/listening-ports"
+kind    = "command"
+title   = "有哪些 port 在聽"
+summary = "列出這台正在等連線的 TCP／UDP port、聽在哪個位址（只有本機或對外）、是哪個程式；不需要 root，但別的使用者（root）的程式看不到名稱"
+tags    = ["network", "port", "listen", "security"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "哪個 port 有在聽",
+  "有哪些 port 是開著的",
+  "列出所有在 listen 的服務",
+  "這台有開什麼對外的 port",
+  "what ports are open",
+]
+keywords = ["port", "埠", "listen", "開著", "對外", "服務"]
+negative = ["port 3000 被誰佔走了", "我的 IP 是多少"]
+
+# 2026-12-08 #179：「哪個 port 有在聽」接到 port-owner，判斷編了 port=3000（例句裡的數字）。
+[run]
+argv = ["sh", "-c", '''
+rows=$(LC_ALL=C ss -H -tulnp 2>/dev/null | awk '
+{ proto=$1; local=$5; port=local; sub(/.*:/, "", port); addr=local; sub(/:[^:]*$/, "", addr)
+  local_only = (addr ~ /^127\./ || addr == "[::1]")
+  name = "（看不到：root 或別的使用者的程式）"; if (match($0, /\("[^"]+"/)) name = substr($0, RSTART+2, RLENGTH-3)
+  key = proto "/" port
+  if (key in seen) { if (!local_only) scope[key] = "對外"; next }
+  seen[key] = 1; scope[key] = local_only ? "只有本機" : "對外"; prog[key] = name; p[key] = port; pr[key] = proto }
+END { for (k in seen) printf "%s\t%d\t%5s  %-4s  %-8s  %s\n", scope[k], p[k], p[k], pr[k], scope[k], prog[k] }' | sort -t"$(printf '\t')" -k1,1r -k2,2n | cut -f3-)
+if [ -z "$rows" ]; then echo "沒有任何 port 在聽。"; exit 0; fi
+echo "在聽的 port（$(printf '%s\n' "$rows" | grep -c .) 個；「對外」是同一個網路的其他電腦連得到的，除非防火牆擋住）："
+echo " port  協定  範圍        程式"
+printf '%s\n' "$rows"
+'''
+]
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+ss -tulnp：t TCP、u UDP、l 只列在聽的、n 不把 port 轉成服務名稱、p 顯示程式。
+聽在 127.0.0.1／::1 的只有這台自己連得到；0.0.0.0、:: 或網卡 IP 的是對外的。看不到程式名稱的是 root 或別的使用者跑的（sudo ss -tulnp 看得到）。"""
+alternatives = [
+  { tool = "sudo ss -tulnp", when = "要看到 root 的服務是哪個程式" },
+  { tool = "ss -tnp", when = "看目前已經建立的連線（不是在聽的）" },
+]
+see_also = ["man:ss(8)"]
