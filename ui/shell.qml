@@ -1,5 +1,5 @@
 // Pod UI. Run from the repo root:  qs -p ui
-//   qs -p ui ipc call pod summon | dock | dismiss
+//   qs -p ui ipc call pod summon | dock | toggle | dismiss
 import QtQuick
 import Quickshell
 import Quickshell.Wayland
@@ -101,6 +101,17 @@ Scope {
     function resume() {
         if (phase === "typing") typer.restart();
         focusTimer.restart();
+    }
+
+    // What the docked Pod shows beside it: still working, or an answer waiting to be read (2026-12-08 user:
+    // 「需要有一個看得出來的狀態是現在 pod 已經處理好訊息了」). Empty while active or with nothing pending.
+    readonly property string readyNote: {
+        if (mode !== "docked") return "";
+        if (phase === "busy") return "處理中";
+        if (phase === "options") return "等你選擇";
+        if (phase === "typing" || phase === "wait")
+            return segments.some(s => s.tag === "alert") ? "警告待讀" : "報告就緒";
+        return "";
     }
 
     // 0 at the active spot, 1 at the docked spot.
@@ -375,6 +386,8 @@ Scope {
         target: "pod"
         function summon(): void { root.send("summon"); }
         function dock(): void { root.send("dock"); }
+        // Super + /: summon, or send an active Pod to its corner (2026-12-08 user: step away while Pod works, read later).
+        function toggle(): void { root.send(root.mode === "active" || root.mode === "away" ? "dock" : "summon"); }
         function dismiss(): void { root.send("dismiss"); }
         function uiState(): string { return root.mode; }
         function log(): void { root.toggleLog(); }
@@ -487,6 +500,40 @@ Scope {
                 NumberAnimation { to: 1; duration: 600 }
             }
         }
+        // Docked: still working, or an answer is waiting (readyNote). Left of the Pod, so it never covers it.
+        Rectangle {
+            id: readyBadge
+            readonly property bool waiting: root.readyNote === "處理中"
+            readonly property color tone: root.readyNote === "警告待讀" ? Theme.alert : Theme.accent
+            visible: root.readyNote !== "" && !fly.running
+            x: pod.x + pod.width / 2 - pod.bodyW * pod.scale / 2 - width - 10
+            y: pod.y + pod.height / 2 - height / 2
+            width: readyRow.width + 22; height: 30
+            color: waiting ? Theme.bg : tone
+            onWaitingChanged: opacity = 1
+            border.color: tone; border.width: 1
+            Row {
+                id: readyRow
+                anchors.centerIn: parent
+                spacing: 8
+                Rectangle {
+                    width: 8; height: 8; anchors.verticalCenter: parent.verticalCenter
+                    color: readyBadge.waiting ? Theme.accent : Theme.bg
+                    RotationAnimation on rotation { running: readyBadge.visible && readyBadge.waiting; from: 0; to: 360; duration: 1600; loops: Animation.Infinite }
+                }
+                Text {
+                    text: root.readyNote; anchors.verticalCenter: parent.verticalCenter
+                    color: readyBadge.waiting ? Theme.accent : Theme.bg
+                    font.family: Theme.face; font.pixelSize: 14; font.letterSpacing: 2
+                }
+            }
+            // Ready: a slow breath, enough to catch the eye at the edge of the screen without blinking at the user.
+            SequentialAnimation on opacity {
+                running: readyBadge.visible && !readyBadge.waiting; loops: Animation.Infinite
+                NumberAnimation { to: 0.7; duration: 1100; easing.type: Easing.InOutSine }
+                NumberAnimation { to: 1; duration: 1100; easing.type: Easing.InOutSine }
+            }
+        }
         // Recording: a red dot in the top-right corner of the screen, whatever the Pod is doing.
         Rectangle {
             visible: root.indicators.record === true
@@ -540,6 +587,8 @@ Scope {
 
             Keys.onEscapePressed: root.send("dismiss")
             Shortcut { sequence: "Ctrl+L"; onActivated: root.toggleLog() }
+            // Ctrl+D: to the corner, even mid-answer; the answer waits there (readyNote).
+            Shortcut { sequence: "Ctrl+D"; onActivated: root.send("dock") }
             Keys.onPressed: event => {
                 if (root.phase === "input") return;
                 const k = event.key;

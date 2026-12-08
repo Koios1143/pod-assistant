@@ -148,6 +148,17 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #264 待命快捷鍵（Ctrl+D、Super + / 切換）＋「報告就緒」標籤
+
+- 使用者（19:30）：讓 Pod 暫時在旁邊待命的快捷鍵；還在運算也不影響，晚點再確認，但要看得出來已經處理好了（即 ✋19）。
+- 原本：待命只有 IPC `dock`（沒有鍵），回答在待命時到了也看不出來。
+- 做了：對話框裡 Ctrl+D 待命；IPC `toggle`，Super + / 改成切換（~/.config/hypr/hyprland.lua 第 356 行，repo 外；備份在 scratchpad）；
+  待命的 Pod 左邊的標籤 `readyNote`：處理中 → 報告就緒／等你選擇／警告待讀（design.md §4.7）。
+- 測試實例（19:38–19:41，dry-run daemon）：「什麼是 btrfs」送出後立刻 toggle → docked busy，「處理中」；回答到了 →「報告就緒」；
+  再 toggle → active，從第 1 段接著打字（rubric/dock-busy.png、dock-ready.png、dock-resume.png）。Ctrl+D 本身沒有用 wtype 測（不送修飾鍵組合）。
+- 評分：Interaction & Usability 4 → 4.5（多工時不用等）；其他不變。
+- 下一步：股價與函數圖；圖片卡片（網頁截圖）；manim 短片。
+
 ### 2026-12-08 #263 圖表卡片（匯率走勢）、面板改成對話框上方的小卡片
 
 - 使用者回饋（19:20）：圖表比文字好、面板太佔空間、UI 偏 boring；之後（19:30）又加：manim 短片、讓 Pod 先到旁邊待命的快捷鍵（運算中也可以，處理好要看得出來）。

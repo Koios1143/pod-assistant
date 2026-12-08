@@ -345,6 +345,10 @@ QML 把 `eyeLight_material.emissiveFactor` 綁到同一個節點。
 - active → away（2026-12-07 使用者決定，docs/proposals.md P2，支柱 6）：使用者把焦點移到別的視窗（點別的視窗、用快捷鍵切換）。
   Pod 和對話框留在最上層、變半透明但文字看得清楚；回答照常打字、動畫照常播，使用者晚點再回來看。
   取代原本的「點外面就待命」：現在點外面的那一下直接到那個視窗
+- active／away → docked 的快捷鍵（2026-12-08 #264，使用者：「讓 Pod 暫時在旁邊待命，還在運算也不影響，晚點再確認，但要看得出來已經處理好了」）：
+  對話框裡 **Ctrl+D**，或桌面上 **Super + /**（IPC `toggle`：active／away 時待命，其他時候叫出）。daemon 照常做完，回答在 UI 裡等著不打字；
+  待命的 Pod 左邊有一個小標籤：「處理中」（外框、方塊轉動）→「報告就緒」／「等你選擇」（實心 accent，慢慢呼吸）／「警告待讀」（alert 色），
+  Pod 自己也停在 report／alert 的動作。不發通知、不閃爍（支柱 6）。叫出來時從停下的地方接著打字
 - away → active：Super + /（IPC `summon`）、點對話框或 Pod。不透明度恢復，鍵盤回到對話框
   - 實作：對話框是自己的 layer 視窗（`pod-assistant-box`，OnDemand），Pod 的視窗不拿鍵盤。Hyprland 只在 OnDemand 的 layer **map 的時候**給它焦點
     （實測：已經 map 的視窗從 Exclusive 改成 OnDemand 會立刻失去焦點；只設 OnDemand 不會得到焦點），所以 summon 時把對話框的視窗 unmap 一格再 map。
