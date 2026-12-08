@@ -480,3 +480,13 @@ def test_a_stable_judge_breaks_order_disagreements_by_rank():
     assert StableJudge(Fickle({"a": "b", "c": "a"})).judge("q", {}, rs).choice == "a"  # 取排名前的
     assert StableJudge(Fickle({"a": None, "c": None})).judge("q", {}, rs).choice is None
     assert StableJudge(Fickle({"a": "c", "c": "c"})).judge("q", {}, rs).choice == "c"
+
+
+def test_a_switch_the_other_way_round_is_not_taken():
+    from types import SimpleNamespace
+    from pod_assistant.judge import opposite_switch
+    on, off = SimpleNamespace(title="打開 Wi-Fi"), SimpleNamespace(title="關閉藍牙")
+    assert opposite_switch("把 wifi 關掉", on)
+    assert opposite_switch("打開藍牙", off)
+    assert not opposite_switch("打開 wifi", on)
+    assert not opposite_switch("wifi", on)  # 沒說開或關：不判斷

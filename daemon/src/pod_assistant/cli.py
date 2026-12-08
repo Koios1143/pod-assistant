@@ -248,6 +248,7 @@ def _cost_gate(args: argparse.Namespace, rows: list) -> int:
 
 def _eval_route_judge(args, root, entries, recipes, idx, known, th, semantic, accept, mode) -> int:
     """階段一單獨 vs 加上模型判斷；每句都先問一次模型（候選與門檻無關），掃門檻時重複使用。"""
+    from . import brain as brain_mod
     by_id = {r.id: r for r in recipes}
     fresh_ms: list[float] = []
     cache = Path(args.judge_cache) if args.judge_cache else lint.private_data_dir(root) / "index" / "judge-cache.json"
@@ -256,6 +257,9 @@ def _eval_route_judge(args, root, entries, recipes, idx, known, th, semantic, ac
     verdicts: dict[str, route_eval.Judged] = {}
     for e, rc in zip(entries, recalls, strict=True):
         pool = [by_id[i] for i in route_eval.pool_for(mode, rc, th)]
+        # daemon 一樣：說故障的句子只讓判斷挑診斷類的 recipe，沒有就交給 fallback（brain.PROBLEM，#202；#225 讓評估一致）
+        if pool and brain_mod.PROBLEM.search(e.query):
+            pool = [r for r in pool if brain_mod._diagnoses(r)]
         try:
             verdicts[e.id] = j.judge(e.query, e.context or {}, pool) if pool else judge.Verdict(None)
         except judge.JudgeError as err:

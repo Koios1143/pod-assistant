@@ -260,6 +260,8 @@ class HttpJudge:
         word = unrelated_word(query, picked, slots) if allow_none and picked is not None else None
         if word is not None:
             return Verdict(None, {}, latency, prompt_tokens, rejected=f"{choice}（句子裡的「{word}」不在這份 recipe 裡）")
+        if allow_none and picked is not None and opposite_switch(query, picked):
+            return Verdict(None, {}, latency, prompt_tokens, rejected=f"{choice}（開、關和句子相反）")
         if allow_none and picked is not None and (bad := pattern_mismatch(picked, slots)) is not None:
             return Verdict(None, {}, latency, prompt_tokens, rejected=f"{choice}（{bad}）")
         return Verdict(choice, slots, latency, prompt_tokens)
@@ -339,6 +341,19 @@ def unrelated_word(query: str, recipe: RecipeBase, slots: Mapping[str, Any] | No
     dump = recipe.model_dump(exclude_none=True)
     text = json.dumps({k: dump.get(k) for k in ("id", "title", "summary", "match", "run", "answer", "steps")}, ensure_ascii=False).lower()
     return next((w for w in sorted(words) if w not in text), None)
+
+
+_OFF = re.compile(r"關(?:掉|閉|一下|起來|了)|停用|turn off|disable", re.IGNORECASE)
+_ON = re.compile(r"打開|開啟|開起來|啟用|turn on|enable", re.IGNORECASE)
+
+
+def opposite_switch(query: str, recipe: RecipeBase) -> bool:
+    """句子要關、選的 recipe 是打開（或反過來）：#225「把 wifi 關掉」判斷選了 network/wifi-on。看 recipe 的標題。"""
+    off_q, on_q = _OFF.search(query) is not None, _ON.search(query) is not None
+    if off_q == on_q:
+        return False
+    title = recipe.title
+    return bool(_ON.search(title)) and not _OFF.search(title) if off_q else bool(_OFF.search(title)) and not _ON.search(title)
 
 
 def pattern_mismatch(recipe: RecipeBase, slots: Mapping[str, Any]) -> str | None:
