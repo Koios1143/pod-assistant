@@ -1,0 +1,50 @@
+schema  = 1
+id      = "desktop/hyprland-config-errors"
+kind    = "command"
+title   = "Hyprland 設定檔有沒有錯"
+summary = "問 Hyprland 目前載入的設定有沒有錯誤（hyprctl configerrors），有的話列出錯誤訊息，唯讀"
+tags    = ["hyprland", "config", "diagnose"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+# 2026-12-08 #251：「hyprland 設定檔有沒有錯」被 hyprland 的快捷鍵設定位置接走，回了 bind 的寫法
+[match]
+examples = ["hyprland 設定檔是不是寫錯了", "hyprland 設定有錯誤嗎", "改完 hyprland.lua 檢查一下", "hyprland 畫面上方出現紅字錯誤", "check hyprland config errors"]
+keywords = ["hyprland", "設定", "錯誤", "寫錯", "configerrors", "紅字"]
+
+[requires]
+cmd = ["hyprctl", "python3"]
+pkg = ["hyprland", "python"]
+
+[run]
+argv = ["python3", "-c", '''
+import json, os, subprocess
+out = subprocess.run(["hyprctl", "configerrors", "-j"], capture_output=True, text=True).stdout
+try:
+    errs = [e.strip() for e in json.loads(out or "[]") if isinstance(e, str) and e.strip()]
+except ValueError:
+    errs = [l.strip() for l in out.splitlines() if l.strip()]
+conf = "~/.config/hypr/hyprland.lua" if os.path.exists(os.path.expanduser("~/.config/hypr/hyprland.lua")) else "~/.config/hypr/hyprland.conf"
+if not errs:
+    print("Hyprland 目前載入的設定沒有錯誤（%s）。" % conf)
+    print("剛改完還沒套用的話，存檔後 Hyprland 通常會自動重新載入；或執行 hyprctl reload 再問一次。")
+else:
+    print("Hyprland 回報 %d 個設定錯誤：" % len(errs))
+    for e in errs[:10]:
+        print("  " + e[:200])
+    print("錯誤訊息裡有行號；改完存檔再問一次。")
+'''] 
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+Hyprland 載入設定檔時遇到的錯誤會記下來（也會在畫面上方顯示紅色的錯誤列）；hyprctl configerrors 列出目前這次載入的錯誤，沒有錯就是空的。
+它檢查的是「已經載入」的設定：剛改完的檔案要先重新載入（存檔自動或 hyprctl reload）才看得到。"""
+alternatives = [
+  { tool = "hyprctl reload", when = "改完設定要馬上套用" },
+]
+see_also = ["archwiki:Hyprland"]

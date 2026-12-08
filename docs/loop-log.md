@@ -148,6 +148,18 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #251 Hyprland 設定有沒有錯（desktop/hyprland-config-errors）
+
+- 情境（dry-run 測試 daemon，18:37–18:45，寫進 routing.jsonl）：這個月用多少流量、聲音輸出換到耳機、最近裝的哪些是 AUR、hyprland 設定檔有沒有錯、可以刪什麼騰空間、zsh 跟 bash 差在哪。
+- 問題：
+  - 「hyprland 設定檔有沒有錯」被 hyprland 快捷鍵設定的 recipe 接走，回了 bind 的寫法。
+  - 「最近裝的東西有哪些是 AUR 的」列了全部最近的安裝，沒有只列 AUR（pacman -Qm）→ 待辦。
+  - 「zsh 跟 bash 差在哪」被 shell-info 接走，只說這台用哪個 shell，沒有比較 → 待辦。
+- 做了什麼：`recipes/desktop/hyprland-config-errors.toml`（唯讀）：`hyprctl configerrors -j`，沒錯就說沒有（並提醒剛改完要 reload 才看得到），有錯就列出（最多 10 條）。
+  例句一開始有「有沒有」「一直」：r032「有沒有裝 docker」的候選第三名變成這份、判斷改選 docker-status，r006 的 FTS 分數掉到門檻下（代價 12）；換掉例句後回到 7。
+- 驗證：pytest 1605 passed；eval route --judge 總代價 7；scratch ux 0（新增 f251-1、f251-2）。
+- 下一步：最近裝的 AUR 套件；兩個 shell 的比較交給知識層。
+
 ### 2026-12-08 #250 「為什麼開機要按兩次密碼」逐一查這台（system/login-prompts）
 
 - 情境（dry-run 測試 daemon，18:33–18:40，寫進 routing.jsonl）：這個月用多少流量、開 discord、音量調大一點、python 版本、Downloads 有沒有重複的檔案、為什麼開機要按兩次密碼。
