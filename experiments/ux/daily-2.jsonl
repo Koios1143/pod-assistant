@@ -89,5 +89,6 @@
 {"id": "d289", "query": "這台有沒有 swap", "intent": "fact", "expect": "memory-status", "note": "#156 之前走 tldr 的 swapon 範例"}
 {"id": "d290", "query": "swap 開了嗎", "intent": "fact", "expect": "memory-status", "note": "#156"}
 {"id": "d291", "query": "Downloads 裡最大的檔案", "intent": "fact", "expect": "recent-downloads", "note": "#157 之前回最新的；加 order 最大"}
-{"id": "d292", "query": "今天改過哪些檔案", "intent": "fact", "expect": "none", "note": "#157 看到的：模型 15 秒、說找不到 Git 庫"}
+{"id": "d292", "query": "今天改過哪些檔案", "intent": "fact", "expect": "files/recent-files", "note": "#157 模型 15 秒說找不到 Git 庫；#158 curated"}
 {"id": "d293", "query": "掛載了哪些磁碟", "intent": "fact", "expect": "none", "note": "#157 看到的：模型說根目錄的分割區掛在 /var/log（btrfs 子卷看錯）"}
+{"id": "d294", "query": "哪個資料夾最近有改過", "intent": "fact", "expect": "files/recent-files", "note": "#158 之前接到 recent-downloads"}

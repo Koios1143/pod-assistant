@@ -1,0 +1,38 @@
+schema  = 1
+id      = "files/recent-files"
+kind    = "command"
+title   = "今天改過哪些檔案"
+summary = "家目錄裡今天（午夜以後）改過的檔案：共幾個、集中在哪些資料夾、最近的 10 個（不看隱藏資料夾、node_modules 這類）"
+tags    = ["files", "recent", "find"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "今天改過哪些檔案",
+  "哪個資料夾最近有改過",
+  "我今天動過什麼檔案",
+  "最近修改的檔案在哪",
+  "files changed today",
+]
+keywords = ["改過", "修改", "動過", "最近", "今天", "檔案"]
+negative = ["最近下載的檔案", "最近裝了哪些套件"]
+
+# 2026-12-08 #158：模型 15 秒、說找不到 Git 庫。find -newermt 今天、略過隱藏資料夾與相依套件的目錄，約 0.2 秒
+[run]
+shell = '''list=$(find "$HOME" -xdev \( -path '*/.*' -o -name node_modules -o -name __pycache__ -o -name .venv -o -name venv -o -name target \) -prune -o -type f -newermt "$(date +%F)" -printf '%T@\t%TH:%TM\t%P\n' 2>/dev/null); if [ -z "$list" ]; then echo "今天（$(date +%m/%d) 午夜以後）家目錄裡沒有改過的檔案（不算隱藏資料夾）。"; exit 0; fi; n=$(printf '%s\n' "$list" | wc -l); echo "今天改過 $n 個檔案，集中在："; printf '%s\n' "$list" | awk -F'\t' '{split($3, p, "/"); d = (p[2] == "" ? "~" : "~/" p[1] (p[3] == "" ? "" : "/" p[2])); c[d]++} END {for (d in c) printf "%d\t%s\n", c[d], d}' | sort -rn | head -6 | awk -F'\t' '{printf "  %5d 個  %s\n", $1, $2}'; echo "最近的："; printf '%s\n' "$list" | sort -rn | head -10 | awk -F'\t' '{n = $3; if (length(n) > 60) n = "…" substr(n, length(n) - 58); printf "  %s  ~/%s\n", $2, n}' '''
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+find -newermt 日期：找修改時間比那個時間新的檔案（這裡是今天午夜）；-prune 跳過隱藏資料夾（設定、快取）與 node_modules 這類大量的相依套件目錄，
+不然會被程式自己寫的檔案淹沒。要看某個資料夾：find 資料夾 -newermt "1 hour ago" -type f。"""
+alternatives = [
+  { tool = "find ~/某資料夾 -mmin -60 -type f", when = "只看某個資料夾、最近一小時" },
+  { tool = "ls -lt 資料夾 | head", when = "看一個資料夾裡最新的幾個" },
+]
+see_also = ["man:find(1)"]
