@@ -148,6 +148,17 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #237 備份資料夾到外接硬碟（files/backup-to-drive）
+
+- 情境（#236 看到；dry-run 測試 daemon，17:45–17:55，寫進 routing.jsonl）：怎麼把 ~/notes 備份到外接硬碟、把文件資料夾備份到隨身碟。
+- 問題：模型說 ~/notes 不存在要先 mkdir，再把 tar 寫到家目錄——不是外接硬碟。
+- 做了什麼：`recipes/files/backup-to-drive.toml`：找 /run/media/$USER（udisks 掛載的地方）底下可寫的磁碟；沒有就說「插上、在檔案管理員裡打開一次之後再說一次」，
+  好幾個就列出來請使用者先退出不用的；剛好一個就 `rsync -a 來源/ 磁碟/備份/<名稱>/`（第二次只補新的、改過的，不刪）。confirm always。
+  在 scratchpad 模擬的掛載點上跑過（一個、兩個、沒有）。「文件資料夾」靠 #216 的 XDG 名稱對到 ~/Documents，提案寫「（Documents）」。
+  例句一開始有「~/notes」，r054「幫我寫一個每天備份 ~/notes 的 script」被直接採用（代價 10），改掉例句後回到 7。
+- 驗證：pytest 1599 passed；eval route --judge 總代價 7；scratch ux 0（新增 f237-1、f237-2）。
+- 下一步：繼續挑情境。
+
 ### 2026-12-08 #236 tldr 的按鍵範例變成回答，不再問「要填什麼」（importers/tldr.py）
 
 - 情境（dry-run 測試 daemon，17:41–17:50，寫進 routing.jsonl）：docker 怎麼用、vim 怎麼存檔離開、port 8080 被誰佔用、~/notes 備份到外接硬碟、截圖存在哪、鍵盤背光打開、less 裡面怎麼搜尋。
