@@ -226,3 +226,13 @@ def test_an_exchange_rate_query_defaults_to_new_taiwan_dollars():
     assert web.localize("美元對日圓匯率") == "美元對日圓匯率"
     assert web.localize("美元兌台幣匯率") == "美元兌台幣匯率"
     assert web.localize("linux kernel latest") == "linux kernel latest"
+
+
+def test_the_weather_place_skips_several_time_words():
+    import re
+    import tomllib
+    root = Path(__file__).resolve().parents[2]
+    pattern = tomllib.loads((root / "plugins/weather/plugin.toml").read_text())["tools"][0]["ground_pattern"]
+    for said, place in [("新竹這週末天氣如何", "新竹"), ("高雄今天晚上會下雨嗎", "高雄"), ("東京下週天氣", "東京"), ("台北明天會下雨嗎", "台北")]:
+        assert re.search(pattern, said)["value"] == place
+    assert re.search(pattern, "明天天氣如何") is None

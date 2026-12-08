@@ -192,6 +192,43 @@ WEB_TOOLS = ("web_search", "read_webpage")
 WEB_FAILED = "注意：這一句查網路都失敗了，沒有查到任何網路上的資料。不要寫版本號、日期、價格這類即時資訊，直說「Pod 這次查不到」，並說明原因（工具的錯誤訊息）。"
 
 
+# 問天氣：由程式先呼叫 weather 工具，不讓模型自己選（#217：「明天會下雨嗎」模型去 web_search，搜尋被擋就答查不到；
+# 有地點時查完天氣還多查一次網路，多 1.8 秒）。沒說地點、也沒有預設城市時，weather 工具的 grounded 會問地點
+WEATHER_QUESTION = re.compile(r"天氣|下雨|下雪|帶傘|雨傘|氣溫|颱風|會不會冷|會不會熱|幾度")
+_HARDWARE = re.compile(r"CPU|GPU|cpu|gpu|顯卡|獨顯|核顯|電池|硬碟|SSD|處理器|主機板|風扇|溫度感測|筆電|電腦")
+
+
+_ASKED_DAYS = {"週末": {5, 6}, "周末": {5, 6}, "星期六": {5}, "禮拜六": {5}, "週六": {5}, "星期日": {6}, "星期天": {6},
+               "禮拜天": {6}, "禮拜日": {6}, "週日": {6}}
+_NEXT_WEEK = re.compile(r"下(?:週|周|禮拜|星期)")
+_FORECAST_DAY = re.compile(r"^(?P<line>.*?(?P<m>\d+) 月 (?P<d>\d+) 日（星期(?P<w>[一二三四五六日])）：[^。\n]*)。", re.MULTILINE)
+
+
+def beyond_forecast(query: str, weather: str) -> str | None:
+    """問的日子（週末、星期六、下週）不在預報範圍裡時，Pod 自己說查不到（#217：星期二問「這週末」，4B 把星期四的預報說成週末，
+    工具結果裡寫了「預報只到星期四、要照實說」也一樣）。在範圍裡或沒問特定日子就是 None。"""
+    days = [(m["line"].strip(), "一二三四五六日".index(m["w"]), int(m["m"]), int(m["d"])) for m in _FORECAST_DAY.finditer(weather)]
+    if not days:
+        return None
+    asked = next((w for w in _ASKED_DAYS if w in query), None)
+    if asked is not None:
+        if any(wd in _ASKED_DAYS[asked] for _, wd, _, _ in days):
+            return None
+    elif _NEXT_WEEK.search(query):
+        # 預報最多三天：有跨過星期日才可能碰到下週
+        if any(b[1] < a[1] for a, b in zip(days, days[1:])):
+            return None
+        asked = "下週"
+    else:
+        return None
+    last = days[-1]
+    return f"天氣預報只查得到 {last[2]} 月 {last[3]} 日（星期{'一二三四五六日'[last[1]]}），{asked}的還查不到。最近的一天：{last[0]}。"
+
+
+def asks_weather(query: str) -> bool:
+    return WEATHER_QUESTION.search(query) is not None and _HARDWARE.search(query) is None
+
+
 TOP_WIKI_HIT = re.compile(r"\[1\] page: (?P<page>[^｜\n]+)｜section: (?P<section>[^\n]+)")
 
 
@@ -235,7 +272,7 @@ def drop_ungrounded_numbers(advice: Advice, evidence: str) -> Advice:
 
 def _found_nothing(trace: Sequence["ToolCall"]) -> bool:
     """沒有讀到任何內容：沒成功讀過 Wiki 章節、沒查過網路、沒讀過網頁、沒讀過 tldr（只做了搜尋清單或什麼都沒查）。"""
-    return not any(c.ok and c.name in ("read_section", "tldr", *WEB_TOOLS) for c in trace)
+    return not any(c.ok and c.name in ("read_section", "tldr", "weather", *WEB_TOOLS) for c in trace)
 
 
 def _only_failed_web(trace: Sequence["ToolCall"]) -> bool:
@@ -577,7 +614,23 @@ class Agent:
         done: set[tuple[str, str]] = set()
         wiki_hits = ""  # 最後一次 search_wiki 的結果：模型沒讀就收手時，由程式讀第一筆（#213）
         nudged = retried = False
-        for n in range(self.config.max_rounds):
+        rounds = self.config.max_rounds
+        if route != "local" and "weather" in self.toolbox.tools and asks_weather(query):
+            t0 = self.clock()
+            result = await self.toolbox.call("weather", json.dumps({"place": "未指定"}, ensure_ascii=False), asked)
+            trace.append(ToolCall("weather", "{}", len(result.text), (self.clock() - t0) * 1000, result.ok))
+            if result.ask:
+                return Advice(kind="answer", say=(Segment(tag="query", text=result.ask),), latency_ms=(self.clock() - start) * 1000,
+                              model=self.spec.name, route=route, tools=tuple(trace), needs=True)
+            call = {"id": "auto_weather", "type": "function", "function": {"name": "weather", "arguments": "{}"}}
+            msgs += [{"role": "assistant", "content": "", "tool_calls": [call]},
+                     {"role": "tool", "tool_call_id": "auto_weather", "content": _data("weather", result.text)}]
+            if result.ok and (note := beyond_forecast(query, result.text)):
+                return Advice(kind="answer", say=(Segment(tag="report", text=note),), latency_ms=(self.clock() - start) * 1000,
+                              model=self.spec.name, route=route, tools=tuple(trace))
+            if result.ok:
+                rounds = 0  # 天氣查到了就直接寫回答
+        for n in range(rounds):
             if self.clock() - start > self.config.tools_deadline or not self._fits_another_round(used, first=not trace):
                 break
             body = {

@@ -42,6 +42,10 @@ def main(argv: list[str]) -> int:
         parts = "；".join(f"{p} {desc(hours[t])} 降雨 {hours[t]['chanceofrain']}%" for p, t in PERIODS if t in hours)
         out.append(f"{labels.get(day, '')} {day.month} 月 {day.day} 日（星期{WEEKDAYS[day.weekday()]}）：{w['mintempC']}–{w['maxtempC']}°C，"
                    f"最高降雨機率 {rain}%。{parts}")
+    if days := data.get("weather", [])[:3]:
+        last = dt.date.fromisoformat(days[-1]["date"])
+        # #217：「新竹這週末天氣」（星期二問）模型把星期四的預報說成週末
+        out.append(f"預報只到 {last.month} 月 {last.day} 日（星期{WEEKDAYS[last.weekday()]}）；更後面的日子（例如週末、下週）這裡查不到，要照實說。")
     print("\n".join(out))
     return 0
 
