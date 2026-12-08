@@ -1,0 +1,61 @@
+schema  = 1
+id      = "files/find-by-name"
+kind    = "command"
+title   = "照檔名找檔案"
+summary = "在家目錄找檔名含某個字的檔案（可以限定類型，例如 pdf），列出最新的 15 個與總數；不看隱藏資料夾與相依套件的目錄"
+tags    = ["files", "find", "search"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "幫我找一個叫 report 的 pdf",
+  "找檔名有 hw3 的檔案",
+  "找出所有 mp4",
+  "我的 resume 放在哪",
+  "找一下 thesis 那個檔案",
+  "find files named invoice",
+]
+keywords = ["找", "檔名", "叫", "放在哪", "find", "檔案"]
+negative = ["最近下載的檔案", "今天改過哪些檔案", "家目錄裡最大的檔案", "設定檔在哪"]
+
+[slots.term]
+type     = "string"
+required = false
+pattern  = "[A-Za-z0-9._-]+"
+pattern_hint = "檔名裡的英文、數字"
+
+[slots.kind]
+type    = "enum"
+choices = ["pdf", "mp4", "mp3", "jpg", "png", "zip", "docx", "pptx", "xlsx", "txt", "md", "py", "mkv", "tar.gz"]
+
+# 2026-12-08 #168：「找檔名有 hw3 的檔案」兩次答案矛盾（找到 19 個／沒有）、「找出所有 mp4」答成 l-smash 套件。
+# 兩個 slot 都沒有時問；用具名參數（argv 的條件式沒有 else）
+[run]
+argv = ["sh", "-c", '''
+term=; kind=; for a in "$@"; do case "$a" in term=*) term=${a#term=};; kind=*) kind=${a#kind=};; esac; done
+[ -n "$term$kind" ] || { echo "要找什麼檔名？說檔名裡的字，或檔案類型（例如「找出所有 pdf」）。"; exit 0; }
+pat="*${term}*${kind:+.$kind}"
+list=$(find "$HOME" -xdev \( -path '*/.*' -o -name node_modules -o -name __pycache__ -o -name .venv -o -name venv -o -name target \) -prune -o -type f -iname "$pat" -printf '%T@\t%TY-%Tm-%Td\t%s\t%P\n' 2>/dev/null)
+n=$(printf '%s' "$list" | grep -c .)
+if [ -n "$term" ] && [ -n "$kind" ]; then what="檔名有「$term」的 .$kind 檔"; elif [ -n "$term" ]; then what="檔名有「$term」的檔案"; else what=" .$kind 檔"; fi
+if [ "$n" -eq 0 ]; then echo "家目錄裡沒有${what}（不算隱藏資料夾）。"; exit 0; fi
+echo "找到 $n 個${what}，最新的："
+printf '%s\n' "$list" | sort -rn | head -15 | awk -F'\t' '{s=$3; u="B"; if (s>=1073741824) {s/=1073741824; u="GB"} else if (s>=1048576) {s/=1048576; u="MB"} else if (s>=1024) {s/=1024; u="KB"};
+  p=$4; if (length(p) > 60) p = "…" substr(p, length(p) - 58); printf "  %s  %6.1f %-2s  ~/%s\n", $2, s, u, p}'
+''', "sh", { if = "term", argv = ["term={term}"] }, { if = "kind", argv = ["kind={kind}"] }]
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+find ~ -iname '*關鍵字*'：在家目錄底下找檔名含這個字的檔案，-iname 不分大小寫；-prune 跳過隱藏資料夾（設定、快取）與 node_modules 這類目錄。
+只想找檔名、而且常常要找的話，plocate 的 locate 關鍵字 更快（要先建索引）。"""
+alternatives = [
+  { tool = "find ~/某資料夾 -iname '*關鍵字*'", when = "只找某個資料夾" },
+  { tool = "locate 關鍵字", when = "裝了 plocate、要很快找整台電腦" },
+]
+see_also = ["man:find(1)"]

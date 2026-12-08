@@ -143,6 +143,15 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #168 照檔名找檔案（feat/find-by-name）
+
+- 情境：「找檔名有 hw3 的檔案」落到模型，兩次答案矛盾（找到 19 個／沒有）；「找出所有 mp4」答成 l-smash 套件；「幫我找一個叫 report 的 pdf」。
+- 做了什麼：新增 curated `files/find-by-name`（term：檔名裡的英文數字、kind：常見副檔名 enum，兩個都選填、都沒有時問）：
+  `find ~` 跳過隱藏資料夾與 node_modules／.venv／target 這類目錄，列總數與最新 15 個（日期、大小、路徑）。
+  `slots.from_sentence` 先填 enum，已經是 enum 選項的詞不再當成 string slot 的值（之前「叫 report 的 pdf」兩個英文詞 → term 沒填；「所有 mp4」→ term 也是 mp4）。
+- 驗證：pytest 1498 過；eval 代價 7；ux 回歸 0（加 4 句）；dry-run 四句都 Direct 且 slot 正確（12:43 的測試 daemon 寫進 routing.jsonl）。
+- 下一步：「找重複的檔案」「找空資料夾」仍落到模型；中文檔名（term 只收英文數字）要不要支援待看實際使用。
+
 ### 2026-12-08 #167 不知道就查網路（feat/knowledge-web-fallback；使用者要求）
 
 **使用者**：「web search 功能好像不太理想，如果問了一些隨意的問題，當模型發現自己沒有相關的知識的時候應該要去使用 web search 輔助理解這個 context」。
