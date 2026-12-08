@@ -19,7 +19,7 @@ import time
 import unicodedata
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Literal, Protocol
 
@@ -441,6 +441,47 @@ def drop_done_claims(advice: Advice) -> Advice:
     return replace(advice, say=kept)
 
 
+# 搜尋結果拼湊出的「X 於 <今天以後> 發布」（#173：「rust 最新版本是多少」→「1.100.1，於 2026 年 12 月 24 日發布」，那天 12/08）。
+# 只看說「已經發生」的子句（發布、推出…），「將於」「預計」這類講未來的不動；日期晚於今天的子句拿掉，其餘照舊
+_DATE = re.compile(r"(?P<y>20\d\d)\s*(?:年|[-/.])\s*(?P<m>\d{1,2})\s*(?:月|[-/.])\s*(?P<d>\d{1,2})")
+_PAST_EVENT = re.compile(r"發布|發佈|釋出|推出|上市|發表|上映|開播|更新|公布|公佈|宣布|宣佈")
+_FUTURE_WORD = re.compile(r"將|預計|預定|預期|即將|會在|會於|計畫|計劃|排定|預告")
+_CLAUSE = re.compile(r"[^，,；;。！!？?]+[，,；;。！!？?]?")
+
+
+def _future_past_event(clause: str, today: date) -> bool:
+    if not _PAST_EVENT.search(clause) or _FUTURE_WORD.search(clause):
+        return False
+    for m in _DATE.finditer(clause):
+        try:
+            if date(int(m["y"]), int(m["m"]), int(m["d"])) > today:
+                return True
+        except ValueError:
+            continue
+    return False
+
+
+def drop_future_events(advice: Advice, today: date) -> Advice:
+    """拿掉說某件事「已經在今天以後的日期發生」的子句；整段都是這種子句就拿掉整段。"""
+    say: list[Segment] = []
+    changed = False
+    for seg in advice.say:
+        clauses = _CLAUSE.findall(seg.text)
+        kept = [c for c in clauses if not _future_past_event(c, today)]
+        if len(kept) == len(clauses):
+            say.append(seg)
+            continue
+        changed = True
+        text = "".join(kept).strip()
+        if text:
+            if text[-1] in "，,；;":
+                text = text[:-1] + "。"
+            say.append(seg.model_copy(update={"text": text}))
+    if not changed or (not say and advice.command is None):
+        return advice
+    return replace(advice, say=tuple(say))
+
+
 class FallbackLeg:
     """daemon 用的 fallback：失敗時回 FallbackFailure，之後 retry_after 秒內不再呼叫（同 judge.JudgeLeg）。
 
@@ -491,7 +532,7 @@ class FallbackLeg:
         elif route == "chat" and looks_like_realtime(query):
             route = "knowledge"
         if route != "chat":
-            advice = drop_done_claims(await tools.advise(query, context, references, history, route))
+            advice = drop_future_events(drop_done_claims(await tools.advise(query, context, references, history, route)), date.today())
         else:
             # 閒聊不附參考：模型會把參考的 recipe（亮度的快捷鍵）說成自己做了（「螢幕亮度已調高 5%」，#48）
             advice = replace(await asyncio.to_thread(self.model.advise, query, context, (), history), route="chat")
