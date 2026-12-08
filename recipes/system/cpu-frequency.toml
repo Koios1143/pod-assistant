@@ -1,0 +1,41 @@
+schema  = 1
+id      = "system/cpu-frequency"
+kind    = "command"
+title   = "CPU 現在跑多快（時脈）"
+summary = "CPU 各核心現在的時脈（平均、最高、最低）、最高可以到多少、目前的調速策略（governor），讀 /proc 與 /sys，唯讀"
+tags    = ["cpu", "status", "hardware"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+# 2026-12-08 #248：「cpu 現在跑多快」模型說沒有工具可以讀頻率（/proc/cpuinfo、/sys/…/cpufreq 都讀得到）
+[match]
+examples = ["cpu 現在跑多快", "處理器現在幾 GHz", "CPU 時脈多少", "cpu 有沒有降頻", "what is my cpu frequency right now"]
+keywords = ["cpu", "時脈", "GHz", "MHz", "頻率", "降頻", "governor"]
+
+[run]
+argv = ["sh", "-c", '''
+mhz=$(awk -F: '/^cpu MHz/ {print $2}' /proc/cpuinfo)
+[ -n "$mhz" ] || { echo "讀不到 CPU 時脈（/proc/cpuinfo 沒有 cpu MHz）。"; exit 0; }
+printf '%s\n' "$mhz" | awk '{s+=$1; if (NR==1||$1>mx) mx=$1; if (NR==1||$1<mn) mn=$1} END {printf "現在：平均 %.2f GHz（%d 個執行緒，最低 %.2f、最高 %.2f GHz）\n", s/NR/1000, NR, mn/1000, mx/1000}'
+d=/sys/devices/system/cpu/cpu0/cpufreq
+max=$(cat $d/cpuinfo_max_freq 2>/dev/null); gov=$(cat $d/scaling_governor 2>/dev/null); epp=$(cat $d/energy_performance_preference 2>/dev/null)
+[ -n "$max" ] && awk -v m="$max" 'BEGIN {printf "最高可以到 %.1f GHz\n", m/1000000}'
+[ -n "$gov" ] && echo "調速策略：$gov${epp:+（偏好：$epp）}"
+echo "閒著時時脈低是正常的（省電），有工作才會拉高；一直卡在低時脈又很燙才是降頻。"
+'''] 
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+現代 CPU 會依負載隨時調整時脈：閒著時降到 1 GHz 以下省電，忙時拉到最高（Turbo）。/proc/cpuinfo 的 cpu MHz 是每個執行緒當下的時脈。
+governor 是 Linux 的調速策略：powersave（Intel 預設，配合 EPP 偏好自己調，不代表一直跑最慢）、performance（偏向高時脈）。
+溫度太高時 CPU 會自己降頻保護（thermal throttling），可以搭配「溫度多少」一起看。"""
+alternatives = [
+  { tool = "watch -n1 \"grep MHz /proc/cpuinfo\"", when = "想看時脈隨負載變化" },
+  { tool = "powerprofilesctl", when = "切換省電／效能模式（有裝 power-profiles-daemon 的話）" },
+]
+see_also = ["archwiki:CPU frequency scaling"]

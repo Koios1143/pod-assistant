@@ -148,6 +148,16 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #249 CPU 現在的時脈；顯卡驅動附版本（system/cpu-frequency、fact/gpu）
+
+- 情境（#248 看到）：「cpu 現在跑多快」模型說沒有工具能讀頻率；「顯卡驅動版本」只回 i915、nvidia，沒有版本號。
+- 做了什麼：
+  - `recipes/system/cpu-frequency.toml`（唯讀）：/proc/cpuinfo 的每個執行緒時脈 → 平均、最低、最高；cpufreq 的最高時脈、governor 與 EPP 偏好；
+    一句說明閒著時脈低是正常的、又燙又低才是降頻。這台：平均 2.41 GHz（20 執行緒）、最高可到 4.7、powersave／balance_performance。
+  - fact/gpu 最後加上 NVIDIA 驅動版本（/sys/module/nvidia/version，不會叫醒獨顯）與 Mesa 版本、核心版本；加例句「顯卡驅動版本」。
+- 驗證：pytest 1605 passed；eval route --judge 總代價 7；scratch ux 0（新增 f249-1、f249-2）。
+- 下一步：繼續挑情境。
+
 ### 2026-12-08 #248 「幫我記一下明天要繳電費」設成提醒，不再假裝記了（reminders）
 
 - 情境（dry-run 測試 daemon，18:26–18:30，寫進 routing.jsonl）：這個月用了多少流量、幫我記一下明天要繳電費、顯卡驅動版本、cpu 現在跑多快、開機要多久、ssh config 在哪。
