@@ -1,0 +1,53 @@
+schema  = 1
+id      = "convert/latest-download-image"
+kind    = "command"
+title   = "下載資料夾裡最新的圖片轉檔"
+summary = "把下載資料夾裡最新的一張圖片轉成 JPG、PNG 或 WebP，存在原檔旁邊（原檔不動）"
+tags    = ["image", "convert", "downloads", "jpg"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+# 2026-12-09 #320：「把下載資料夾裡最新的圖片轉成 jpg」交給模型，find 的 -o 沒加括號（-printf 只套到最後一個條件）、
+# 輸出成 x.png.jpg、用 ImageMagick 6 的 convert，9.6 秒。
+[match]
+examples = [
+  "把下載資料夾裡最新的圖片轉成 jpg",
+  "剛下載的圖片轉成 png",
+  "最新下載的那張圖轉 jpg",
+  "下載的 webp 轉成 jpg",
+  "convert the latest downloaded image to jpg",
+]
+keywords = ["下載", "最新", "剛下載", "webp", "jpg", "png", "轉檔"]
+
+[requires]
+cmd = ["magick", "find"]
+pkg = ["imagemagick", "findutils"]
+
+[slots.format]
+type    = "enum"
+choices = ["jpg", "png", "webp"]
+default = "jpg"
+
+[run]
+shell = '''
+d=$(xdg-user-dir DOWNLOAD 2>/dev/null); [ -d "$d" ] || d="$HOME/Downloads"
+f=$(find "$d" -maxdepth 1 -type f \( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.webp' -o -iname '*.avif' -o -iname '*.heic' -o -iname '*.gif' -o -iname '*.bmp' \) -printf '%T@\t%p\n' | sort -rn | head -1 | cut -f2-)
+[ -n "$f" ] || { echo "$d 裡沒有圖片。" >&2; exit 3; }
+ext=$(printf %s "${f##*.}" | tr A-Z a-z); [ "$ext" = jpeg ] && ext=jpg
+[ "$ext" = {format} ] && { echo "最新的圖片 $(basename "$f") 已經是 {format} 了。"; exit 0; }
+out="${f%.*}.{format}"; n=1
+while [ -e "$out" ]; do out="${f%.*}-$n.{format}"; n=$((n + 1)); done
+magick "$f[0]" -background white -flatten -quality 90 "$out" && echo "$(basename "$f") → $(basename "$out")（在 $d，原檔沒動）"
+'''
+
+[risk]
+level = "write"
+
+[explain]
+concept = """
+找下載資料夾（xdg-user-dir DOWNLOAD）第一層裡修改時間最新的圖片，用 ImageMagick 轉成指定格式，存成同名、副檔名不同的新檔；
+同名的檔案已經存在就加 -1、-2，不覆蓋。轉成 JPG 時透明的地方鋪白色（JPG 不支援透明）；GIF 只取第一格。"""
+args = { "-printf '%T@\\t%p\\n'" = "印出修改時間（秒）和路徑，排序後取最新的", "[0]" = "只取第一格（GIF、多頁的檔案）", "-flatten" = "壓平圖層，配合 -background white 讓透明處變白", "-quality 90" = "JPG／WebP 的品質" }
+see_also = ["man:magick(1)", "tldr:magick"]

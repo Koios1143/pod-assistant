@@ -1,3 +1,5 @@
 {"id": "d01", "query": "幫我查 hyprland 怎麼設定螢幕縮放", "intent": "do", "expect": "display/monitor-scale-set", "note": "#318 前：display/monitors 只回「縮放 1」"}
 {"id": "d02", "query": "螢幕縮放改成 1.25", "intent": "do", "expect": "display/monitor-scale-set", "note": "#318：enum 選項 1 包含在 1.25 裡，原本兩個都算、不猜"}
 {"id": "d03", "query": "螢幕縮放是多少", "intent": "fact", "expect": "display/monitors"}
+{"id": "d04", "query": "把下載資料夾裡最新的圖片轉成 jpg", "intent": "do", "expect": "convert/latest-download-image", "note": "#321 前：模型的 find 少括號、輸出 x.png.jpg、IM6 convert，9.6 秒"}
+{"id": "d05", "query": "剛下載的圖片轉成 png", "intent": "do", "expect": "convert/latest-download-image"}
