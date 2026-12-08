@@ -129,7 +129,16 @@ _TIME_PART = (r"(?:(?:現在|目前)?\s*(?:幾點(?:幾分)?了?|幾點鐘|什�
 TIME_QUESTION = re.compile(rf"{_TIME_PART}(?:\s*[，,、]?\s*(?:又|而且|然後)?\s*{_TIME_PART})*\s*[？?]?")
 
 
+# 「今天是第幾週」（#243：交給模型 6.9 秒）：ISO 週（週一開始）
+WEEK_QUESTION = re.compile(r"(?:今天|現在|這週)?\s*(?:是)?\s*(?:今年)?\s*(?:的)?\s*第\s*幾\s*(?:週|周|個禮拜|個星期)[？?]?")
+
+
 def time_answer(text: str, now: datetime) -> str | None:
+    if WEEK_QUESTION.fullmatch(text.strip()):
+        year, week, _ = now.isocalendar()
+        monday = now - timedelta(days=now.weekday())
+        sunday = monday + timedelta(days=6)
+        return f"今天是 {year} 年第 {week} 週（ISO 週，{monday:%m/%d}（一）到 {sunday:%m/%d}（日））。"
     if TIME_QUESTION.fullmatch(text.strip()) is None:
         return None
     return f"現在是 {now.year} 年 {now.month} 月 {now.day} 日（星期{WEEKDAYS[now.weekday()]}）{now:%H:%M}。"

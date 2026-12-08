@@ -325,7 +325,9 @@ def without_trailing_offer(advice: Advice) -> Advice:
     if advice.kind == "chat" or len(advice.say) < 2:
         return advice
     last = advice.say[-1]
-    offer = (last.tag == "query" and OFFER.search(last.text.strip())) or (
+    # 最後一個子句也看（#243：「這筆匯率是根據 …的資料，是否需要進一步確認其他來源？」）
+    tail = re.split(r"[，,；;]", last.text.strip())[-1].strip()
+    offer = (last.tag == "query" and (OFFER.search(last.text.strip()) or OFFER.search(tail))) or (
         last.tag == "proposal" and advice.command is None and OFFER_HELP.search(last.text.strip()))
     if not offer:
         return advice

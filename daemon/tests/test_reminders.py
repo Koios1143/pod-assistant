@@ -161,3 +161,10 @@ def test_asking_for_the_days_plan_is_an_agenda_question():
     from pod_assistant import reminders as r
     assert r.wants_agenda("我今天要做什麼") and r.wants_agenda("我的行事曆") and r.wants_agenda("今天有什麼行程")
     assert not r.wants_agenda("提醒我等一下要做什麼") and not r.wants_agenda("我今天要做什麼報告")
+
+
+def test_the_week_number_is_answered_without_the_model():
+    from datetime import datetime
+    from pod_assistant import reminders as r
+    assert r.time_answer("今天是第幾週", datetime(2026, 12, 8, 18, 0)) == "今天是 2026 年第 50 週（ISO 週，12/07（一）到 12/13（日））。"
+    assert r.time_answer("這週是今年的第幾週", datetime(2026, 12, 8, 18, 0)).startswith("今天是 2026 年第 50 週")

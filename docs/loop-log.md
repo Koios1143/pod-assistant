@@ -148,6 +148,18 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #243 句尾的「是否需要…」拿掉；「今天是第幾週」直接答（feat/offer-tail）
+
+- 情境（dry-run 測試 daemon，18:08–18:15，寫進 routing.jsonl）：1 美元等於多少台幣、100 公里幾英里、產生一個密碼、我的 uuid、今天是第幾週、翻譯 hello world。
+- 問題：
+  - 匯率回答後面多一段 query「這筆匯率是根據 …的資料，是否需要進一步確認其他來源…？」——OFFER 只看句首，這句的「是否需要」在後面的子句。
+  - 「今天是第幾週」交給模型 6.9 秒（答對了，但 Pod 自己就知道）。
+  - 「幫我產生一個密碼」提案 `openssl rand -hex 16`（帶一條警告；之後可以做成 curated：產生後放剪貼簿）。
+- 做了什麼：`without_trailing_offer` 也看最後一段 query 的最後一個子句；`reminders.WEEK_QUESTION`：「今天是第幾週」「這週是今年的第幾週」
+  →「今天是 2026 年第 50 週（ISO 週，12/07（一）到 12/13（日））」，0.0 秒。
+- 驗證：pytest 1603 passed；eval route --judge 總代價 7；scratch ux 0。
+- 下一步：產生密碼的 curated recipe。
+
 ### 2026-12-08 #242 看記下來的連結（files/show-links）
 
 - 情境（dry-run 測試 daemon，18:05–18:10，寫進 routing.jsonl）：我的連結清單、port 3000 的程式、幫我開 obs、最近有什麼錯誤訊息、這週打了多少字、解釋 chmod 755。
