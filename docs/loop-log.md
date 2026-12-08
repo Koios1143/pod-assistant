@@ -148,6 +148,15 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #267 句子裡的網址直接讀
+
+- 情境（測試 daemon 19:53–19:56）：「讀一下 https://archlinux.org」「幫我整理 https://wiki.hyprland.org/Configuring/Binds/ 的重點」。
+- 原本：第一句 search_wiki＋web_search，沒讀那一頁。做了：`agent.wants_page`（網址＋讀／整理／重點／內容…，不是要截圖）→ 預先呼叫 read_webpage；
+  web.py 的 HTTP 404／410 說成「網址上沒有這一頁（可能搬家）」，不再是「連線失敗」（模型原本說「目前無法訪問」）。
+- 結果：archlinux.org 7.7 秒，摘要＋PHP 安全公告用 alert 段落（好）；用詞「分發版」「包管理倉」不是台灣用語（OpenCC 不轉，記下）。
+- 驗證：pytest 1624；eval 7；ux 0。
+- 下一步：manim 短片；回答裡的大陸用語（發行版、套件庫）。
+
 ### 2026-12-08 #266 圖片卡片：網頁截圖與維基百科的圖
 
 - 情境（測試 daemon 19:46–19:58，dry-run）：「柴犬長什麼樣子」「給我看台北 101 的照片」「幫我看一下 https://archlinux.org 長怎樣」「讀一下 https://archlinux.org」（experiments/ux/images.jsonl）。
