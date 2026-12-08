@@ -197,6 +197,9 @@ def test_taiwan_text_keeps_line_breaks_and_taiwanese_words():
     ("殭屍進程未被父進程回收", "殭屍行程未被父行程回收"),
     ("檢查當前流量與連線程式", "檢查當前流量與連線程式"),
     ("多线程程序", "多執行緒程式"),
+    ("以扩展可用的内存空间", "以擴充可用的記憶體空間"),  # #174
+    ("全局快捷键", "全域快捷鍵"),
+    ("安装浏览器扩展", "安裝瀏覽器擴充套件"),
 ])
 def test_mainland_terms_s2twp_misses(text, taiwan):
     assert enrich.taiwan_text(text) == taiwan

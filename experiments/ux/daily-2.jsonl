@@ -129,3 +129,7 @@
 {"id": "d329", "query": "rust 最新版本是多少", "intent": "realtime", "expect": "none", "note": "#172：網路回答說 1.100.1「於 2026 年 12 月 24 日發布」，日期在今天之後"}
 {"id": "d330", "query": "hyprland 最新版是哪一版", "intent": "realtime", "expect": "none", "note": "#173：查網路，0.57.2"}
 {"id": "d331", "query": "下一次 steam 特賣是什麼時候", "intent": "realtime", "expect": "none", "note": "#173：未來的日期不該被拿掉；提案「確認客戶端已更新以確保最佳購物體驗」是廢話"}
+{"id": "d332", "query": "為什麼 linux 要用 swap", "intent": "knowledge", "expect": "none", "note": "#174：補充說明標成 proposal；「以擴充套件可用的虛擬記憶體」"}
+{"id": "d333", "query": "wayland 跟 x11 差在哪", "intent": "knowledge", "expect": "none", "note": "#174：比較標成 proposal；「全域性快捷鍵」"}
+{"id": "d334", "query": "nvidia 最新的顯卡是哪張", "intent": "realtime", "expect": "none", "note": "#174 時被本機 GPU recipe 接走，回了這台的顯卡"}
+{"id": "d335", "query": "什麼是 btrfs", "intent": "knowledge", "expect": "none", "note": "#174 正常"}
