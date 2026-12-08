@@ -191,6 +191,8 @@ VISUAL_SCHEMA: dict[str, Any] = {"anyOf": [
     _obj(type={"const": "table"}, title=_S, header=_arr(_S, 2, 5), rows=_arr(_arr({"type": "string", "maxLength": 60}, 2, 5), 1, 12)),
     _obj(type={"const": "timeline"}, title=_S, events=_arr(_obj(when=_S, what=_L), 2, 8)),
     _obj(type={"const": "tree"}, title=_S, nodes=_arr(_obj(id=_S, label=_S, parent={"type": "string", "maxLength": 40}), 2, 15)),
+    _obj(type={"const": "chart"}, title=_S, style={"enum": ["bar", "line"]}, unit={"type": "string", "maxLength": 12}, labels=_arr(_S, 2, 24),
+         series=_arr(_obj(name=_S, values=_arr({"type": "number"}, 2, 24)), 1, 3)),
 ]}
 
 
@@ -511,6 +513,7 @@ card 的 type 選最合適的一種：
 - table：多筆資料、多個欄位
 - timeline：依時間發生的事
 - tree：階層或樹狀結構（根的 parent 是空字串）
+- chart：幾個數字的比較（style bar）或隨時間的變化（style line），labels 是每個數字的名稱或時間；數字只能用上面資料裡出現的，沒有就不要畫
 卡片只放正確、和資料一致的內容；字要短：標籤幾個字，說明一句。只輸出 JSON。"""
 
 

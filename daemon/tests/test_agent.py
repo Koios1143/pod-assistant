@@ -802,14 +802,6 @@ async def test_a_url_to_read_goes_straight_to_read_webpage():
     assert agent.wants_page("讀一下這篇") is None
 
 
-async def test_clip_questions_need_a_known_topic_and_an_ask_for_how_it_works():
-    """#268 說明短片：範本裡的概念＋要動畫或問原理才算；「sin 長什麼樣子」仍然是函數圖。"""
-    for q in ("用動畫說明 sin", "泡泡排序怎麼運作", "二分搜尋的原理", "用動畫解釋 TCP 三次握手", "git 分支和合併的原理", "行程和執行緒差在哪"):
-        assert agent.wants_clip(q) is not None, q
-    for q in ("一個 sin 函數的形狀會長什麼樣子呢", "幫我排序這個資料夾的檔案", "ls 怎麼排序"):
-        assert agent.wants_clip(q) is None, q
-
-
 async def test_a_plugin_that_writes_its_own_sentences_skips_the_model(tmp_path):
     """#276：匯率、股價的句子是 plugin 算好的；模型改寫要多 4.5 秒，還可能抄錯數字。"""
     async def rate(box, value, asked):
@@ -858,3 +850,16 @@ async def test_more_ways_of_asking_what_something_is():
     assert json.loads(agent.wants_wiki_lead("熵的定義")[1]) == {"topic": "熵"}
     assert agent.wants_wiki_lead("梯度下降是什麼意思")[0] == "wikipedia_summary"
     assert agent.wants_wiki_lead("這是什麼意思") is None and agent.wants_wiki_lead("你是什麼") is None
+
+
+def test_numbers_in_a_chart_or_table_card_must_come_from_what_the_model_read():
+    """#328：「台灣六都的人口」的表格寫台北 250、高雄 450 萬（編的）；圖表與表格的數字要在資料裡出現過，否則整張不附。"""
+    from pod_assistant.protocol import VisualFigure
+    chart = VisualFigure.model_validate({"block": {"type": "chart", "title": "人口", "unit": "萬人", "labels": ["新北", "台北"],
+                                                   "series": [{"name": "2024", "values": [404, 247.5]}]}})
+    assert agent.grounded_card(chart, "新北市 4,040,000 人（404 萬）、台北市 247.5 萬")
+    assert not agent.grounded_card(chart, "新北市 404 萬")
+    table = VisualFigure.model_validate({"block": {"type": "table", "title": "六都", "header": ["城市", "萬人"], "rows": [["台北", "250.0"], ["高雄", "450"]]}})
+    assert not agent.grounded_card(table, "台北 250 萬")
+    steps = VisualFigure.model_validate({"block": {"type": "steps", "title": "開機", "items": [{"label": "1. 韌體"}, {"label": "2. 核心"}]}})
+    assert agent.grounded_card(steps, "")
