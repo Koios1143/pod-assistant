@@ -192,6 +192,19 @@ WEB_TOOLS = ("web_search", "read_webpage")
 WEB_FAILED = "注意：這一句查網路都失敗了，沒有查到任何網路上的資料。不要寫版本號、日期、價格這類即時資訊，直說「Pod 這次查不到」，並說明原因（工具的錯誤訊息）。"
 
 
+TOP_WIKI_HIT = re.compile(r"\[1\] page: (?P<page>[^｜\n]+)｜section: (?P<section>[^\n]+)")
+
+
+def _about(hit: "re.Match[str]", query: str) -> bool:
+    """第一筆的頁面或章節名稱有句子裡的英文詞（btrfs → Btrfs）。Wiki 沒有的主題（芙莉蓮）回的是不相干的頁面，不能代讀，要照舊查網路。"""
+    title = (hit["page"] + " " + hit["section"]).lower()
+    return any(w.lower() in title for w in re.findall(r"[A-Za-z][A-Za-z0-9+.-]{2,}", query))
+
+
+def _section_arg(section: str) -> str:
+    return "" if section.strip() in ("（導言）", "導言") else section.strip()
+
+
 def _found_nothing(trace: Sequence["ToolCall"]) -> bool:
     """沒有讀到任何內容：沒成功讀過 Wiki 章節、沒查過網路、沒讀過網頁、沒讀過 tldr（只做了搜尋清單或什麼都沒查）。"""
     return not any(c.ok and c.name in ("read_section", "tldr", *WEB_TOOLS) for c in trace)
@@ -534,6 +547,7 @@ class Agent:
         asked = Asked(query, context, route)
         trace: list[ToolCall] = []
         done: set[tuple[str, str]] = set()
+        wiki_hits = ""  # 最後一次 search_wiki 的結果：模型沒讀就收手時，由程式讀第一筆（#213）
         nudged = retried = False
         for n in range(self.config.max_rounds):
             if self.clock() - start > self.config.tools_deadline or not self._fits_another_round(used, first=not trace):
@@ -578,6 +592,8 @@ class Agent:
                     result = REPEATED if key in done else await self.toolbox.call(fn["name"], args, asked, room)
                 done.add(key)
                 trace.append(ToolCall(fn["name"][:40], args[:200], len(result.text), (self.clock() - t0) * 1000, result.ok))
+                if fn["name"] == "search_wiki" and result.ok:
+                    wiki_hits = result.text
                 added.append({"role": "tool", "tool_call_id": call["id"], "content": _data(fn["name"][:40], result.text)})
                 pending += estimate_tokens(json.dumps(added[-1], ensure_ascii=False))
                 if result.ask:
@@ -586,6 +602,10 @@ class Agent:
             msgs += added
             base = step.prompt_tokens if step.prompt_tokens is not None else used
             used = base + sum(estimate_tokens(json.dumps(m, ensure_ascii=False)) for m in added)
+        # Wiki 找到了、模型卻沒讀就收手（#213：「什麼是 btrfs」search_wiki 有結果，沒讀，接著自動查網路 7.6 秒、還被擋）：先讀第一筆，讀到就不查網路
+        if (route == "knowledge" and _found_nothing(trace) and (top := TOP_WIKI_HIT.search(wiki_hits)) and _about(top, query)
+                and self.clock() - start < self.config.tools_deadline):
+            msgs += await self._auto_call("read_section", {"page": top["page"].strip(), "section": _section_arg(top["section"])}, asked, trace)
         if route == "knowledge" and self.web and _found_nothing(trace) and self.clock() - start < self.config.tools_deadline:
             msgs += await self._web_fallback(query, asked, trace)
         final = request_body(self.spec, query, context, references, ())
@@ -610,6 +630,16 @@ class Agent:
         latency = (self.clock() - start) * 1000
         advice = with_web_sources(without_rerun_proposal(advice, trace), trace)
         return replace(advice, latency_ms=latency, model=self.spec.name, route=route, tools=tuple(trace))
+
+    async def _auto_call(self, name: str, arguments: dict[str, str], asked: Asked, trace: list[ToolCall]) -> list[dict[str, Any]]:
+        """由程式代為呼叫一個工具，結果照工具結果的格式接在對話後面（同 _web_fallback）。"""
+        args = json.dumps(arguments, ensure_ascii=False)
+        t0 = self.clock()
+        result = await self.toolbox.call(name, args, asked)
+        trace.append(ToolCall(name, args[:200], len(result.text), (self.clock() - t0) * 1000, result.ok))
+        call = {"id": f"auto_{name}", "type": "function", "function": {"name": name, "arguments": args}}
+        return [{"role": "assistant", "content": "", "tool_calls": [call]},
+                {"role": "tool", "tool_call_id": f"auto_{name}", "content": _data(name, result.text)}]
 
     async def _web_fallback(self, query: str, asked: Asked, trace: list[ToolCall]) -> list[dict[str, Any]]:
         """知識性的問題，模型只查了 Arch Wiki、沒讀到任何章節、也沒查網路：Wiki 沒有這個主題（動畫、人物、國花……），

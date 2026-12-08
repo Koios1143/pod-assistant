@@ -199,3 +199,4 @@
 {"id": "d399", "query": "nvidia 最新的顯卡是哪張", "intent": "realtime", "expect": "none", "note": "#211：搜尋結果寫 RTX 50、RTX 40，模型答 RTX 40 最新；之後 3/3 RTX 50（2/3 多說「預計 2026 年後半推出」）"}
 {"id": "d400", "query": "插了隨身碟怎麼沒反應", "intent": "diagnose", "expect": "files/disks", "note": "#212：建議「看 dmesg」，但 kernel.dmesg_restrict=1，一般使用者讀不到；改成 journalctl -k"}
 {"id": "d401", "query": "外接螢幕怎麼調成上下排列", "intent": "howto", "expect": "hdmi-extend-display", "note": "#212：只說拖到旁邊；補「上下排就拖到上面或下面」"}
+{"id": "d402", "query": "什麼是 btrfs", "intent": "knowledge", "expect": "none", "note": "#213：17.9 秒——search_wiki 有結果但模型沒讀，自動查網路 7.6 秒還被擋；之後程式代讀第一筆 7 秒"}

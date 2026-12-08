@@ -635,3 +635,12 @@ async def test_no_extra_web_search_when_something_was_read(tmp_path):
     a.toolbox.tldr_roots = (tmp_path / "pages.zh_TW", tmp_path / "pages.en")
     await fb.FallbackLeg(fb.HttpModel(transport=script), tools=a).ask("envycontrol 是什麼", {}, [])
     assert seen == []
+
+
+async def test_the_top_wiki_hit_is_parsed_for_the_auto_read():
+    """#213：search_wiki 有結果、模型沒讀就收手時，程式讀第一筆，不去查網路。"""
+    text = "[1] page: Btrfs｜section: （導言）\n    Btrfs is a modern copy on write filesystem\n[2] page: Snapper｜section: Configuration\n    ..."
+    top = agent.TOP_WIKI_HIT.search(text)
+    assert top["page"] == "Btrfs" and agent._section_arg(top["section"]) == ""
+    assert agent.TOP_WIKI_HIT.search("Arch Wiki 裡沒有找到相關的章節") is None
+    assert agent._about(top, "什麼是 btrfs") and not agent._about(top, "葬送的芙莉蓮是什麼")
