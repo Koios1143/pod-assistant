@@ -22,7 +22,8 @@ INK = "#ece6da"  # ui/Theme.qml 的 selInk：對話框的深色底上看得清�
 STYLE = "v2-transparent"  # 畫法改了就換：快取的圖檔名包含它，舊的（白底）不會再被用到
 # $$…$$ 與 \[…\]：單獨一行；$…$ 與 \(…\)：行內。行內的 $ 不能貼著空白（「$5 和 $10」是錢，不是公式），也不能只有數字
 FORMULA = re.compile(r"\$\$(?P<d1>[^$]+?)\$\$|\\\[(?P<d2>.+?)\\\]|\\\((?P<i1>.+?)\\\)|(?<![\w$])\$(?P<i2>[^\s$](?:[^$\n]*[^\s$])?)\$(?![\w$])|(?<![\w$])\$ (?P<sp>[^$\n]+?) ?\$(?![\w$])", re.S)
-_TEXISH = re.compile(r"[\\^_{}=]")
+_TEXISH = re.compile(r"[\\^_{}=()\[\],<>+*/|]")
+_CJK_OUTSIDE_TEXT = re.compile(r"[\u4e00-\u9fff]")
 _ONLY_NUMBER = re.compile(r"[\d.,\s]+")
 _lock = threading.Lock()  # matplotlib 不是 thread-safe
 
@@ -35,7 +36,8 @@ def formulas(text: str) -> list[tuple[str, str, bool]]:
         # 模型常寫成「$ D_{KL} $」（#284，貼著空白）：有空白時要有 TeX 的符號才算，「$5 和 $10」仍然不算
         if m["i2"] is None and m["sp"] is not None:
             tex = m["sp"]
-            if not _TEXISH.search(tex):
+            # 有 TeX 或數學符號、而且 \text{} 以外沒有中文才算（「$ 120 和 $ 80」有「和」，是錢）
+            if not _TEXISH.search(tex) or _CJK_OUTSIDE_TEXT.search(re.sub(r"\\text\{[^}]*\}", "", tex)):
                 continue
         if tex and not _ONLY_NUMBER.fullmatch(tex):
             out.append((m[0], tex.strip(), bool(m["d1"] or m["d2"])))

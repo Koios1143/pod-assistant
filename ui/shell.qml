@@ -201,12 +201,23 @@ Scope {
             if (root.shown < root.current.text.length) {
                 root.playTypeSound(root.current.text[root.shown]);
                 // Command output (several lines) types four characters a tick: one at a time took ~8 s for a status report.
-                root.shown = Math.min(root.current.text.length, root.shown + (root.current.text.indexOf("\n") >= 0 ? 4 : 1));
+                root.shown = root.skipFormulas(Math.min(root.current.text.length, root.shown + (root.current.text.indexOf("\n") >= 0 ? 4 : 1)));
             }
             if (root.shown >= root.current.text.length) root.segmentDone();
         }
     }
     onShownChanged: if (phase === "typing" && lineDone) segmentDone()
+    // A formula appears whole (#289): typing into it would show raw TeX ("$ D_{\\text{KL}}(P \\parallel") until its last
+    // character, then swap to the picture. When the next stop falls inside a rendered formula, jump to its end.
+    function skipFormulas(next) {
+        const math = current && current.math ? current.math : {};
+        const text = current ? current.text : "";
+        for (const k of Object.keys(math)) {
+            for (let i = text.indexOf(k); i >= 0; i = text.indexOf(k, i + 1))
+                if (i < next && next < i + k.length) next = i + k.length;
+        }
+        return next;
+    }
 
     Timer {
         id: focusTimer
