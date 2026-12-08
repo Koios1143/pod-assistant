@@ -350,6 +350,8 @@ QML 把 `eyeLight_material.emissiveFactor` 綁到同一個節點。
   待命的 Pod 左邊有一個小標籤：「處理中」（外框、方塊轉動）→「報告就緒」／「等你選擇」（實心 accent，慢慢呼吸）／「警告待讀」（alert 色），
   Pod 自己也停在 report／alert 的動作。不發通知、不閃爍（支柱 6）。叫出來時從停下的地方接著打字
 - away → active：Super + /（IPC `summon`）、點對話框或 Pod。不透明度恢復，鍵盤回到對話框
+- 游標在 Pod 或它叫出的卡片上也算在 Pod 這邊（2026-12-08 #313，使用者要求）：Hyprland 的焦點跟著滑鼠，游標從對話框移過去時會經過空隙、
+  被底下的視窗拿走鍵盤，所以 blur 等 250 ms，游標到了 Pod 或卡片上就把鍵盤交回對話框（away 時等同點 Pod）。docked 不適用：角落的 Pod 被經過不搶鍵盤。
   - 實作：對話框是自己的 layer 視窗（`pod-assistant-box`，OnDemand），Pod 的視窗不拿鍵盤。Hyprland 只在 OnDemand 的 layer **map 的時候**給它焦點
     （實測：已經 map 的視窗從 Exclusive 改成 OnDemand 會立刻失去焦點；只設 OnDemand 不會得到焦點），所以 summon 時把對話框的視窗 unmap 一格再 map。
     失去焦點由 Qt 的 `Window.active` 得知。開發用 `ipc call pod hasKeyboard`
