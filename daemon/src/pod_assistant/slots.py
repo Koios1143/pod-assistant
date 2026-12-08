@@ -65,6 +65,12 @@ _TRUE = {"true", "yes", "y", "1", "是", "對", "要", "好"}
 _FALSE = {"false", "no", "n", "0", "否", "不", "不要", "不用"}
 
 
+def mentioned_choices(choices: Sequence[str], text: str) -> list[str]:
+    """句子裡提到的選項；包含在另一個也提到的選項裡的不算（#318：「改成 1.25」同時含 1 和 1.25）。"""
+    found = [c for c in choices if c.lower() in text.lower()]
+    return [c for c in found if not any(c != o and c.lower() in o.lower() for o in found)]
+
+
 def parse_value(slot: Slot, raw: str, base: Path) -> Scalar | Invalid:
     text = raw.strip()
     if not text:
@@ -117,7 +123,7 @@ def parse_value(slot: Slot, raw: str, base: Path) -> Scalar | Invalid:
                 if c.lower() == text.lower():
                     return c
             # 回答裡剛好提到一個選項（「開飛航模式」→ 開、「pdf 檔」→ pdf，#220）；提到兩個以上就不猜
-            mentioned = [c for c in choices if c.lower() in text.lower()]
+            mentioned = mentioned_choices(choices, text)
             if len(mentioned) == 1 and len(text) <= 20:
                 return mentioned[0]
             return Invalid(f"只能是 {'、'.join(choices)}")
@@ -241,7 +247,7 @@ def from_sentence(slots: Mapping[str, Slot], text: str, context: Context) -> Val
     lowered = text.lower()
     for name, slot in slots.items():
         if isinstance(slot, EnumSlot) and slot.choices:
-            mentioned = [c for c in slot.choices if c.lower() in lowered]
+            mentioned = mentioned_choices(slot.choices, lowered)
             if len(mentioned) == 1:
                 out[name] = mentioned[0]
     taken = {str(v).lower() for n, v in out.items() if isinstance(slots[n], EnumSlot)}

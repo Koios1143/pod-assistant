@@ -293,3 +293,10 @@ async def test_a_url_in_the_sentence_fills_a_url_slot():
     from pod_assistant.slots import from_sentence
     slot = StringSlot(type="string", required=True, pattern=r"https?://[^\s]+")
     assert from_sentence({"url": slot}, "幫我把這個網址存起來 https://example.com/a?b=1", {}) == {"url": "https://example.com/a?b=1"}
+
+
+def test_a_choice_inside_another_mentioned_choice_does_not_count():
+    """#318：「螢幕縮放改成 1.25」同時含 1 和 1.25，原本兩個都算、不猜，就再問一次。"""
+    from pod_assistant import slots
+    assert slots.mentioned_choices(["1", "1.25", "1.5", "2"], "螢幕縮放改成 1.25") == ["1.25"]
+    assert slots.mentioned_choices(["png", "jpg"], "png 還是 jpg") == ["png", "jpg"]

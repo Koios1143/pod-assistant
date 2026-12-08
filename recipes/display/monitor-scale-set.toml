@@ -1,0 +1,53 @@
+schema  = 1
+id      = "display/monitor-scale-set"
+kind    = "command"
+title   = "調整螢幕縮放"
+summary = "把現在在用的螢幕縮放改成 1、1.25、1.5、1.6 或 2（這次登入有效）"
+tags    = ["display", "monitor", "hyprland", "scale", "hidpi"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+# 2026-12-09 #318：「幫我查 hyprland 怎麼設定螢幕縮放」被 display/monitors 接走，只回了「縮放 1」，沒說怎麼改。
+# Hyprland 0.56 的設定檔是 Lua（hyprland.lua 的 hl.monitor{…}），所以即時改用 hyprctl eval；舊的 hyprctl keyword monitor 是 hyprlang 的寫法。
+[match]
+examples = [
+  "螢幕縮放改成 1.25",
+  "字太小，把螢幕放大一點",
+  "hyprland 怎麼設定螢幕縮放",
+  "畫面縮放調成 150%",
+  "把 scale 改成 2",
+  "set display scale to 1.5",
+]
+keywords = ["縮放", "scale", "放大", "hidpi", "字太小"]
+
+[requires]
+cmd = ["hyprctl", "python3"]
+pkg = ["hyprland", "python"]
+
+[slots.scale]
+type     = "enum"
+choices  = ["1", "1.25", "1.5", "1.6", "2"]
+required = true
+ask      = "要縮放成多少？1 是原尺寸，1.25、1.5 讓字和介面變大（這台 1920×1200，1.25 之後可用空間是 1536×960）"
+
+[run]
+shell = '''m=$(hyprctl monitors -j | python3 -c 'import json, sys; ms = json.load(sys.stdin); print(next((x["name"] for x in ms if x.get("focused")), ms[0]["name"] if ms else ""))')
+[ -n "$m" ] || { echo "Hyprland 沒有回報任何螢幕。" >&2; exit 1; }
+hyprctl eval "hl.monitor({ output = \"$m\", mode = \"preferred\", position = \"auto\", scale = {scale} })"'''
+
+[risk]
+level = "write"
+
+[after]
+say = [{ tag = "report", text = "縮放改成 {scale} 了（這次登入有效）。要一直這樣，把 ~/.config/hypr/hyprland.lua 裡 hl.monitor{…} 的 scale 改成 {scale}。" }]
+
+[explain]
+concept = """
+Hyprland 的縮放是每個螢幕各自的設定：scale = 1.25 表示介面放大 1.25 倍，可用的空間變成解析度除以 1.25。
+設定檔（~/.config/hypr/hyprland.lua）裡的 hl.monitor({ output = …, mode = …, position = …, scale = … }) 決定開機後的值；
+hyprctl eval 用同一個函式即時改，重新登入後回到設定檔的值。
+縮放要讓解析度除得乾淨（1920×1200 可以用 1、1.25、1.5、1.6、2），不然 Hyprland 會自己挑最接近的值並跳出通知。
+X11 程式（XWayland）在縮放不是 1 時會模糊，可以在設定裡開 xwayland:force_zero_scaling。"""
+see_also = ["archwiki:HiDPI", "tldr:hyprctl"]
