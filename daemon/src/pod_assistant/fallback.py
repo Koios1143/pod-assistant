@@ -167,6 +167,25 @@ def _reference_block(n: int, r: RecipeBase) -> str:
     return "\n".join(lines)
 
 
+# 問 Pod 自己的事（#195 待機、#205 模型、#207 紀錄／關掉／設定……、#208 GPU、外觀、誰做的）：本機模型不可能知道自己怎麼被部署，
+# 會說「全部在 CPU」「Pod 是遊戲角色、不是誰做的」。句子在問 Pod 時，把這份事實附在這一句後面（不是 system，不會影響別的句子）
+POD_FACTS = """\
+關於 Pod 自己（使用者問到 Pod 時照這些回答，不知道的就說不知道）：
+- Pod 是這台筆電上的助理程式，外型借用 NieR: Automata 的 Pod；是使用者自己做的專案（pod-assistant），不是遊戲裡的角色本身。
+- 運作方式：先用規則與 recipe（寫好的作法）回答，接不住的才交給本機模型 Qwen3-4B-Instruct-2507。
+- 會用到獨顯：本機模型用 llama.cpp 在這台的 RTX 4060 上跑（不是遠端），用到時載入，閒置 10 分鐘卸載讓獨顯休眠；第一次載入要多等幾秒。
+  語意比對用 Qwen3-Embedding-0.6B，在 CPU 上常駐。
+- 連網：查即時資訊時用網路搜尋 plugin（只送查詢字串）；遠端 AI（地堡）要使用者同意才用。
+- 畫面是 Quickshell（QML），3D 外觀是可替換的 glb 模型；大腦是 systemd 使用者服務 pod-daemon（Python）。只有文字輸入，沒有語音。
+- 會做的：查這台的狀態、改設定、執行指令（會改東西的先問）、解釋指令、查資料；可以說明程式或指令怎麼寫，但不是寫程式的編輯器。
+- 不清楚的細節（確切的記憶體用量、版本）要說 Pod 查不到或請使用者用對應的指令查，不要編。"""
+ABOUT_POD = re.compile(r"(?i)pod|你(?:是|會|能|可以|有|用|吃|怎麼|為什麼|的)|妳(?:是|會|能)")
+
+
+def asks_about_pod(text: str) -> bool:
+    return ABOUT_POD.search(text) is not None
+
+
 def messages(
     spec: ModelSpec, query: str, context: Mapping[str, Any], references: Sequence[RecipeBase], history: Sequence[Exchange] = (),
     now: datetime | None = None,
@@ -179,6 +198,8 @@ def messages(
     ctx = context_lines(context)
     if ctx:
         parts.append("情境：\n" + "\n".join(ctx))
+    if asks_about_pod(query):
+        parts.append(POD_FACTS)
     if references:
         parts.append("參考：\n" + "\n".join(_reference_block(i, r) for i, r in enumerate(references, start=1)))
     current = "\n\n".join(parts)
@@ -219,7 +240,7 @@ class Advice:
 
 
 # local：跟這台電腦有關（狀態、設定、故障、要這台做事）；knowledge：一般知識，答案不取決於這台（工具模式的分類，agent.py）
-Route = Literal["chat", "local", "knowledge"]
+Route = Literal["chat", "local", "knowledge", "pod"]
 
 
 @dataclass(frozen=True)
@@ -599,7 +620,10 @@ class FallbackLeg:
             route = "chat"  # 分類提示改了會讓別的句子變差（#84），所以在分類之後檢查（#111）
         elif route == "chat" and looks_like_realtime(query):
             route = "knowledge"
-        if route != "chat":
+        if route != "chat" and asks_about_pod(query):
+            # 問 Pod 自己：查 Wiki、網路只會找到不相干的（#208：「Pod 會用到 GPU 嗎」查了網路，回「全部在 CPU」）。單次呼叫，照 POD_FACTS 回答
+            advice = replace(await asyncio.to_thread(self.model.advise, query, context, (), history), route="pod")
+        elif route != "chat":
             advice = drop_future_events(drop_done_claims(await tools.advise(query, context, references, history, route)), date.today())
         else:
             # 閒聊不附參考：模型會把參考的 recipe（亮度的快捷鍵）說成自己做了（「螢幕亮度已調高 5%」，#48）
