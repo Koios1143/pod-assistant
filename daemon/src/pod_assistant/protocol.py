@@ -146,13 +146,13 @@ class WeatherDay(_Message):
 
 
 class WeatherFigure(_Message):
-    """天氣卡片（kind weather，#311）：現在的天氣與三天預報，UI 用圖示排版。"""
+    """天氣卡片（kind weather，#311）：現在的天氣與一週預報（前三天 wttr.in、之後 Open-Meteo，#312），UI 用圖示排版。"""
 
     kind: Literal["weather"] = "weather"
     place: str = Field(max_length=40)
     note: str = Field(default="", max_length=60)   # 例如「依網路位置判斷」
     now: WeatherNow
-    days: list[WeatherDay] = Field(max_length=3)
+    days: list[WeatherDay] = Field(max_length=7)
     source: str = Field(default="wttr.in", max_length=40)
 
 

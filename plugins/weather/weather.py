@@ -40,14 +40,69 @@ def icon(block: dict) -> str:
     return next((k for k, codes in _CODES.items() if code in codes), "cloud")
 
 
+def day_label(day: dt.date, labels: dict) -> str:
+    return labels.get(day, f"星期{WEEKDAYS[day.weekday()]}")
+
+
 def day_figure(w: dict, labels: dict) -> dict:
     day = dt.date.fromisoformat(w["date"])
     hours = {h["time"]: h for h in w["hourly"]}
     # 白天的代表：中午那一格；沒有就取降雨機率最高的
     mid = hours.get("1200") or max(w["hourly"], key=lambda h: int(h["chanceofrain"]))
-    return {"label": labels.get(day, f"{day.month}/{day.day}"), "date": f"{day.month}/{day.day}（{WEEKDAYS[day.weekday()]}）",
+    return {"label": day_label(day, labels), "date": f"{day.month}/{day.day}",
             "icon": icon(mid), "desc": desc(mid), "min": int(w["mintempC"]), "max": int(w["maxtempC"]),
             "rain": max(int(h["chanceofrain"]) for h in w["hourly"])}
+
+
+# 一週預報（#312，使用者問「未來一週天氣」）：wttr.in 只有三天，第四到第七天用 Open-Meteo（免費、不用金鑰；只送座標）。
+# Open-Meteo 的天氣代碼是 WMO 的
+_WMO = {0: ("sun", "晴天"), 1: ("partly", "大致晴朗"), 2: ("partly", "局部多雲"), 3: ("cloud", "陰天"), 45: ("fog", "霧"), 48: ("fog", "霧"),
+        51: ("rain", "毛毛雨"), 53: ("rain", "毛毛雨"), 55: ("rain", "毛毛雨"), 56: ("rain", "凍毛毛雨"), 57: ("rain", "凍毛毛雨"),
+        61: ("rain", "小雨"), 63: ("heavy", "中雨"), 65: ("heavy", "大雨"), 66: ("rain", "凍雨"), 67: ("heavy", "凍雨"),
+        71: ("snow", "小雪"), 73: ("snow", "中雪"), 75: ("snow", "大雪"), 77: ("snow", "冰霰"), 80: ("rain", "短暫陣雨"),
+        81: ("heavy", "陣雨"), 82: ("heavy", "豪雨"), 85: ("snow", "陣雪"), 86: ("snow", "陣雪"), 95: ("thunder", "雷雨"),
+        96: ("thunder", "雷雨夾冰雹"), 99: ("thunder", "雷雨夾冰雹")}
+
+
+def fetch(url: str, ua: str = UA):
+    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": ua}), timeout=8) as r:
+        return json.loads(r.read())
+
+
+def week_after(lat: str, lon: str, after: dt.date, labels: dict) -> list[dict]:
+    """after 之後到第七天的每日預報（卡片的格式）；查不到就是空的，前三天照常。"""
+    q = urllib.parse.urlencode({"latitude": lat, "longitude": lon, "timezone": "auto", "forecast_days": 7,
+                                "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max"})
+    try:
+        try:
+            d = fetch("https://api.open-meteo.com/v1/forecast?" + q)["daily"]
+        except OSError:  # 偶爾失敗一次（#312 測試時遇過），再試一次
+            d = fetch("https://api.open-meteo.com/v1/forecast?" + q)["daily"]
+        rows = zip(d["time"], d["weather_code"], d["temperature_2m_min"], d["temperature_2m_max"], d["precipitation_probability_max"])
+        out = []
+        for t, code, lo, hi, rain in rows:
+            day = dt.date.fromisoformat(t)
+            if day <= after or lo is None or hi is None:
+                continue
+            kind, zh = _WMO.get(int(code or 0), ("cloud", "多雲"))
+            out.append({"label": day_label(day, labels), "date": f"{day.month}/{day.day}", "icon": kind, "desc": zh,
+                        "min": round(lo), "max": round(hi), "rain": int(rain or 0)})
+        return out
+    except (OSError, ValueError, KeyError, TypeError):
+        return []
+
+
+def locate(lat: str, lon: str) -> str:
+    """依網路位置判斷時，座標反查成中文地名（OpenStreetMap Nominatim；#312 使用者：「要把你認為的目前位置是哪裡給寫出來」）。
+    wttr.in 自己只給英文的小地名（舊式拼音）。查不到就是空字串。"""
+    q = urllib.parse.urlencode({"format": "jsonv2", "lat": lat, "lon": lon, "zoom": 14, "accept-language": "zh-TW"})
+    try:
+        a = fetch("https://nominatim.openstreetmap.org/reverse?" + q, "pod-assistant/0.1 (local desktop assistant)")["address"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return ""
+    big = a.get("city") or a.get("county") or a.get("state") or ""
+    small = a.get("suburb") or a.get("city_district") or a.get("town") or a.get("district") or ""
+    return big + small if small != big else big
 
 
 def desc(block: dict) -> str:
@@ -72,11 +127,15 @@ def main(argv: list[str]) -> int:
         return 4
     area = data.get("nearest_area", [{}])[0]
     name = "、".join(x for x in (area.get("areaName", [{}])[0].get("value"), area.get("country", [{}])[0].get("value")) if x)
+    lat, lon = area.get("latitude"), area.get("longitude")
     found = ""
     if here:
-        # wttr.in 只給英文的小地名（舊式拼音，每次可能不同），對不到可靠的中文：主名稱寫「目前位置」，原文放附註
-        found = area.get("areaName", [{}])[0].get("value") or ""
-        place = ZH_CITY.get(found.strip().lower(), "目前位置")
+        # 座標反查中文地名；反查不到時用 wttr.in 的英文小地名（舊式拼音），主名稱寫「目前位置」
+        found = (locate(lat, lon) if lat and lon else "") or ""
+        # IP 判斷的位置只是大概（區界上可能是隔壁區）：寫「附近」
+        place = found + "附近" if found else "目前位置"
+        if not found:
+            found = area.get("areaName", [{}])[0].get("value") or ""
     today = dt.date.today()
     labels = {today: "今天", today + dt.timedelta(1): "明天", today + dt.timedelta(2): "後天"}
     c = data["current_condition"][0]
@@ -91,25 +150,36 @@ def main(argv: list[str]) -> int:
         parts = "；".join(f"{p} {desc(hours[t])} 降雨 {hours[t]['chanceofrain']}%" for p, t in PERIODS if t in hours)
         out.append(f"{labels.get(day, '')} {day.month} 月 {day.day} 日（星期{WEEKDAYS[day.weekday()]}）：{w['mintempC']}–{w['maxtempC']}°C，"
                    f"最高降雨機率 {rain}%。{parts}")
-    if days := data.get("weather", [])[:3]:
+    days = data.get("weather", [])[:3]
+    later = week_after(lat, lon, dt.date.fromisoformat(days[-1]["date"]), labels) if days and lat and lon else []
+    for f in later:
+        m, d = f["date"].split("/")
+        day = dt.date(today.year + (int(m) < today.month), int(m), int(d))
+        out.append(f"{day.month} 月 {day.day} 日（星期{WEEKDAYS[day.weekday()]}）：{f['min']}–{f['max']}°C，最高降雨機率 {f['rain']}%。{f['desc']}（Open-Meteo）")
+    if later:
+        last = today + dt.timedelta(len(days) + len(later) - 1)
+        out.append(f"預報只到 {last.month} 月 {last.day} 日（星期{WEEKDAYS[last.weekday()]}）；更後面的日子這裡查不到，要照實說。")
+    elif days:
         last = dt.date.fromisoformat(days[-1]["date"])
         # #217：「新竹這週末天氣」（星期二問）模型把星期四的預報說成週末
         out.append(f"預報只到 {last.month} 月 {last.day} 日（星期{WEEKDAYS[last.weekday()]}）；更後面的日子（例如週末、下週）這裡查不到，要照實說。")
     # 只問「今天天氣」這類時，Pod 直接說這兩句（#277：模型改寫要 4–5 秒）；問明天、週末、要不要帶傘時 agent 不用它，照舊交給模型
     shown = ZH_CITY.get(place.strip().lower(), place)
+    where = "（依網路位置判斷）" if here and place != "目前位置" else "——依網路位置判斷" if here else ""
     gap = " " if shown[-1:].isascii() else ""  # 對照表沒有的英文地名：「Lisbon 現在」
-    say = [f"{shown}{gap}現在{desc(c)}，{c['temp_C']}°C（體感 {c['FeelsLikeC']}°C）" + ("——依網路位置判斷。" if here else "。")]
+    say = [f"{shown}{where}{gap}現在{desc(c)}，{c['temp_C']}°C（體感 {c['FeelsLikeC']}°C）。"]
     if days:
         t = days[0]
         rain = max(int(h["chanceofrain"]) for h in t["hourly"])
         tip = "，出門帶把傘" if rain >= 50 else ""
         say.append(f"今天 {t['mintempC']}–{t['maxtempC']}°C，降雨機率最高 {rain}%{tip}。")
     figure = {
-        "kind": "weather", "place": shown, "note": (f"依網路位置判斷：{found} 附近" if found else "依網路位置判斷") if here else "",
-        "source": "wttr.in",
+        "kind": "weather", "place": shown,
+        "note": ("依網路位置（IP）判斷，只是大概" + (f"：{found} 附近" if found and found + "附近" != shown else "")) if here else "",
+        "source": "wttr.in、Open-Meteo" if later else "wttr.in",
         "now": {"icon": icon(c), "desc": desc(c), "temp": int(c["temp_C"]), "feels": int(c["FeelsLikeC"]),
                 "humidity": int(c["humidity"]), "rain": max((int(h["chanceofrain"]) for h in days[0]["hourly"]), default=0) if days else 0},
-        "days": [day_figure(w, labels) for w in days],
+        "days": [day_figure(w, labels) for w in days] + later,
     }
     print(json.dumps({"text": "\n".join(out), "say": say, "figure": figure}, ensure_ascii=False))
     return 0

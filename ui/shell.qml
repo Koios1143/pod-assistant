@@ -325,7 +325,7 @@ Scope {
         try { next = JSON.parse(content); } catch (e) { next = null; }
         // A picture and a chart want different card sizes: switching kinds starts from the default size again.
         const kindOf = f => f.kind === "image" || f.kind === "video" ? "image" : f.kind === "weather" ? "weather" : "chart";
-        if (next && chartKind !== kindOf(next)) { chartKind = kindOf(next); chartPanel.tall = chartKind === "image" ? 400 : chartKind === "weather" ? 300 : 320; chartPanel.reset(); }
+        if (next && chartKind !== kindOf(next)) { chartKind = kindOf(next); chartPanel.tall = chartKind === "image" ? 400 : chartKind === "weather" ? 330 : 320; chartPanel.reset(); }
         chart = next;
     }
 

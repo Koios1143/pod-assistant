@@ -1,8 +1,8 @@
 import QtQuick
 
 // The weather card (panel kind "weather", protocol.WeatherFigure, #311): now on top — a large icon, the temperature,
-// what it feels like and the humidity — then today, tomorrow and the day after as three columns of icon, range and
-// chance of rain. Numbers in the mono face like the chart card; rain of 50% or more in the accent.
+// what it feels like and the humidity — then up to seven days (#312) as columns of day, date, icon, range and chance
+// of rain; today's column is marked. Numbers in the mono face like the chart card; rain of 50% or more in the accent.
 Item {
     id: root
     property var weather: null
@@ -45,18 +45,24 @@ Item {
             model: root.weather ? root.weather.days : []
             delegate: Column {
                 required property var modelData
-                width: days.width / 3
+                required property int index
+                width: days.width / Math.max(3, root.weather.days.length)
                 spacing: 4
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    text: modelData.label + "　" + modelData.date
-                    color: Theme.muted; font.family: Theme.face; font.pixelSize: 13; font.letterSpacing: 1
+                    text: modelData.label.replace("星期", "週")
+                    color: index === 0 ? Theme.accent : Theme.ink; font.family: Theme.face; font.pixelSize: 13; font.letterSpacing: 1
                 }
-                WeatherIcon { anchors.horizontalCenter: parent.horizontalCenter; width: 44; height: 44; kind: modelData.icon }
+                Text {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: modelData.date
+                    color: Theme.muted; font.family: Theme.mono; font.pixelSize: 12
+                }
+                WeatherIcon { anchors.horizontalCenter: parent.horizontalCenter; width: 40; height: 40; kind: modelData.icon }
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: modelData.min + "–" + modelData.max + "°"
-                    color: Theme.selInk; font.family: Theme.mono; font.pixelSize: 16
+                    color: Theme.selInk; font.family: Theme.mono; font.pixelSize: 14
                 }
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
