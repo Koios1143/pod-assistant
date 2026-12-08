@@ -55,7 +55,8 @@ from .recipe import (
     StringSlot,
 )
 from .recipe import Say as RecipeSay
-from .router import Clarify, Decision, Direct, NoMatch, Ranked, Recall, Thresholds, decide, rrf
+from .route_eval import lookup_only
+from .router import Clarify, Decision, Direct, NoMatch, Ranked, Recall, Thresholds, decide, demote_lookup_for_change, rrf
 from .sandbox import Sandbox
 from .slots import (
     Filled, Invalid, Need, Unfillable, Values, accept, apply_defaults, as_path, base_dir, complete, could_be_answer, parse_value, prefill, user_words,
@@ -767,7 +768,7 @@ class RouterBrain:
             sem = [(i, s) for i, s in sem if i in self.recipes]
         fts = drop_mismatched(fts, self.recipes, ctx) or []  # 選取的檔案格式不合的 recipe 拿掉（#147，contextroute）
         sem = drop_mismatched(sem, self.recipes, ctx)
-        stage1 = decide(Recall(fts, sem), self.th)
+        stage1 = demote_lookup_for_change(decide(Recall(fts, sem), self.th), Recall(fts, sem), self.th, q.text, lookup_only(self.recipes))
         chatting = self.fallback is not None and conv.follows_chat(self.conversation.last_kind, isinstance(stage1, Clarify))
         # 「nvidia 最新的顯卡」這類問市面上的：階段一沒把握時不交給判斷（它會選本機的 fact/gpu，#175），交給會查網路的 fallback
         out_there = isinstance(stage1, Clarify) and self.fallback is not None and fb.asks_latest_out_there(q.text)

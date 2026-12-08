@@ -1,0 +1,32 @@
+schema  = 1
+id      = "pod/privacy"
+kind    = "answer"
+title   = "Pod 會不會把資料傳到網路上"
+summary = "預設都在這台處理；查網路時只送出查詢字串（Pod 旁邊會亮連網圖示）；遠端 AI（地堡）要你先看過內容、同意才送"
+tags    = ["pod", "privacy", "network"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "Pod 會不會把資料傳到網路上",
+  "Pod 有連網嗎",
+  "你會偷傳我的資料嗎",
+  "Pod 的隱私安全嗎",
+]
+keywords = ["隱私", "傳到網路", "上傳", "連網", "資料"]
+negative = ["我的 IP 是多少", "網路有通嗎"]
+
+# 2026-12-08 #207：答成「所有處理與互動皆在本機完成」——不完全對，網路搜尋 plugin 會送出查詢
+[answer]
+say = [
+  { tag = "report", text = "預設都在這台處理：規則、recipe 和本機模型都不連網。" },
+  { tag = "report", text = "例外有兩個：查即時資訊（天氣、新聞、最新版本）時用網路搜尋，只送出查詢字串，Pod 旁邊會亮連網圖示；請地堡（遠端 AI）支援時，會先給你看遮蔽後的內容，你按送出才送。" },
+]
+
+[explain]
+concept = """
+網路搜尋是 plugin（plugins/web-search），預設用 DuckDuckGo；private_data/config.toml 的 [web-search] searxng 可以改成自己架的 SearXNG。
+不想讓 Pod 查網路，可以把 plugins/web-search 移走；Pod 會照實說查不到即時資訊。"""

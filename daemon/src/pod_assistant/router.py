@@ -8,6 +8,7 @@ Clarify 是規則沒有把握的那一段：brain 把它交給 4B Instruct（`ju
 `Thresholds.fusion` 決定 daemon 用哪一種。
 """
 
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Literal
@@ -177,3 +178,15 @@ def decide(rc: Recall, th: Thresholds) -> Decision:
     if rc.sem is None:
         return decide_fts(rc, th)
     return FUSIONS[th.fusion](rc, th)
+
+
+# 「把 git 使用者名稱改成 pod」：階段一直接採用了唯讀、沒有參數的 dev/git-identity（#207：加了幾份 pod/ 的 recipe，第二名的分數一降，
+# FTS 比值剛好過 2 倍）。句子明說要改成什麼，就不能直接採用只會查看的 recipe：降級成 Clarify，交給判斷。
+CHANGE_VERB = re.compile(r"改成|改為|設成|設為|換成|調成|改到|設定成")
+
+
+def demote_lookup_for_change(decision: Decision, rc: Recall, th: Thresholds, query: str, is_lookup: Callable[[str], bool]) -> Decision:
+    if not isinstance(decision, Direct) or not CHANGE_VERB.search(query) or not is_lookup(decision.recipe_id):
+        return decision
+    ranked = rrf([r for r in (rc.fts, rc.sem) if r], th.rrf_k)
+    return _clarify(ranked, th) if ranked else decision

@@ -22,7 +22,7 @@ from .index import RecipeIndex, TrustPrior
 from .contextroute import drop_mismatched
 from .judge import JudgeFailure, Verdict, asked_slots, resolve
 from .recipe import RecipeBase
-from .router import FUSIONS, Clarify, Decision, Direct, NoMatch, Ranked, Recall, Thresholds, decide_fts, rrf
+from .router import FUSIONS, Clarify, Decision, Direct, NoMatch, Ranked, Recall, Thresholds, decide_fts, demote_lookup_for_change, rrf
 from . import rules
 from .slots import Values, accept, apply_defaults, base_dir, prefill, user_words
 
@@ -137,11 +137,14 @@ def evaluate(
     verdicts: dict[str, Judged] | None = None,
     accept: Accept | None = None,
     use_rules: bool = False,
+    is_lookup: Callable[[str], bool] | None = None,
 ) -> list[Row]:
     """use_rules：先套 daemon 的規則層直接路由（rules.py），和 daemon 一樣（#102；預設不套，基準才能和以前比）。"""
     rows = []
     for e, rc in zip(entries, recalls, strict=True):
         stage1 = decide_as(mode, rc, th)
+        if is_lookup is not None:
+            stage1 = demote_lookup_for_change(stage1, rc, th, e.query, is_lookup)
         verdict = (verdicts or {}).get(e.id)
         d = resolve(stage1, verdict)
         if use_rules and (hit := rules.match(e.query)) is not None and hit.recipe in known:
@@ -430,3 +433,12 @@ def render_slots(cases: list[SlotCase]) -> list[str]:
     if len(out) == 1:
         out.append("  （沒有需要的句子）")
     return out
+
+
+def lookup_only(recipes: Mapping[str, RecipeBase]) -> Callable[[str], bool]:
+    """只會查看的 recipe：command、read、沒有必填的參數（#207，router.demote_lookup_for_change）。"""
+    def check(rid: str) -> bool:
+        r = recipes.get(rid)
+        return (r is not None and r.kind == "command" and getattr(r, "risk", None) is not None and r.risk.level == "read"
+                and not any(slot.required for slot in r.slots.values()))
+    return check
