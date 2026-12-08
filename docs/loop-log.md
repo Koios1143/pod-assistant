@@ -32,7 +32,7 @@
 10. ~~完整對話 log~~（#36 Ctrl+L 面板）
 11. ~~地堡~~（#38，未經實際的遠端服務測試）
 12. ~~外觀可替換~~（#34 ui/skins）
-13. ✋ recipe 的提案顯示整段 shell（clipboard-* 兩份都有幾百字的指令）；改成先顯示 summary、▸ 解說 才看完整指令 → 使用者可見行為，寫提案
+13. ~~✋~~（#228 依使用者的評量標準處理：curated 的長腳本放進 ▸ 解說）recipe 的提案顯示整段 shell（clipboard-* 兩份都有幾百字的指令）；改成先顯示 summary、▸ 解說 才看完整指令 → 使用者可見行為，寫提案
 14. ✋ §13 增補是否進 router、全部跑完（schema/recipe.md「待決定」）
 14a. 評估資料裡還沒寫、唯讀、常問的 recipe：~~disk-usage（#18）~~、~~systemd-failed-units（#19）~~、~~fact/gpu（#20）~~、~~port-owner（#21）~~、~~ufw-status（#22）~~、~~pacman-installed-check（#23）~~
 14d. ~~（P8）~~ `fused_t_min` 30 → 28.5（#33，使用者確認）；之後仍要每次跑 eval。14c 的 wifi-show-password 可以再試
@@ -147,6 +147,20 @@ answer 不會這樣（原理只在 ▸ 解說）。
 
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
+
+### 2026-12-08 #228 PDF 每頁轉圖片；人寫的長腳本不塞進提案（✋13，依評量標準）（feat/pdf-to-images）
+
+- 情境（dry-run 測試 daemon＋UI 副本，17:10–17:20，寫進 routing.jsonl）：pdf 轉成圖片、把 a.pdf 每頁轉成 jpg（選 ▸ 解說，再取消）。
+- 做了什麼：
+  - `recipes/convert/pdf-to-images.toml`（pdftoppm，png／jpg，預設 150 dpi）：輸出到 PDF 旁邊的「檔名-頁面」資料夾，已存在就不覆寫。
+    在 scratchpad 的 PDF 上跑過：26 頁 → 頁-01.png…
+  - 待辦 ✋13（提案顯示整段 shell）：使用者 2026-12-08 給了 UI 評量標準、分數不變差就可以自己調整，所以照做。
+    `brain._command_in_explain`：人寫的（curated）recipe 的腳本是多行或超過 120 字時，提案只說「要執行「<標題>」嗎？（完整指令在 ▸ 解說）」，
+    ▸ 解說 最後附完整指令（長的開在文件面板）。看的是 recipe 寫的腳本，不是填好路徑後的長度。**模型寫的指令照舊在提案裡完整顯示**（安全模型不變）。
+- 評分（提案的情境）：資訊效率 2 → 4（原本 clipboard-image-to-jpg、pdf-to-images 的提案是十幾行 shell，對話框被撐滿）；
+  互動與易用性 4 → 4（要看指令多按一次 ▸ 解說）。看到的小問題：文件面板裡的完整指令不是等寬字。
+- 驗證：pytest 1594 passed（test_clipboard_recipe 改成新的提案文字）；eval route --judge 總代價 7；scratch ux 0（新增 f228-1、f228-2）；測試實例截圖確認提案與解說面板。
+- 下一步：文件面板裡的指令用等寬字；套件庫同步太久時明說幾天前。
 
 ### 2026-12-08 #227 「這個 pdf 有幾頁」會問是哪個（files/pdf-info）
 

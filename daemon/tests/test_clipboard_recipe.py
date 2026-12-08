@@ -76,8 +76,11 @@ async def test_png_in_the_clipboard_comes_back_as_jpeg(tmp_path, clip):
     clip.holds("image/png\n", png(tmp_path))
     h = harness(tmp_path)
     say = say_of(await h.query("幫我把這個轉成 jpg"))
-    assert texts(say)[-1].startswith("proposal:執行 wl-paste --list-types")
+    # 多行的腳本不塞進對話框，提案只說要做什麼，完整指令在 ▸ 解說（#228）
+    assert texts(say)[-1] == "proposal:要執行「剪貼簿的圖片轉成 JPG」嗎？（完整指令在 ▸ 解說）"
     assert option_ids(say) == ["run", "explain", "cancel"]
+    from pod_assistant.brain import _command_in_explain
+    assert _command_in_explain(h.brain.recipes["clipboard-image-to-jpg"], ())  # ▸ 解說 會附上完整指令（長的開在文件面板）
     assert clip.copied is None
     done = say_of(await h.choose(say.turn, "run"))
     assert texts(done) == ["report:已把剪貼簿的圖片轉成 JPEG 放回剪貼簿，可以直接貼上。"]

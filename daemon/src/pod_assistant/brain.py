@@ -459,11 +459,36 @@ def _judged_howto_needs_slots(recipe: RecipeBase, judged: Values, text: str) -> 
     )
 
 
+LONG_COMMAND = 120
+
+
+def _command_in_explain(recipe: RecipeBase, cmds: tuple[Command, ...]) -> bool:
+    """完整指令放進 ▸ 解說、提案只說要做什麼：Pod 自己的作法（#93），以及人寫的（curated）recipe 裡多行或很長的腳本
+    （#228，待辦 ✋13：pdf-to-images、clipboard-* 的提案是整段 shell，對話框塞不下；依使用者的評量標準 docs/ui-rubric.md 改）。
+    模型寫的指令不走這裡，一律在提案裡完整顯示。"""
+    if _is_pod_own(recipe):
+        return True
+    # 看 recipe 寫的腳本，不看填好的指令（路徑長不算）
+    run = getattr(recipe, "run", None)
+    return recipe.trust == "curated" and run is not None and any("\n" in t or len(t) > LONG_COMMAND for t in _strings(run.model_dump()))
+
+
+def _strings(value: Any) -> list[str]:
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, dict):
+        return [t for v in value.values() for t in _strings(v)]
+    if isinstance(value, list):
+        return [t for v in value for t in _strings(v)]
+    return []
+
+
 def _proposal_text(recipe: RecipeBase, cmds: tuple[Command, ...]) -> str:
-    """提案的一段。Pod 自己的作法（設定提醒）不把一長串 systemd-run 放在對話框裡（#93），完整指令在 ▸ 解說；
-    其餘照舊顯示完整指令（使用者確認的就是這一串）。"""
+    """提案的一段。完整指令放在 ▸ 解說的（_command_in_explain）只說要做什麼；其餘照舊顯示完整指令（使用者確認的就是這一串）。"""
     if _is_pod_own(recipe):
         return "要這樣設定嗎？（完整指令在 ▸ 解說）"
+    if _command_in_explain(recipe, cmds):
+        return f"要執行「{recipe.title}」嗎？（完整指令在 ▸ 解說）"
     return f"執行 {display(cmds)}"
 
 
@@ -1043,7 +1068,7 @@ class RouterBrain:
                     reply.add("report", "已取消。")
                     return Idle()
                 if option == "explain":
-                    await self._explain(turn, reply, explain_lines(p.explain, p.commands, include_concept=True, show_command=_is_pod_own(p.task.recipe)))
+                    await self._explain(turn, reply, explain_lines(p.explain, p.commands, include_concept=True, show_command=_command_in_explain(p.task.recipe, p.commands)))
                     reply.add("proposal", "是否執行？")
                     return AwaitingChoice(turn, replace(p, explained=True))
                 if option == "run":

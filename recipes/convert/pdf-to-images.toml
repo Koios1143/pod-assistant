@@ -1,0 +1,61 @@
+schema  = 1
+id      = "convert/pdf-to-images"
+kind    = "command"
+title   = "把 PDF 的每一頁轉成圖片"
+summary = "PDF 一頁一張 PNG（或 JPG），放在 PDF 旁邊的新資料夾（pdftoppm）"
+tags    = ["pdf", "image", "convert"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+# 2026-12-08 #227：「pdf 轉成圖片」模型提案 pdfimages -png——那是抽出 PDF 裡嵌入的圖片，不是把每一頁轉成圖
+[match]
+examples = ["pdf 轉成圖片", "把這個 pdf 每一頁轉成 png", "pdf 轉 jpg", "把簡報 pdf 轉成圖檔", "convert pdf pages to images"]
+keywords = ["pdf", "圖片", "png", "jpg", "pdftoppm", "每一頁"]
+
+[requires]
+cmd = ["pdftoppm"]
+pkg = ["poppler"]
+
+[slots.file]
+type     = "path"
+glob     = "*.pdf"
+required = true
+from     = ["selection.file", "window.cwd_pick"]
+ask      = "要轉哪個 PDF？（給路徑或檔名；在檔案管理員裡選取了也可以）"
+
+[slots.format]
+type     = "enum"
+choices  = ["png", "jpg"]
+default  = "png"
+
+[slots.dpi]
+type     = "int"
+default  = 150
+
+[run]
+argv = ["sh", "-c", '''
+f=$1; fmt=$2; dpi=$3
+out="${f%.*}-頁面"
+[ -e "$out" ] && { echo "${out##*/} 已經存在，先改名或移走再轉。"; exit 0; }
+mkdir -p "$out" || exit 1
+flag=-png; [ "$fmt" = jpg ] && flag=-jpeg
+pdftoppm "$flag" -r "$dpi" "$f" "$out/頁" || { rmdir "$out" 2>/dev/null; exit 1; }
+n=$(ls "$out" | wc -l)
+echo "轉好了 $n 頁（$fmt，$dpi dpi）→ ${out##*/}/"
+''', "sh", "{file}", "{format}", "{dpi}"]
+
+[risk]
+level = "write"
+
+[explain]
+concept = """
+pdftoppm（poppler 套件）把 PDF 的每一頁畫成點陣圖：-png／-jpeg 選格式，-r 是解析度（dpi；150 適合螢幕看，300 適合列印或 OCR）。
+輸出檔名是「頁-01.png、頁-02.png…」（頁數多時補零，排序才對），放在 PDF 旁邊的「檔名-頁面」資料夾。
+pdfimages 是另一件事：抽出 PDF 裡原本嵌入的圖片檔（照片、插圖），不會畫出文字。"""
+alternatives = [
+  { tool = "pdftoppm -png -r 150 -f 3 -l 5 檔案.pdf 頁", when = "只轉第 3 到 5 頁" },
+  { tool = "pdfimages -all 檔案.pdf 圖", when = "想要 PDF 裡嵌入的原始圖片，不是整頁" },
+]
+see_also = ["tldr:pdftoppm"]
