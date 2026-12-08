@@ -49,3 +49,9 @@ def test_formula_images_have_a_transparent_background(tmp_path, monkeypatch):
     monkeypatch.setattr(mathtex, "DIR", tmp_path)
     pixels = image.imread(mathtex.render(r"\pi r^2", False))
     assert pixels.shape[2] == 4 and pixels[0, 0, 3] == 0 and pixels[:, :, 3].max() > 0  # 角落透明、式子本身不透明
+
+
+def test_spaced_intervals_count_but_money_with_words_does_not():
+    """#289：「其每個元素範圍在 $ (0,1) $ 之間」沒排版。"""
+    assert [tex for _, tex, _ in mathtex.formulas("範圍在 $ (0,1) $ 之間")] == ["(0,1)"]
+    assert mathtex.formulas("午餐 $ 120 和 $ 80") == []
