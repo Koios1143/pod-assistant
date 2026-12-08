@@ -817,7 +817,8 @@ async def test_what_is_questions_read_the_wiki_page_lead_first():
     """#285：「什麼是 systemd」模型讀了 See also、Troubleshooting，還查了 6 秒網路（15.5 秒）。"""
     assert json.loads(agent.wants_wiki_lead("什麼是 systemd")[1]) == {"page": "systemd", "section": ""}
     assert json.loads(agent.wants_wiki_lead("btrfs 是什麼")[1]) == {"page": "btrfs", "section": ""}
-    assert agent.wants_wiki_lead("什麼是快照") is None and agent.wants_wiki_lead("systemd 怎麼用") is None
+    assert agent.wants_wiki_lead("systemd 怎麼用") is None
+    assert agent.wants_wiki_lead("什麼是快照")[0] == "wikipedia_summary"  # 中文名詞查維基百科（#292）
 
 
 async def test_chinese_what_is_questions_read_wikipedia_first():

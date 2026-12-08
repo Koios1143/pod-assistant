@@ -154,7 +154,8 @@ answer 不會這樣（原理只在 ▸ 解說）。
 - 做了：web-search plugin 多一個工具 `wikipedia_summary`（web.py define：REST summary，中文先 zh 台灣正體；不是正式條目名稱時用維基百科的搜尋找出條目再取；找不到時算失敗，照常讓模型找別的）；
   agent：中文名詞的「什麼是 X」預先查它，英文名詞 Arch Wiki 導言沒有時改查它；查到就不再自動 web_search。用語：可微函式、函式梯度 → 函數。
 - 結果：梯度下降 7.2 秒、KL 8.4 秒（只剩模型寫回答），內容來自維基百科導言；KL 的式子照常排版。
-- 驗證：pytest；eval 7。
+- 驗證：eval 7。**合併時 pytest 有 2 個失敗沒看到就推上去了**（#285 的測試寫「什麼是快照」不預先查、plugin 測試寫死工具清單——都是這次刻意改的行為）；
+  下一個 commit 更新這兩個測試，1652 全過。之後合併前一定先確認 pytest 的結果（memory：verify-before-merge）。
 
 ### 2026-12-08 #291 對話框的最低高度 180 → 120
 

@@ -43,7 +43,7 @@ def test_repo_plugins_load_without_problems():
     assert problems == []
     web = {p.name: p for p in found}["web-search"]
     assert web.indicator == "network"
-    assert {t.name for t in web.manifest.tools} == {"web_search", "read_webpage"}
+    assert {t.name for t in web.manifest.tools} == {"web_search", "read_webpage", "wikipedia_summary"}
 
 
 def test_all_plugins_are_enabled_unless_the_config_disables_them(tmp_path):
