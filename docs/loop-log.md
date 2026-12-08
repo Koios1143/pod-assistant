@@ -148,6 +148,18 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #203 Wi-Fi 已連上卻常斷（feat/wifi-drops）
+
+- 情境：#201 的「wifi 一直斷線」被 wifi-diagnose（連不上的診斷）接走，先問 SSID。
+- 做了什麼：新增 curated `network/wifi-drops`（唯讀；目前訊號、頻段、速率；`iw get power_save`；journal 裡 wpa_supplicant／NM／iwd 過去 24 小時的
+  CTRL-EVENT-DISCONNECTED 次數、原因碼對照（3 這台自己斷、4 閒置被踢、6／7 基地台不認得、8 漫遊、15 交握逾時）、最近三次時間；最後一句判讀；不輸出 SSID、MAC）。
+  journal 讀得到（使用者在 wheel 群組）。
+- 驗證過程：第一版 eval 代價 7 → 12：r059「wifi」被判斷挑成 wifi-drops（keywords 有 wifi）、r006「csie 的網路一直斷」的 wifi-diagnose FTS 從 28.58 掉到 27.9
+  （✋ 17 的門檻問題：新文件帶了「網路」「直斷」，BM25 的文件頻率變了）。拿掉 keywords 的 wifi、標題寫明「不是連不上」→ 9；
+  例句不用「一直斷」「網路」→ 7（r006 28.7，仍然貼著門檻）。scratchpad 的 ux 回歸檔 n08（我自己標的）改成 wifi-drops。
+- 驗證：pytest 1565 過；eval 代價 7；ux 回歸 0；dry-run：「wifi 一直斷線」→ 訊號 44%、省電 off、24 小時 0 次；「wifi 連不上」仍是 wifi-diagnose。
+- 再次建議 ✋ 17（fused_t_min 28.5 → 27）：r006 又差一點掉下去，之後加任何含「網路」的 recipe 都可能讓它 NoMatch。
+
 ### 2026-12-08 #202 說的是故障時，只挑診斷類的（feat/problem-needs-diagnosis）
 
 - 情境（15:03–15:05 測試 daemon）：#201 的「滑鼠游標不見了」階段一 Clarify [cursor-size, mouse-speed, window-drag]，判斷挑了 mouse-speed（回靈敏度）；
