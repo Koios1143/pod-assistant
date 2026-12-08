@@ -1,0 +1,59 @@
+schema  = 1
+id      = "video-compress"
+kind    = "command"
+title   = "把影片壓小"
+summary = "重新壓縮影片（H.264、畫質係數 28、寬度最多 1280），檔案通常小很多；輸出在原檔旁邊的「…-小.mp4」"
+tags    = ["video", "compress", "ffmpeg"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "影片太大傳不上去",
+  "把這個影片壓縮一下",
+  "mp4 檔案變小",
+  "影片縮小一點好寄出去",
+  "compress this video",
+]
+keywords = ["壓縮", "壓小", "太大", "變小", "影片", "mp4", "ffmpeg"]
+negative = ["影片轉 gif", "把螢幕錄成影片", "壓縮 Documents 資料夾"]
+
+[requires]
+cmd = ["ffmpeg", "stat"]
+pkg = ["ffmpeg", "coreutils"]
+
+[slots.input]
+type     = "path"
+required = true
+glob     = "*.mp4"
+from     = ["selection.file", "clipboard.file", "window.cwd_pick"]
+ask      = "要壓哪個影片？（拖進來或貼上路徑）"
+
+[slots.output]
+type    = "path"
+default = "{input|dir}/{input|stem}-小.mp4"
+
+# 2026-12-08 #142：r039。crf 28 比預設 23 小很多、手機上看差不多；scale 只縮不放（寬超過 1280 才縮），-2 讓高度是偶數（H.264 要求）
+[run]
+shell = '''in={input}; out={output}; [ -e "$out" ] && { echo "$out 已經存在，先改名或移走。"; exit 1; }; ffmpeg -hide_banner -loglevel error -n -i "$in" -vf "scale='min(1280,iw)':-2" -c:v libx264 -crf 28 -preset medium -c:a aac -b:a 128k -movflags +faststart "$out" && a=$(stat -c %s "$in") && b=$(stat -c %s "$out") && awk -v a="$a" -v b="$b" -v n="${out##*/}" 'function h(x) {return x >= 1048576 ? sprintf("%.1f MB", x/1048576) : sprintf("%.0f KB", x/1024)} BEGIN {printf "壓好了：%s，%s → %s（原本的 %.0f%%）\n", n, h(a), h(b), b*100/a}' '''
+
+[risk]
+level = "write"
+undo  = ["rm", "--", "{output}"]
+
+[explain]
+concept = """
+影片大小主要看位元率：libx264 的 -crf 是「畫質係數」，數字越大檔案越小、畫質越差（18 幾乎無損、23 預設、28 一般分享夠用）。
+寬度超過 1280 時縮到 1280（-2 讓高度照比例且是偶數）；聲音轉成 128 kbps 的 AAC。+faststart 讓網頁上可以邊下載邊播。
+還是太大的話：crf 調到 30–32，或把寬度縮到 854。"""
+args = { "-crf" = "畫質係數，越大越小", "-preset" = "壓縮速度與效率的取捨（slow 更小但更慢）", "-n" = "輸出檔已存在就不覆蓋" }
+alternatives = [
+  { tool = "ffmpeg -i 影片 -crf 32 …", when = "還要更小" },
+  { tool = "HandBrake", when = "想用圖形介面調（要另外安裝）" },
+]
+see_also = ["man:ffmpeg(1)", "archwiki:FFmpeg"]
+
+[after]
+on_fail = "escalate"
