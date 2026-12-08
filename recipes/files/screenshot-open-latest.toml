@@ -1,0 +1,37 @@
+schema  = 1
+id      = "files/screenshot-open-latest"
+kind    = "command"
+title   = "打開最新的截圖"
+summary = "用預設的看圖程式打開截圖資料夾裡最新的那張"
+tags    = ["files", "screenshot", "open"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "幫我開最新的截圖",
+  "打開剛剛截的圖",
+  "看一下最新那張截圖",
+  "open the latest screenshot",
+]
+keywords = ["打開", "開", "截圖", "最新", "剛剛"]
+negative = ["截一張全螢幕", "最新的截圖是哪張"]
+
+[requires]
+cmd = ["xdg-open", "hyprctl"]
+pkg = ["xdg-utils", "hyprland"]
+
+# 2026-12-08 #165：模型提「再截一張」。資料夾和 screenshot-latest 一樣從 hyprland.lua 讀；用 hyprctl dispatch 開，程式不當 daemon 的子行程
+[run]
+shell = '''rel=$(grep 'copysave' ~/.config/hypr/hyprland.lua 2>/dev/null | grep -o 'home *\.\. *"/[^"]*' | head -1 | sed -E 's/^home *\.\. *"//; s|/[^/]*$||'); d="$HOME$rel"; [ -d "$d" ] || d="$HOME/Pictures"; f=$(find "$d" -maxdepth 1 -type f \( -iname '*.png' -o -iname '*.jpg' \) -printf '%T@\t%p\n' | sort -rn | head -1 | cut -f2); [ -n "$f" ] || { echo "截圖資料夾裡沒有圖片。"; exit 0; }; case "$f" in *[\"\\\']*) echo "檔名有特殊字元，Pod 不開：$f"; exit 0;; esac; hyprctl dispatch "hl.dsp.exec_cmd(\"xdg-open '$f'\")" >/dev/null && echo "打開 ${f##*/} 了。"'''
+
+[risk]
+level   = "write"
+confirm = "never"   # 只是開一個看圖程式
+
+[explain]
+concept = """
+xdg-open 用這個檔案類型的預設程式打開（xdg-mime query default image/png 看是哪個）；最新的截圖是資料夾裡修改時間最晚的那張。"""
+see_also = ["man:xdg-open(1)"]
