@@ -377,6 +377,13 @@ def _ask_text(name: str, slot: Slot) -> str:
     return slot.ask or f"請提供「{name}」。"
 
 
+def _restates(text: str, pending: str) -> bool:
+    """回答本身已經是完整的要求（「今天天氣」→「台北天氣今天天氣」）：不再接上一句（#199：變成「台北天氣今天天氣今天天氣」）。
+    看上一句裡的兩字詞有沒有出現在這句。"""
+    words = {pending[i:i + 2] for i in range(len(pending) - 1) if not re.search(r"[\s？?。，]", pending[i:i + 2])}
+    return any(w in text for w in words - {"今天", "明天", "現在", "如何", "怎樣"})
+
+
 def _install_line(recipe: RecipeBase, missing: list[str]) -> str:
     what = recipe.requires.pkg or missing
     return f"需要先安裝 {'、'.join(what)}：「{recipe.title}」要用到 {'、'.join(missing)}，目前在 PATH 上找不到。"
@@ -630,7 +637,7 @@ class RouterBrain:
             if isinstance(st, AwaitingSlot):
                 reply.add("report", SLOT_ESCAPE)
                 self.state = Idle()
-            if pending is not None and len(q.text.strip()) <= 12 and not re.search(r"[？?嗎呢]", q.text):
+            if pending is not None and len(q.text.strip()) <= 12 and not re.search(r"[？?嗎呢]", q.text) and not _restates(q.text, pending):
                 rewritten = q.text.strip() + pending  # 「台北」＋「明天天氣如何」（#69）
             elif (self.rewrite_followup is not None and self.conversation.turns and self.conversation.last_kind != "chat"
                     and followup.candidate(q.text)):

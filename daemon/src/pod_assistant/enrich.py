@@ -121,6 +121,8 @@ def taiwan_text(text: str) -> str:
     text = _S2TWP.convert(text)
     for word, taiwan in _TAIWAN.items():  # 在還原保護的詞之前換，「處理程序」才不會變成「處理行程」
         text = text.replace(word, taiwan)
+    # 「扩展」當動詞時 s2twp 也換成「擴充套件」（#174 列了幾種，#199 又看到「擴充套件為更廣泛的…」）：後面接的是動詞的補語就換回「擴充」
+    text = re.sub(r"擴充套件(?=[為成到至了著過]|可|性|開|出)", "擴充", text)
     for i, word in enumerate(_KEEP):
         text = text.replace(chr(0xE000 + i), word)
     return text

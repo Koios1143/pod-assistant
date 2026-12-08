@@ -200,6 +200,7 @@ def test_taiwan_text_keeps_line_breaks_and_taiwanese_words():
     ("以扩展可用的内存空间", "以擴充可用的記憶體空間"),  # #174
     ("全局快捷键", "全域快捷鍵"),
     ("安装浏览器扩展", "安裝瀏覽器擴充套件"),
+    ("从眷村饮食扩展为日常早餐", "從眷村飲食擴充為日常早餐"),  # #199
 ])
 def test_mainland_terms_s2twp_misses(text, taiwan):
     assert enrich.taiwan_text(text) == taiwan
