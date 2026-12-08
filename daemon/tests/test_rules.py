@@ -61,3 +61,14 @@ def test_phrase_rules(text, recipe):
 def test_version_rule(text, package):
     hit = rules.match(text)
     assert (hit.slots.get("package") if hit and hit.recipe == "pacman-installed-check" else None) == package
+
+
+@pytest.mark.parametrize("text, recipe", [
+    ("幫我把音量靜音", "audio/mute"), ("靜音", "audio/mute"), ("先把聲音關掉", "audio/mute"),
+    ("取消靜音", "audio/unmute"), ("把聲音打開", "audio/unmute"),
+    ("麥克風靜音", None), ("是不是靜音", None), ("靜音鍵在哪", None),
+])
+def test_mute_is_set_explicitly_not_toggled(text, recipe):
+    # #138：靜音鍵是切換，已經靜音時說「靜音」會打開聲音
+    hit = rules.match(text)
+    assert (hit.recipe if hit else None) == recipe

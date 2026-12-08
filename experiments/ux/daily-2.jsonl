@@ -61,3 +61,6 @@
 {"id": "d261", "query": "幫我算 15% 的小費，帳單 820 元", "intent": "fact", "expect": "none", "note": "#136 模型 6.9 秒；#137 規則層 calc.percent 0.0 秒"}
 {"id": "d262", "query": "推薦我一部電影", "intent": "chat", "expect": "none", "note": "#136 看到的：先反問類型又直接推薦《瞬間》（The Moment）——片名可能是編的"}
 {"id": "d263", "query": "1200 打八折", "intent": "fact", "expect": "none", "note": "#137 規則層"}
+{"id": "d264", "query": "幫我把音量靜音", "intent": "do", "expect": "audio/mute", "note": "#138 之前接到靜音鍵（切換），已經靜音時會打開聲音"}
+{"id": "d265", "query": "取消靜音", "intent": "do", "expect": "audio/unmute", "note": "#138"}
+{"id": "d266", "query": "把 wifi 關掉", "intent": "do", "expect": "none", "note": "#138 模型提 sudo rfkill、只能複製；wifi-on/off recipe 試三版都讓 r059 變差（7 → 12/12/11），放棄"}
