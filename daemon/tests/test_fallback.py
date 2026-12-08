@@ -955,3 +955,11 @@ def test_recommending_works_looks_things_up():
     from pod_assistant import fallback
     assert all(fallback.looks_like_realtime(q) for q in ("推薦我一首歌", "有什麼好看的電影", "推薦一本書給我", "最近有什麼好看的動畫"))
     assert not any(fallback.looks_like_realtime(q) for q in ("你今天好嗎", "推薦一個好用的終端機指令", "跟我說個笑話"))
+
+
+def test_chat_does_not_claim_records_about_the_user():
+    """#324：「你覺得我該睡了嗎」→ 編出睡眠紀錄與腦波分析。"""
+    from pod_assistant import fallback
+    for text in ("系統紀錄你昨晚 23:47 睡了，今天 08:12 起床。", "腦波分析顯示你昨晚有 3 段深度睡眠。", "你的心率偏高。"):
+        assert fallback.CHAT_CLAIM.search(text), text
+    assert not fallback.CHAT_CLAIM.search("累了就去睡吧，明天再繼續。")
