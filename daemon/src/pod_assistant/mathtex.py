@@ -18,8 +18,12 @@ from .protocol import Segment
 log = logging.getLogger("pod.mathtex")
 
 DIR = Path(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}") / "pod-assistant" / "math"
-INK = "#ece6da"  # ui/Theme.qml 的 selInk：對話框的深色底上看得清楚
-STYLE = "v2-transparent"  # 畫法改了就換：快取的圖檔名包含它，舊的（白底）不會再被用到
+INK = "#d7d0c4"  # ui/Theme.qml 的 ink：和對話框的內文同一個顏色（#296：原本用較亮的 selInk，在一段字裡特別突出）
+TEXT_PX = 20     # 對話框內文的字級（DialogBox.qml font.pixelSize）；公式照它畫，單獨一行的大一點
+DISPLAY_PX = 22
+DPI = 144
+MIDLINE = 0.35   # Qt 的 AlignMiddle 把圖片中心放在基線上方約 0.35 個字高（量的）
+STYLE = "v5-plex-italic"  # 畫法改了就換：快取的圖檔名包含它，舊的（白底）不會再被用到
 # $$…$$ 與 \[…\]：單獨一行；$…$ 與 \(…\)：行內。行內的 $ 不能貼著空白（「$5 和 $10」是錢，不是公式），也不能只有數字
 FORMULA = re.compile(r"\$\$(?P<d1>[^$]+?)\$\$|\\\[(?P<d2>.+?)\\\]|\\\((?P<i1>.+?)\\\)|(?<![\w$])\$(?P<i2>[^\s$](?:[^$\n]*[^\s$])?)\$(?![\w$])|(?<![\w$])\$ (?P<sp>[^$\n]+?) ?\$(?![\w$])", re.S)
 _TEXISH = re.compile(r"[\\^_{}=()\[\],<>+*/|]")
@@ -37,11 +41,37 @@ def formulas(text: str) -> list[tuple[str, str, bool]]:
         if m["i2"] is None and m["sp"] is not None:
             tex = m["sp"]
             # 有 TeX 或數學符號、而且 \text{} 以外沒有中文才算（「$ 120 和 $ 80」有「和」，是錢）
-            if not _TEXISH.search(tex) or _CJK_OUTSIDE_TEXT.search(re.sub(r"\\text\{[^}]*\}", "", tex)):
+            short_var = re.fullmatch(r"[A-Za-z]{1,3}", tex.strip()) is not None  # 「其中 $ r $ 是半徑」
+            if not (_TEXISH.search(tex) or short_var) or _CJK_OUTSIDE_TEXT.search(re.sub(r"\\text\{[^}]*\}", "", tex)):
                 continue
         if tex and not _ONLY_NUMBER.fullmatch(tex):
             out.append((m[0], tex.strip(), bool(m["d1"] or m["d2"])))
     return out
+
+
+def _has_font(name: str, style: str) -> bool:
+    from matplotlib import font_manager
+    return any(f.name == name and f.style == style for f in font_manager.fontManager.ttflist)
+
+
+def _center_baseline(png: Path, depth_px: float) -> None:
+    """UI 用 vertical-align: middle：Qt 把圖片的中心對到文字行的中線，量起來在基線上方約 0.35 個字高（#296 截圖：
+    只把公式的基線放在圖片正中間時，行內的 π 比旁邊的字高了 7 px）。在上或下補透明的列，讓圖片中心落在公式基線上方
+    MIDLINE × 字高，公式就和旁邊的字坐在同一條基線上。"""
+    import numpy as np
+    from matplotlib import image
+    img = image.imread(str(png))
+    height = img.shape[0]
+    descent = round(depth_px)
+    ascent = height - descent
+    # 圖片中心在基線上方 (ascent - descent) / 2；要讓它等於 MIDLINE × 字高
+    want = round(2 * MIDLINE * TEXT_PX)
+    pad = abs((ascent - descent) - want)
+    if pad == 0:
+        return
+    blank = np.zeros((pad, img.shape[1], img.shape[2]), dtype=img.dtype)
+    img = np.concatenate([img, blank] if ascent - descent > want else [blank, img])
+    image.imsave(str(png), img)
 
 
 def render(tex: str, display: bool) -> Path | None:
@@ -53,7 +83,11 @@ def render(tex: str, display: bool) -> Path | None:
         import matplotlib
         matplotlib.use("Agg")
         logging.getLogger("matplotlib.font_manager").setLevel(logging.ERROR)  # 找不到 cursive 字型的警告每次都印
-        matplotlib.rcParams.update({"mathtext.fontset": "custom", "mathtext.rm": "IBM Plex Sans TC", "mathtext.it": "DejaVu Sans:italic",
+        # #296（使用者：「在字體上很不協調，在一群文字當中看起來很突兀」）：和內文同一個字型家族。直立的字與 \text{中文} 用 IBM Plex Sans TC，
+        # 變數用 IBM Plex Sans 的斜體（使用者同意下載字型，裝在 ~/.local/share/fonts；沒有時退回直立的 Plex Sans TC）；
+        # 以前用 DejaVu Sans 斜體，和周圍的字明顯不同。∑、√ 這類 Plex 沒有的符號才用 STIX
+        italic = "IBM Plex Sans:italic" if _has_font("IBM Plex Sans", "italic") else "IBM Plex Sans TC"
+        matplotlib.rcParams.update({"mathtext.fontset": "custom", "mathtext.rm": "IBM Plex Sans TC", "mathtext.it": italic,
                                     "mathtext.bf": "IBM Plex Sans TC:bold", "mathtext.sf": "IBM Plex Sans TC", "mathtext.fallback": "stixsans",
                                     # math_to_image 存檔時預設白底；對話框是深色的，要透明（#288，使用者：「不應該有背景」）
                                     "savefig.transparent": True})
@@ -61,8 +95,10 @@ def render(tex: str, display: bool) -> Path | None:
         from matplotlib.mathtext import math_to_image
         DIR.mkdir(parents=True, exist_ok=True)
         tmp = path.with_suffix(".tmp.png")
+        px = DISPLAY_PX if display else TEXT_PX
         with _lock:
-            math_to_image(f"${tex}$", str(tmp), prop=font_manager.FontProperties(size=17 if display else 14), dpi=120, format="png", color=INK)
+            depth = math_to_image(f"${tex}$", str(tmp), prop=font_manager.FontProperties(size=px * 72 / DPI), dpi=DPI, format="png", color=INK)
+        _center_baseline(tmp, depth * DPI / 72)
         tmp.replace(path)
         return path
     except Exception as e:  # mathtext 不認得的語法、字型問題：照原文顯示

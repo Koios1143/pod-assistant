@@ -55,3 +55,19 @@ def test_spaced_intervals_count_but_money_with_words_does_not():
     """#289：「其每個元素範圍在 $ (0,1) $ 之間」沒排版。"""
     assert [tex for _, tex, _ in mathtex.formulas("範圍在 $ (0,1) $ 之間")] == ["(0,1)"]
     assert mathtex.formulas("午餐 $ 120 和 $ 80") == []
+
+
+def test_formulas_match_the_text_and_sit_on_its_baseline(tmp_path, monkeypatch):
+    """#296：公式和內文同色、同字級；圖片中心在公式基線上方 MIDLINE 個字高（Qt 的 AlignMiddle 對到文字的中線）。"""
+    from matplotlib import image
+    monkeypatch.setattr(mathtex, "DIR", tmp_path)
+    assert mathtex.INK == "#d7d0c4"  # ui/Theme.qml 的 ink
+    pixels = image.imread(mathtex.render("x", False))
+    rows = [i for i in range(pixels.shape[0]) if pixels[i, :, 3].max() > 0.5]
+    glyph_bottom = rows[-1]  # 「x」沒有下伸部，字的底就是基線
+    center = pixels.shape[0] / 2
+    assert abs((glyph_bottom - center) - mathtex.MIDLINE * mathtex.TEXT_PX) <= 2
+
+
+def test_a_spaced_single_letter_is_a_formula():
+    assert [tex for _, tex, _ in mathtex.formulas("其中 $ r $ 是圓的半徑")] == ["r"]
