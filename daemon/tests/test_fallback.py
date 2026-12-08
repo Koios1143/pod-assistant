@@ -688,7 +688,7 @@ def test_the_model_is_told_the_current_time():
     # #126：「早安」回「系統時間是 06:42」（其實 05:34）
     from datetime import datetime
     msgs = fb.messages(fb.INSTRUCT, "早安", {}, [], now=datetime(2026, 12, 8, 5, 34))
-    assert "現在：2026 年 12 月 8 日（星期二）05:34" in msgs[-1]["content"]
+    assert "現在：2026 年 12 月 8 日（星期二）05:34" in msgs[-1]["content"]  # 前面有「（背景…）」
 
 
 def test_claims_of_done_work_are_dropped_from_tool_answers():
@@ -768,3 +768,17 @@ def test_chat_drops_a_trailing_sales_offer_but_keeps_real_questions():
 def test_a_query_that_is_not_a_question_is_a_report():
     say = (fb.Segment(tag="report", text="約 33。"), fb.Segment(tag="query", text="若需即時匯率，建議查看台灣銀行的即時牌告。"))
     assert [s.tag for s in fb.tidy_tags(fb.Advice(kind="answer", say=say)).say] == ["report", "report"]
+
+
+def test_chat_drops_unasked_dates_and_times():
+    # #191：閒聊 8 次裡 6 次先報日期時間
+    hi = (fb.Segment(tag="report", text="早安，今天是 2026 年 12 月 8 日，星期二。"), fb.Segment(tag="query", text="今天有什麼計畫嗎？"))
+    assert [s.text for s in fb.without_chat_clock(fb.Advice(kind="chat", say=hi)).say] == ["早安。", "今天有什麼計畫嗎？"]
+    bored = (fb.Segment(tag="report", text="時間是 14:20，星期二，2026 年 12 月 8 日。"), fb.Segment(tag="query", text="想聽點什麼？"))
+    assert [s.text for s in fb.without_chat_clock(fb.Advice(kind="chat", say=bored)).say] == ["想聽點什麼？"]
+    sad = (fb.Segment(tag="query", text="有什麼事讓你不順心嗎？"), fb.Segment(tag="report", text="Pod 沒有查到當前的系統狀態或情緒資料，僅依語句回應。"))
+    assert [s.text for s in fb.without_chat_clock(fb.Advice(kind="chat", say=sad)).say] == ["有什麼事讓你不順心嗎？"]
+    only = (fb.Segment(tag="report", text="今天是 12 月 8 日。"),)
+    assert fb.without_chat_clock(fb.Advice(kind="chat", say=only)).say == only  # 全部都是就留著
+    answer = (fb.Segment(tag="report", text="Rust 1.99 在 11 月發布。"),)
+    assert fb.without_chat_clock(fb.Advice(kind="answer", say=answer)).say == answer
