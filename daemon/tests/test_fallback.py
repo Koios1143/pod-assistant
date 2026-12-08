@@ -55,6 +55,9 @@ def test_the_prompt_quotes_no_reply_the_model_could_copy():
     閒聊只描述 Pod 的個性；提示裡唯一引用的回答是 propose 的格式示範。"""
     assert not [line for line in COPIED_CHAT_LINES if line in fb.SYSTEM]
     assert re.findall(r"(?:report|proposal|alert|query)「([^」]*)」", fb.SYSTEM) == ["列出接上的 USB 裝置。"]
+    # 閒聊的短提示（#262）也一樣：不引用任何回答
+    assert not [line for line in COPIED_CHAT_LINES if line in fb.CHAT_SYSTEM]
+    assert re.findall(r"「([^」]*)」", fb.CHAT_SYSTEM) == ["您"]  # 只有「不用『您』」這個字
 
 
 @pytest.mark.asyncio

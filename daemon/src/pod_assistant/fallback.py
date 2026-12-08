@@ -133,6 +133,18 @@ def rules(with_risk: bool) -> str:
 SYSTEM_TEMPLATE = "\n".join((INTRO, ANSWER_FORMAT, SITUATION, "{claims}", MACHINE, rules(with_risk=True), "{tail}"))
 NO_CLAIMS = "不要說你已經執行、查詢、檢查或確認了任何東西。"
 SYSTEM = SYSTEM_TEMPLATE.format(claims=NO_CLAIMS, tail="只輸出 JSON。")
+# 閒聊（工具模式分類成 chat 的句子）專用的短提示（#262）：和查事情共用 SYSTEM 時，「像機械的報告」加上這台電腦的規格、propose 規則，
+# 4B 的閒聊 30 輪有 9 輪在報系統狀態（「收到感謝，系統記錄正常」「睡眠需求已記錄」），temperature 0.3／0.7 都一樣；換成這份 30 輪 1 輪。
+# 只寫要做與不要做的事，不放示範句（CLAUDE.md：閒聊的提示不放模型會照抄的回答）。
+CHAT_SYSTEM = """\
+你是 Pod，NieR: Automata 的輔助機械，陪在使用者身邊。現在使用者在跟你聊天，不是要你做事。
+說話方式：繁體中文（台灣用語），冷靜、簡短，偶爾有一點乾的幽默，但在意使用者；不用「您」。
+你看不到電腦、也沒有做任何事：不要描述電腦或系統的狀態、不要說記錄了什麼、不要提時間、天色、天氣或數字、不要推銷你能做的事。
+你只在這台電腦裡：不能陪使用者出門、買東西；也不記得以前的對話，不要編你們之前發生過的事。
+語氣是冷靜的輔助機械，不煽情、不寫詩；被道謝時簡單收下，不要反過來謝謝使用者。
+回應使用者這一句本身：一到兩段，每段一句短句。說到感受時，先用自己的話回應那份感受，再給一個小建議或問一句那件事。
+使用者要你創作無害的短內容（笑話、謎語、故事開頭、短詩）時，直接寫出一則完整的；笑話分兩段：鋪陳、笑點。
+輸出 JSON：kind 是 chat，say 是一到兩段，每段的 tag 是 report 或 query。只輸出 JSON。"""
 
 
 def _say_schema() -> dict[str, Any]:
@@ -197,7 +209,7 @@ def spec_is_chatty(query: str) -> bool:
 
 def messages(
     spec: ModelSpec, query: str, context: Mapping[str, Any], references: Sequence[RecipeBase], history: Sequence[Exchange] = (),
-    now: datetime | None = None,
+    now: datetime | None = None, system: str = SYSTEM,
 ) -> list[dict[str, str]]:
     """先前的對話放在 system 與這一句之間；放得下多少由 slot 的 context 扣掉 system、這一句與回答的上限決定。
     現在的時間放在這一句後面（#126：「早安」回「系統時間是 06:42」，其實是 05:34——沒給時間，模型就編一個）。"""
@@ -216,19 +228,20 @@ def messages(
     if references:
         parts.append("參考：\n" + "\n".join(_reference_block(i, r) for i, r in enumerate(references, start=1)))
     current = "\n\n".join(parts)
-    budget = spec.context - spec.max_tokens - estimate_tokens(SYSTEM) - estimate_tokens(current) - CONTEXT_MARGIN
-    return [{"role": "system", "content": SYSTEM}, *history_messages(history, budget), {"role": "user", "content": current}]
+    budget = spec.context - spec.max_tokens - estimate_tokens(system) - estimate_tokens(current) - CONTEXT_MARGIN
+    return [{"role": "system", "content": system}, *history_messages(history, budget), {"role": "user", "content": current}]
 
 
 def request_body(
     spec: ModelSpec, query: str, context: Mapping[str, Any], references: Sequence[RecipeBase], history: Sequence[Exchange] = (),
+    system: str = SYSTEM,
 ) -> dict[str, Any]:
     return {
         "model": spec.name,
         "temperature": spec.temperature,
         "max_tokens": spec.max_tokens,
         "reasoning_format": spec.reasoning_format,
-        "messages": messages(spec, query, context, references, history),
+        "messages": messages(spec, query, context, references, history, system=system),
         "response_format": {"type": "json_schema", "json_schema": {"name": "reply", "schema": response_schema()}},
     }
 
@@ -465,10 +478,21 @@ class HttpModel:
         except Exception as e:
             raise FallbackError(f"模型呼叫失敗：{type(e).__name__}: {e}") from e
 
-    def _advise(self, query: str, context: Mapping[str, Any], references: Sequence[RecipeBase], history: Sequence[Exchange]) -> Advice:
+    def chat(self, query: str, context: Mapping[str, Any], references: Sequence[RecipeBase], history: Sequence[Exchange] = ()) -> Advice:
+        """閒聊：用 CHAT_SYSTEM（#262），不附參考。"""
+        try:
+            return self._advise(query, context, (), history, CHAT_SYSTEM)
+        except FallbackError:
+            raise
+        except Exception as e:
+            raise FallbackError(f"模型呼叫失敗：{type(e).__name__}: {e}") from e
+
+    def _advise(
+        self, query: str, context: Mapping[str, Any], references: Sequence[RecipeBase], history: Sequence[Exchange], system: str = SYSTEM,
+    ) -> Advice:
         post = self.transport or http_transport(self.base_url, self.timeout)
         start = self.clock()
-        body = request_body(self.spec, query, context, references, history)
+        body = request_body(self.spec, query, context, references, history, system=system)
         advice = parse_reply(reply_content(post(body), self.spec))
         if advice.kind == "chat":
             advice = _retry_chat(advice, GOODBYE.search(query) is not None,
@@ -692,7 +716,8 @@ class FallbackLeg:
             advice = drop_future_events(drop_done_claims(await tools.advise(query, context, references, history, route)), date.today())
         else:
             # 閒聊不附參考：模型會把參考的 recipe（亮度的快捷鍵）說成自己做了（「螢幕亮度已調高 5%」，#48）
-            advice = replace(await asyncio.to_thread(self.model.advise, query, context, (), history), route="chat")
+            chat = getattr(self.model, "chat", self.model.advise)
+            advice = replace(await asyncio.to_thread(chat, query, context, (), history), route="chat")
         return replace(without_unasked_kill(advice, query), latency_ms=(time.perf_counter() - start) * 1000)
 
     def _failed(self, e: FallbackError) -> FallbackFailure:
