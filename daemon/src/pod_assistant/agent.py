@@ -281,7 +281,7 @@ def _only_failed_web(trace: Sequence["ToolCall"]) -> bool:
     return bool(web) and not any(c.ok for c in web)
 
 
-YEAR = re.compile(r"(?<!\d)(?:19|20)\d{2}(?:\s*年)?(?!\d)")
+YEAR = re.compile(r"(?<!\d)(?:19|20)\d{2}(?:\s*年|(?!\d))")
 
 
 def without_unsaid_years(name: str, arguments: str, said: str) -> str:
@@ -296,7 +296,9 @@ def without_unsaid_years(name: str, arguments: str, said: str) -> str:
     q = args.get("query") if isinstance(args, dict) else None
     if not isinstance(q, str):
         return arguments
-    cleaned = YEAR.sub(lambda m: m[0] if m[0][:4] in said else "", q)
+    # 今年的留著：「2026年12月8日 新聞」拿掉年份會變成「年12月8日」或查到別年的同一天（#218）
+    this_year = str(date.today().year)
+    cleaned = YEAR.sub(lambda m: m[0] if m[0][:4] in said or m[0][:4] == this_year else "", q)
     cleaned = re.sub(r"\s{2,}", " ", cleaned).strip()
     return json.dumps({**args, "query": cleaned}, ensure_ascii=False) if cleaned and cleaned != q else arguments
 

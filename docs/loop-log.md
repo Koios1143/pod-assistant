@@ -148,6 +148,22 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #218 網路搜尋被擋時改用備用引擎與維基百科（feat/search-fallback-engines）
+
+- 情境（dry-run 測試 daemon，16:17–16:40，寫進 routing.jsonl）：葬送的芙莉蓮第二季什麼時候播、今天有什麼新聞、Hyprland 的作者是誰、推薦一部動畫。
+- 問題：本機 SearXNG 的一般搜尋只開了 duckduckgo、google cse，兩個今天都被擋（驗證碼、請求過於頻繁）→ 所有 web_search 都失敗，
+  Pod 只能說查不到。用 `engines=bing` 指定時查得到，但 bing 時好時壞：有時回空，有時整頁不相干（芙莉蓮回了 Windows 疑難排解），
+  有些網址是 SearXNG 沒解開的轉址連結（`http:///go/v1/…`），讀不到。另外 web_search 的年份清理把「2026年12月8日」切成「年12月8日」。
+- 做了什麼（plugins/web-search/web.py、agent.py）：
+  - 預設引擎 0 筆、而且有引擎沒回應時，改用 `engines=bing` 再查一次（`[web-search] fallback_engines` 可改；brave 常逾時 6 秒，不放）。
+  - 和問題沒有共同詞的結果拿掉（英文詞、中文二字詞）；讀不到的轉址連結只留摘要；去掉「…阅读更多」。
+  - 都沒有時查中文維基百科的搜尋 API（variant=zh-tw），結果前面註明「新聞、價格這類即時的事查不到」。
+  - `without_unsaid_years`：今年的年份留著；年份後面的「年」一起拿掉。
+- 驗證：pytest 1588 passed；eval route --judge 總代價 7；scratch ux 0。芙莉蓮、新聞都查得到（1.2 秒、0.5 秒）。
+- 看到但還沒修：「Hyprland 的作者是誰」讀了 Arch Wiki 的 Hyprland 頁（沒寫作者）就不查網路，4B 編出 Lennart Poettering。
+  #213 讀 Wiki 之後就不查網路，對「誰」「作者」這類問題不成立 → 下一輪。
+- 給使用者的建議（不在 repo、沒動）：`~/.config/searxng/settings.yml` 可以多開幾個一般引擎（bing、brave、startpage、wikipedia），重啟容器之後預設引擎就不會全部被擋。
+
 ### 2026-12-08 #217 問天氣一律先查天氣工具（feat/weather-first）
 
 - 情境（dry-run 測試 daemon，16:09–16:30，寫進 routing.jsonl）：螢幕太亮、音量調到 30、剛裝的套件、開機失敗的服務、git 預設分支、推薦動畫、明天會下雨嗎、新竹這週末天氣、外面幾度。

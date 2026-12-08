@@ -183,6 +183,10 @@ def test_years_the_user_did_not_say_leave_the_search():
     assert q(agent.without_unsaid_years("web_search", '{"query": "latest stable Linux kernel version 2025"}', "最新 kernel")) == "latest stable Linux kernel version"
     assert q(agent.without_unsaid_years("web_search", '{"query": "2026年 台北 跨年"}', "2026 跨年在哪")) == "2026年 台北 跨年"
     assert agent.without_unsaid_years("tldr", '{"cmd": "x 2025"}', "") == '{"cmd": "x 2025"}'
+    # 今年留著，「2019年12月8日」整個拿掉、不留下「年」
+    this = agent.date.today().year
+    assert q(agent.without_unsaid_years("web_search", json.dumps({"query": f"{this}年12月8日 新聞"}), "今天有什麼新聞")) == f"{this}年12月8日 新聞"
+    assert q(agent.without_unsaid_years("web_search", '{"query": "2019年12月8日 新聞"}', "今天有什麼新聞")) == "12月8日 新聞"
 
 
 def test_web_sources_are_written_by_the_program():
@@ -236,3 +240,40 @@ def test_the_weather_place_skips_several_time_words():
     for said, place in [("新竹這週末天氣如何", "新竹"), ("高雄今天晚上會下雨嗎", "高雄"), ("東京下週天氣", "東京"), ("台北明天會下雨嗎", "台北")]:
         assert re.search(pattern, said)["value"] == place
     assert re.search(pattern, "明天天氣如何") is None
+
+
+def _web():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("web", Path(__file__).parents[2] / "plugins" / "web-search" / "web.py")
+    web = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(web)
+    return web
+
+
+def test_search_falls_back_to_other_engines_then_wikipedia(monkeypatch):
+    web = _web()
+    asked: list[str] = []
+    bing = {"results": [{"title": "Windows 疑難排解", "url": "https://support.example/x", "content": "執行疑難排解員"},
+                        {"title": "葬送的芙莉蓮 第二季", "url": "http:///go/v1/abc", "content": "2026 年 1 月播出"}],
+            "unresponsive_engines": []}
+    blocked = {"results": [], "unresponsive_engines": [["duckduckgo", "CAPTCHA"]]}
+
+    def fetch(url, data=None, trusted=False):
+        asked.append(url)
+        return json.dumps(bing if "engines=bing" in url else blocked), "application/json"
+    monkeypatch.setattr(web, "fetch", fetch)
+    monkeypatch.setattr(web, "config", lambda: {"searxng": "http://127.0.0.1:8888"})
+    out = web.search("葬送的芙莉蓮 第二季")
+    assert "engines=bing" in asked[-1]
+    assert "Windows" not in out and "葬送的芙莉蓮 第二季" in out  # 不相干的結果拿掉
+    assert "/go/v1" not in out  # 讀不到的轉址連結不給模型
+
+    wiki = {"query": {"search": [{"title": "葬送的芙莉蓮", "snippet": "<span>日本漫畫</span>"}]}}
+
+    def nothing(url, data=None, trusted=False):
+        if "wikipedia.org" in url:
+            return json.dumps(wiki), "application/json"
+        return json.dumps(blocked), "application/json"
+    monkeypatch.setattr(web, "fetch", nothing)
+    out = web.search("葬送的芙莉蓮")
+    assert out.startswith("（搜尋引擎這次沒有結果") and "https://zh.wikipedia.org/zh-tw/" in out and "日本漫畫" in out

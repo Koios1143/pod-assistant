@@ -114,23 +114,52 @@ def config() -> dict:
     return section if isinstance(section, dict) else {}
 
 
-def searxng(base: str, query: str) -> str:
-    """上游引擎常常逾時或要求驗證（2026-12-07：同一句隔一分鐘從 0 筆變 20 筆）。0 筆而且有引擎沒回應時等一下再查一次；
+# 預設的引擎全部失敗時，改指定這些引擎再查一次（#218：SearXNG 預設只開了 duckduckgo 和 google cse，
+# 兩個常常被擋（驗證碼、請求過於頻繁）；bing 用 engines= 指定時查得到）。private_data/config.toml 的 [web-search] fallback_engines 可改
+FALLBACK_ENGINES = "bing"  # brave 常逾時（6 秒），拖慢整句
+
+
+def searxng(base: str, query: str, fallback: str = FALLBACK_ENGINES) -> str:
+    """上游引擎常常逾時或要求驗證（2026-12-07：同一句隔一分鐘從 0 筆變 20 筆）。0 筆而且有引擎沒回應時，改用備用引擎再查一次；
     還是沒有就當成失敗（讓模型照實說查不到），不說成「沒有搜尋結果」。"""
-    url = base.rstrip("/") + "/search?" + urllib.parse.urlencode({"q": query[:200], "format": "json"})
-    for attempt in range(2):
+    params = {"q": query[:200], "format": "json"}
+    down: list[str] = []
+    for engines in ("", fallback):
+        url = base.rstrip("/") + "/search?" + urllib.parse.urlencode(params | ({"engines": engines} if engines else {}))
         data = json.loads(fetch(url, trusted=True)[0])
         if data.get("results") or not data.get("unresponsive_engines"):
             break
-        if attempt == 0:
-            time.sleep(1.5)
+        down += [f"{e[0]}（{e[1]}）" for e in data["unresponsive_engines"][:4]]
+        if not fallback:
+            raise Refused(f"搜尋引擎暫時沒有回應：{'、'.join(down)}")
     else:
-        down = "、".join(f"{e[0]}（{e[1]}）" for e in data["unresponsive_engines"][:4])
-        raise Refused(f"搜尋引擎暫時沒有回應：{down}")
+        raise Refused(f"搜尋引擎暫時沒有回應：{'、'.join(dict.fromkeys(down))}")
     out = []
-    for r in data.get("results", [])[:RESULTS]:
-        out.append(f"[{len(out) + 1}] {r.get('title', '').strip()}\n{r.get('url', '')}\n{(r.get('content') or '').strip()}".rstrip())
+    for r in data.get("results", []):
+        title, content, url = r.get("title", "").strip(), (r.get("content") or "").strip(), r.get("url", "")
+        if not related(query, title + " " + content):
+            continue  # bing 有時整頁都是不相干的（「葬送的芙莉蓮 第二季」回了 Windows 疑難排解）
+        if url.startswith("http:///"):
+            url = "（網址無法使用，只有摘要）"  # bing 的轉址連結（/go/v1/…），SearXNG 沒解開，讀不到
+        content = re.sub(r"\s*…?\s*(?:阅读更多|閱讀更多)\s*$", "", content)
+        out.append(f"[{len(out) + 1}] {title}\n{url}\n{content}".rstrip())
+        if len(out) == RESULTS:
+            break
+    if not out and data.get("results"):
+        raise Refused("搜尋結果都和問題不相干")
     return "\n\n".join(out) if out else "沒有搜尋結果。"
+
+
+def _terms(text: str) -> set[str]:
+    text = text.lower()
+    cjk = re.findall(r"[\u4e00-\u9fff]+", text)
+    return {w for w in re.findall(r"[a-z0-9][a-z0-9.+-]*", text) if len(w) > 1} | {r[i:i + 2] for r in cjk for i in range(len(r) - 1)}
+
+
+def related(query: str, text: str) -> bool:
+    """結果和問題至少有一個共同的詞（英文詞，或中文的兩字詞）。"""
+    q = _terms(query)
+    return not q or bool(q & _terms(text))
 
 
 # 使用者在台灣：「美元匯率多少」沒說換成什麼，模型查到美元對人民幣（#190）。只提到一種貨幣、又不是台幣時補上「新台幣」
@@ -149,9 +178,42 @@ def localize(query: str) -> str:
 def search(query: str) -> str:
     query = localize(query)
     base = config().get("searxng")
-    if isinstance(base, str) and base:
-        return searxng(base, query)
-    return duckduckgo(query)
+    try:
+        if isinstance(base, str) and base:
+            fallback = config().get("fallback_engines", FALLBACK_ENGINES)
+            found = searxng(base, query, fallback if isinstance(fallback, str) else FALLBACK_ENGINES)
+        else:
+            found = duckduckgo(query)
+        if found != "沒有搜尋結果。":
+            return found
+        refused = None
+    except Refused as e:
+        refused = e
+    # 搜尋引擎都不通（#218：duckduckgo 驗證碼、google cse 請求過頻、bing 回空的）：至少查維基百科（人物、作品、地名、概念）
+    wiki = wikipedia(query)
+    if wiki:
+        return "（搜尋引擎這次沒有結果，以下是維基百科的搜尋結果；新聞、價格這類即時的事查不到）\n\n" + wiki
+    if refused is not None:
+        raise refused
+    return "沒有搜尋結果。"
+
+
+def wikipedia(query: str) -> str:
+    lang = "zh" if re.search(r"[\u4e00-\u9fff]", query) else "en"
+    params = {"action": "query", "list": "search", "srsearch": query[:200], "format": "json", "srlimit": str(RESULTS),
+              "utf8": "1", **({"variant": "zh-tw"} if lang == "zh" else {})}
+    try:
+        data = json.loads(fetch(f"https://{lang}.wikipedia.org/w/api.php?" + urllib.parse.urlencode(params))[0])
+    except (OSError, ValueError, Refused):
+        return ""
+    out = []
+    for r in data.get("query", {}).get("search", []):
+        title = r.get("title", "")
+        snippet = html.unescape(re.sub(r"<[^>]+>", "", r.get("snippet", ""))).strip()
+        page = urllib.parse.quote(title.replace(" ", "_"))
+        url = f"https://{lang}.wikipedia.org/{'zh-tw' if lang == 'zh' else 'wiki'}/{page}"
+        out.append(f"[{len(out) + 1}] {title} - 維基百科\n{url}\n{snippet}".rstrip())
+    return "\n\n".join(out)
 
 
 class Refused(Exception):
