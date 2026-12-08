@@ -1,0 +1,47 @@
+schema  = 1
+id      = "display/monitors"
+kind    = "command"
+title   = "螢幕的解析度、更新率、縮放"
+summary = "列出接著的每個螢幕：名稱、解析度、更新率（Hz）、縮放比例、位置，標出現在在用的那個（hyprctl monitors，唯讀）"
+tags    = ["display", "monitor", "hyprland", "status"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+# 2026-12-08 #245：「螢幕解析度多少」被 brightness-status 接走，回了亮度 15%
+[match]
+examples = ["螢幕解析度多少", "螢幕更新率幾 Hz", "現在的解析度是多少", "螢幕縮放是多少", "what is my screen resolution"]
+keywords = ["解析度", "更新率", "Hz", "螢幕", "縮放", "monitor"]
+
+[requires]
+cmd = ["hyprctl", "python3"]
+pkg = ["hyprland", "python"]
+
+[run]
+argv = ["python3", "-c", '''
+import json, subprocess
+ms = json.loads(subprocess.run(["hyprctl", "monitors", "-j"], capture_output=True, text=True).stdout or "[]")
+if not ms:
+    print("Hyprland 沒有回報任何螢幕。")
+for m in ms:
+    mark = "（現在在用）" if m.get("focused") and len(ms) > 1 else ""
+    desc = (m.get("description") or "").strip()
+    scale = m.get("scale", 1)
+    eff = "" if scale == 1 else "，實際可用 %d×%d" % (round(m["width"] / scale), round(m["height"] / scale))
+    print("%s%s：%d×%d、%g Hz、縮放 %g%s" % (m["name"], mark, m["width"], m["height"], round(m.get("refreshRate", 0), 1), scale, eff))
+    if desc:
+        print("  %s，位置 (%d, %d)" % (desc, m.get("x", 0), m.get("y", 0)))
+'''] 
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+hyprctl monitors 列出 Hyprland 管的每個螢幕：解析度（寬×高像素）、更新率（每秒畫面幾次）、縮放（2 表示介面放大兩倍，實際可用的空間是一半）。
+要改解析度或排列，在 hyprland.lua 的 monitor 設定改，或用 nwg-displays（有裝的話）拖拉。"""
+alternatives = [
+  { tool = "nwg-displays", when = "想用視窗介面調排列、解析度" },
+]
+see_also = ["archwiki:Hyprland"]
