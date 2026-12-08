@@ -122,7 +122,10 @@ def describe(when: datetime, now: datetime) -> str:
     return f"{label} {when:%H:%M}（{rel}）"
 
 
-TIME_QUESTION = re.compile(r"(?:現在|目前)?\s*(?:幾點了?|幾點鐘|什麼時間|時間是?多少)[？?]?|(?:今天|現在)\s*(?:是)?\s*(?:幾月)?幾號[？?]?|(?:今天)?\s*(?:是)?\s*星期幾[？?]?|今天\s*(?:是)?\s*(?:幾月幾日|日期)[？?]?")
+_TIME_PART = (r"(?:(?:現在|目前)?\s*(?:幾點(?:幾分)?了?|幾點鐘|什麼時間|時間是?多少)|(?:今天|現在)?\s*(?:是)?\s*(?:幾月)?幾號|(?:今天)?\s*(?:是)?\s*(?:星期|禮拜)幾"
+              r"|今天\s*(?:是)?\s*(?:幾月幾日|日期))")
+# 「今天幾號是星期幾」「今天幾月幾號，星期幾」：幾個問法串在一起也算（#180：之前交給模型，6 秒）
+TIME_QUESTION = re.compile(rf"{_TIME_PART}(?:\s*[，,、]?\s*(?:又|而且|然後)?\s*{_TIME_PART})*\s*[？?]?")
 
 
 def time_answer(text: str, now: datetime) -> str | None:

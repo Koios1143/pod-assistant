@@ -143,6 +143,15 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #180 哪些 git repo 沒 commit／push；日期的組合問句（feat/git-dirty-and-date）
+
+- 情境（13:37 測試 daemon）：#179 看到的兩句。
+- 做了什麼：新增 curated `dev/git-dirty-repos`（find 家目錄五層內的 .git，跳過隱藏資料夾、node_modules；每個 repo 用
+  `git status --porcelain=v2 --branch` 算沒 commit 的檔案與「# branch.ab +N」沒推的 commit；18 個 repo 約 2.5 秒）。
+  `@{upstream}` 會被當成 recipe 模板，所以不用 rev-list。`reminders.TIME_QUESTION` 允許幾個問法串在一起（「今天幾號是星期幾」「今天幾月幾號，禮拜幾」「現在幾點幾分」）。
+- 驗證：pytest 1538 過；eval 代價 7；ux 回歸 0；dry-run：日期規則 0 秒、git 列出 6 個有未提交修改的 repo。
+- 下一步：繼續找情境。
+
 ### 2026-12-08 #179 判斷的數字要是使用者說的；列出在聽的 port（feat/judged-numbers-from-sentence）
 
 - 情境（13:31–13:34 測試 daemon）：「哪個 port 有在聽」→ port-owner，判斷抽了 port=3000（recipe 例句裡的數字），提案一整段 shell 要確認；
