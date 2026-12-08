@@ -40,6 +40,8 @@
 14c. wifi-show-password：#29 試了三版都讓代價變差（7 → 14／14／12），不合併。原因：加了含「wifi／網路」的文件改變 FTS 的 IDF，r006 的 wifi-diagnose 掉到 T_abs 30 以下（29.6）；
     判斷對「wifi」選了它、對「WiFi 密碼是多少」反而選 none。r008 現在由 tldr 的 nmcli 頁（標記二接受）答對，不急。要再試得先處理門檻對語料變動太敏感的問題
 15. ✋ r003（追問）、r040（soffice 是否收進標記二）→ 動到 eval 標記
+18. ✋ （#149）這台繁體中文的預設無襯線字型是 Symbols Nerd Font（不是中文字型），襯線、等寬是 Noto CJK 的 KR 版（部分漢字是韓國字形）。
+    要不要在 ~/.config/fontconfig/fonts.conf 把 sans-serif／serif／monospace 的繁中優先改成 Noto Sans／Serif／Sans Mono CJK TC？（repo 外的設定，Pod 不改）
 17. ✋ （#146）r006「csie 的網路一直斷」的 FTS 分數 28.58，只比 `fused_t_min` 28.5 高 0.08：加任何 recipe（BM25 的文件數變了）它就掉到門檻下、階段一 NoMatch——
     #135、#145 的 network-speed-diagnose、可能還有 #29、#138 都是這樣失敗的。#32 量過 `fused_t_min` 27–30 代價都是 7（25 以下 10），
     建議改成 27：代價不變、r006 多 1.5 分的餘裕，network-speed-diagnose（r007）就能加進來。門檻是使用者確認過的（P8），所以等使用者決定。
@@ -140,6 +142,19 @@ answer 不會這樣（原理只在 ▸ 解說）。
 
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
+
+### 2026-12-08 #148–#149 滑鼠速度、中文字型（feat/mouse-speed）
+
+**情境**（dry-run 11:34–11:45）：解釋 tar 指令、之前怎麼設定 tailscale、nvim 設定檔、字型、中文字型、滑鼠速度、鍵盤背光、使用者名稱。
+「怎麼改滑鼠速度」10 秒，提 `nvidia-settings -a MouseSpeed=0.5`（X11 的工具，和 Hyprland 的滑鼠無關）。
+「中文字型是哪個」8 秒，沒查就建議安裝，編了套件 `noto-fonts-wqy`，還說文泉驛「常見於 Windows」。
+**做了什麼**：(1) curated read `desktop/mouse-speed`：hyprctl getoption 的 input.sensitivity、accel_profile、接著的滑鼠，
+暫時改用 `hyprctl eval "hl.config({input = {sensitivity = 0.3}})"`（#121 驗證過 eval）、永久改 hyprland.lua；解說寫 -1～1、adaptive／flat、per-device、X11 工具沒用。
+(2) curated read `desktop/fonts-cjk`：fc-list 的繁中字型家族、fc-match 三種預設；預設不是中文字型、或是 KR／JP／SC 版時提醒；解說寫 fonts.conf 的 alias 範例。
+**查到的（這台）**：繁中的預設無襯線是 **Symbols Nerd Font**（不是中文字型），襯線、等寬是 Noto CJK **KR** 版——部分漢字字形會是韓國寫法。
+Pod 不改使用者的 fontconfig；記在「需要使用者再確認」。
+**驗證**：`index build` 後 eval 7、情境回歸 0；dry-run 四句 0.1 秒、「游標太小」照舊（cursor-size）；pytest 全過。
+**看到但沒做**：「我之前怎麼設定 tailscale 的」（r049 shell-history-search）模型提 `tailscale up`；「鍵盤背光」說沒有 LED 裝置（沒查證）。
 
 ### 2026-12-08 #147 情境路的第一步：選取的檔案格式（feat/context-mime）
 
