@@ -9,12 +9,15 @@ trust   = "curated"
 [source]
 type = "manual"
 
+# 2026-12-09 #325：「麥克風沒聲音」被當成喇叭的「沒聲音」配不到，交給模型（5.1 秒，說「麥克風目前沒有聲音，可能是靜音」——沒查就說）
 [match]
 examples = [
   "麥克風是不是靜音",
   "麥克風有開嗎",
   "現在用的是哪個麥克風",
   "別人聽不到我的聲音",
+  "麥克風沒聲音",
+  "麥克風收不到聲音",
   "is my mic muted",
 ]
 keywords = ["麥克風", "mic", "收音", "靜音"]
@@ -25,7 +28,7 @@ cmd = ["wpctl"]
 pkg = ["wireplumber"]
 
 [run]
-shell = '''v=$(wpctl get-volume @DEFAULT_AUDIO_SOURCE@ 2>/dev/null) || { echo "讀不到麥克風（PipeWire／WirePlumber 沒有在跑，或沒有麥克風）"; exit 0; }; dev=$(wpctl inspect @DEFAULT_AUDIO_SOURCE@ 2>/dev/null | sed -n 's/^.*node\.description = "\(.*\)"$/\1/p' | head -1); printf '%s\n' "$v" | awk -v dev="$dev" '{p = int($2 * 100 + 0.5); if ($0 ~ /MUTED/) print "麥克風：靜音中（" dev "）"; else print "麥克風：開著，收音音量 " p "%（" dev "）"}'; echo "要切換靜音：按麥克風靜音鍵，或說「把麥克風靜音」"'''
+shell = '''v=$(wpctl get-volume @DEFAULT_AUDIO_SOURCE@ 2>/dev/null) || { echo "讀不到麥克風（PipeWire／WirePlumber 沒有在跑，或沒有麥克風）"; exit 0; }; dev=$(wpctl inspect @DEFAULT_AUDIO_SOURCE@ 2>/dev/null | sed -n 's/^.*node\.description = "\(.*\)"$/\1/p' | head -1); printf '%s\n' "$v" | awk -v dev="$dev" '{p = int($2 * 100 + 0.5); if ($0 ~ /MUTED/) print "麥克風：靜音中（" dev "）"; else print "麥克風：開著，收音音量 " p "%（" dev "）\n系統這邊是開著的；對方聽不到的話，看會議程式裡選的是不是這支麥克風、程式自己有沒有按靜音（Pod 看不到程式裡的設定）"}'; echo "要切換靜音：按麥克風靜音鍵，或說「把麥克風靜音」"'''
 
 [risk]
 level = "read"
