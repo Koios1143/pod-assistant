@@ -143,6 +143,20 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #185 建立資料夾、夜間模式；path 的 ~ 預設值（feat/mkdir-nightlight）
+
+- 情境（13:53–13:57 測試 daemon；做事）：「幫我建立一個叫 test 的資料夾」模型在唯讀沙箱試跑 mkdir，跟使用者說「系統目前處於只讀狀態，無法建立」；
+  「開啟夜間模式」建議用 hyprpaper 換深色桌布；「勿擾模式打開」說找不到設定（沒有通知 daemon 在跑）；「pdf 搬到文件」tldr mv 反問「範例是 path/to/source」；
+  「Downloads 裡超過 30 天的檔案」被 recent-downloads 接走、忽略條件；亮度、截圖正常。
+- 做了什麼：
+  - 新增 curated `files/make-dir`（name 必填、parent 選填預設 ~；`mkdir -- {parent}/{name}`，write、確認、undo rmdir）與
+    `display/night-light`（requires hyprsunset；沒裝時 Pod 說「需要先安裝 hyprsunset」；有裝時 `setsid -f hyprsunset -t 4500`）。
+  - `slots.apply_defaults`：path 的 default 展開 ~（之前提案是 `mkdir -- '~/test'`，會建一個叫 ~ 的資料夾）。
+  - `slots.from_sentence`：只有 default 是引用別的 slot 的樣板才算輸出檔；被 path slot 認走的詞不再當字串 slot 的值（同 #168 的 enum）。
+  - 第一版用 sh -c 腳本，提案會顯示整段 shell（待辦 13），改成單純的 argv。
+- 驗證：pytest 1543 過；eval 代價 7；ux 回歸 0；dry-run：`mkdir -- ~/Downloads/notes`、`mkdir -- ~/test`（都選取消）、夜間模式說要先安裝、zip 照舊。
+- 下一步：勿擾模式（這台的通知是誰在顯示？）；「超過 30 天」的條件；tldr 的佔位反問。
+
 ### 2026-12-08 #184 讓程式自動啟動；PATH（feat/autostart-path）
 
 - 情境（13:49–13:52 測試 daemon；找設定、研究問題）：「怎麼讓某個程式開機自動啟動」被 pod/autostart 接走（回答 Pod 自己會自動啟動）；

@@ -184,15 +184,14 @@ def from_sentence(slots: Mapping[str, Slot], text: str, context: Context) -> Val
     base = base_dir(context)
     tokens = [t.strip(_QUOTES) for t in _SPLIT.split(text) if t.strip(_QUOTES)]
     # 像路徑的詞（有 / . ~），或在目前的資料夾底下真的存在的英文名稱（「幫我把 Downloads 資料夾壓縮起來」，2026-12-07 #53）
-    existing = list(dict.fromkeys(
-        str(as_path(t, base)) for t in tokens
-        if (_path_like(t) or _BARE_NAME.fullmatch(t)) and _exists(str(as_path(t, base)))
-    ))
+    found = {str(as_path(t, base)): t for t in tokens if (_path_like(t) or _BARE_NAME.fullmatch(t)) and _exists(str(as_path(t, base)))}
+    existing = list(found)
     out: Values = {}
 
     path_slots = {n: s for n, s in slots.items() if isinstance(s, PathSlot)}
-    # 輸出檔（有 default 樣板）不從句子撿現有的檔案；沒有 glob 的輸入 slot 只有一個時才填
-    inputs = {n: s for n, s in path_slots.items() if s.default is None}
+    # 輸出檔（default 是引用別的 slot 的樣板）不從句子撿現有的檔案；沒有 glob 的輸入 slot 只有一個時才填。
+    # 只寫 default = "~" 這種的仍是輸入（#185：make-dir 的 parent，「在 Downloads 裡開一個 notes 資料夾」）
+    inputs = {n: s for n, s in path_slots.items() if s.default is None or "{" not in s.default}
     for name, slot in path_slots.items():
         if slot.glob is not None:
             hits = [p for p in existing if fnmatch.fnmatch(Path(p).name, slot.glob)]
@@ -215,6 +214,7 @@ def from_sentence(slots: Mapping[str, Slot], text: str, context: Context) -> Val
             if len(mentioned) == 1:
                 out[name] = mentioned[0]
     taken = {str(v).lower() for n, v in out.items() if isinstance(slots[n], EnumSlot)}
+    taken |= {found[str(v)].lower() for n, v in out.items() if isinstance(slots[n], PathSlot) and str(v) in found}
 
     # 有 pattern 的 string slot：句子裡唯一符合的英文詞（「有沒有裝 ffmpeg」→ package=ffmpeg，#75）；
     # 已經是 enum 選項的詞不算（「幫我找叫 report 的 pdf」→ term=report、kind=pdf，#168）
@@ -351,9 +351,11 @@ def apply_defaults(slots: Mapping[str, Slot], values: Values) -> Values:
                 continue
             if isinstance(slot.default, str):
                 try:
-                    out[name] = render_text(slot.default, out)
+                    value = render_text(slot.default, out)
                 except Unbound:
                     continue
+                # path 的 default 寫 ~ 是家目錄（#185：「~」原樣進了 argv，mkdir 會建一個叫 ~ 的資料夾）
+                out[name] = os.path.expanduser(value) if isinstance(slot, PathSlot) else value
             else:
                 out[name] = slot.default
             changed = True

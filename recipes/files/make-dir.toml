@@ -1,0 +1,46 @@
+schema  = 1
+id      = "files/make-dir"
+kind    = "command"
+title   = "建立資料夾"
+summary = "在家目錄（或指定的資料夾）裡建立新的資料夾；已經存在就說一聲，不覆蓋"
+tags    = ["files", "mkdir", "folder"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "幫我建立一個叫 test 的資料夾",
+  "新增一個資料夾 projects",
+  "在 Documents 裡開一個 notes 資料夾",
+  "make a folder called demo",
+]
+keywords = ["建立", "新增", "開", "資料夾", "mkdir", "folder"]
+negative = ["找空資料夾", "刪除資料夾", "把資料夾壓縮起來"]
+
+[slots.name]
+type     = "string"
+required = true
+pattern  = "[^/\\s]+"
+pattern_hint = "資料夾名稱（不含 / 與空白）"
+ask      = "新資料夾要叫什麼？"
+
+[slots.parent]
+type     = "path"
+required = false
+from     = ["selection.file"]
+default  = "~"
+
+# 2026-12-08 #185：模型在唯讀沙箱裡試跑 mkdir，失敗後跟使用者說「系統目前處於只讀狀態、無法建立資料夾」。
+# 已經存在時 mkdir 自己會說 File exists，不會覆蓋
+[run]
+argv = ["mkdir", "--", "{parent}/{name}"]
+
+[risk]
+level = "write"
+undo  = ["rmdir", "--", "{parent}/{name}"]
+
+[explain]
+concept = "mkdir 資料夾名稱：建立一個空的資料夾。mkdir -p a/b/c 可以一次建好多層。"
+see_also = ["man:mkdir(1)"]

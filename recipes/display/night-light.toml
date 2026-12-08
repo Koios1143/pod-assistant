@@ -1,0 +1,43 @@
+schema  = 1
+id      = "display/night-light"
+kind    = "command"
+title   = "夜間模式（螢幕色溫）"
+summary = "把螢幕調成暖色、減少藍光；這台要有 hyprsunset（Hyprland 的色溫工具），沒有裝時說怎麼裝"
+tags    = ["display", "night", "blue-light", "color-temperature"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "開啟夜間模式",
+  "螢幕調成暖色",
+  "減少藍光",
+  "護眼模式打開",
+  "turn on night light",
+]
+keywords = ["夜間模式", "藍光", "暖色", "色溫", "護眼", "night light", "hyprsunset"]
+negative = ["深色主題", "螢幕太亮了", "關掉螢幕"]
+
+# 2026-12-08 #185：「開啟夜間模式」交給模型，建議用 hyprpaper 換深色桌布（那是桌布，不是色溫）。
+# hyprsunset 是 Hyprland 官方的色溫工具；沒裝時 requires 讓 Pod 說「需要先安裝」（sudo 不代為執行）。setsid -f：放到背景，不卡住 Pod
+[requires]
+cmd = ["hyprsunset"]
+pkg = ["hyprsunset"]
+
+[run]
+argv = ["setsid", "-f", "hyprsunset", "-t", "4500"]
+
+[risk]
+level = "write"
+
+[explain]
+concept = """
+夜間模式是把螢幕的色溫調低（偏橘），減少藍光；hyprsunset -t 4500 的 4500 是色溫（K），數字越小越暖，正常約 6500。
+關掉：pkill hyprsunset。想要每天自動開關，可以把 hyprsunset 寫進 Hyprland 的自動啟動，或用它的設定檔排時間。"""
+alternatives = [
+  { tool = "hyprsunset -t 3500", when = "想要更暖的顏色" },
+  { tool = "wlsunset", when = "依日出日落自動切換（另一個套件）" },
+]
+see_also = ["archwiki:Hyprland"]
