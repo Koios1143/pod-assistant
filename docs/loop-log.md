@@ -148,6 +148,18 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #236 tldr 的按鍵範例變成回答，不再問「要填什麼」（importers/tldr.py）
+
+- 情境（dry-run 測試 daemon，17:41–17:50，寫進 routing.jsonl）：docker 怎麼用、vim 怎麼存檔離開、port 8080 被誰佔用、~/notes 備份到外接硬碟、截圖存在哪、鍵盤背光打開、less 裡面怎麼搜尋。
+- 問題：
+  - 「vim 怎麼存檔離開」：階段一直接採用 tldr/vim/save-and-quit…，那個範例是 `{{<Esc><Z><Z>|<Esc><:>x<Enter>|…}}`——整個是佔位符（在 vim 裡按的鍵），
+    匯入時變成 argv 只有一個 slot 的 command，Pod 問「要填什麼？（範例是 <Esc><Z><Z>|…）」。tldr 裡有 84 個這種範例（vim、less、cava、tmux…）。
+  - 「把 ~/notes 備份到外接硬碟」：模型說 ~/notes 不存在要先 mkdir，再把備份寫到家目錄，不是外接硬碟（4B，待辦）。
+- 做了什麼：`tldr.to_recipe`：範例的指令以佔位符開頭時改產生 answer recipe：「vim：儲存並且離開——在 vim 裡按 <Esc><Z><Z> 或 <Esc><:>x<Enter> 或 …（是按鍵，不是終端機指令）」。
+  `pod-dev import tldr` 重建（9206 份，84 份變成 answer），`index build` 不用重算向量（例句沒變）。
+- 驗證：pytest 1599 passed；eval route --judge 總代價 7；scratch ux 0。
+- 下一步：繼續挑情境。
+
 ### 2026-12-08 #235 「X 怎麼裝」而這台已經裝了：先說已經裝了（feat/already-installed）
 
 - 情境（dry-run 測試 daemon，17:38–17:45，寫進 routing.jsonl）：docker 怎麼裝、rust 怎麼安裝、怎麼裝 nodejs、要怎麼安裝 obsidian。
