@@ -78,6 +78,20 @@ Item {
         border.color: Theme.frameSoft; border.width: 1
     }
     Rectangle { x: 0; y: 0; width: parent.width; height: 2; color: Theme.accent; opacity: 0.7 }
+    // Corner brackets like the cards' (#290), just inside the edges: the box's window is exactly its size.
+    Repeater {
+        model: [[0, 1], [1, 1]]
+        delegate: Item {
+            required property var modelData
+            readonly property bool atRight: modelData[0] === 1
+            width: 12; height: 12
+            x: atRight ? root.width - 16 : 4
+            y: root.height - 16
+            opacity: 0.55
+            Rectangle { width: 12; height: 2; color: Theme.accent; y: 10 }
+            Rectangle { width: 2; height: 12; color: Theme.accent; x: parent.atRight ? 10 : 0 }
+        }
+    }
     Row {
         x: 28; y: 14; spacing: 10
         visible: !root.inputMode && root.statusLine === "" && !root.busy

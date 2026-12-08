@@ -75,6 +75,24 @@ PanelWindow {
         color: Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, 0.97)
         border.color: Theme.frameSoft; border.width: 1
         HoverHandler { id: hover }
+
+        // Corner brackets outside the frame (#290): the card reads as a NieR panel, not a plain box; they brighten while
+        // the card is in use and stay faint otherwise, so the card still does not call for attention.
+        Repeater {
+            model: [[0, 0], [1, 0], [0, 1], [1, 1]]
+            delegate: Item {
+                required property var modelData
+                readonly property bool atRight: modelData[0] === 1
+                readonly property bool atBottom: modelData[1] === 1
+                width: 12; height: 12
+                x: atRight ? frame.width - 7 : -5
+                y: atBottom ? frame.height - 7 : -5
+                opacity: root.focused || hover.hovered ? 0.9 : 0.45
+                Behavior on opacity { NumberAnimation { duration: 150 } }
+                Rectangle { width: 12; height: 2; color: Theme.accent; y: parent.atBottom ? 10 : 0 }
+                Rectangle { width: 2; height: 12; color: Theme.accent; x: parent.atRight ? 10 : 0 }
+            }
+        }
         focus: true
         Keys.onEscapePressed: root.dismissed()
         Keys.onPressed: event => {
@@ -91,6 +109,17 @@ PanelWindow {
             Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.rail }
             // Same header as the dialog box (#222): a thin accent line on top, a small square and the spaced title
             Rectangle { width: parent.width; height: 2; color: Theme.accent; opacity: 0.7 }
+            // A faint diagonal hatch at the right of the title bar, like the NieR menus' panel headers (#290)
+            Canvas {
+                anchors { right: parent.right; rightMargin: 44; top: parent.top; bottom: parent.bottom; topMargin: 8; bottomMargin: 8 }
+                width: 90
+                opacity: 0.35
+                onPaint: {
+                    const c = getContext("2d"); c.reset();
+                    c.strokeStyle = Theme.rail; c.lineWidth = 1;
+                    for (let x = -height; x < width; x += 6) { c.beginPath(); c.moveTo(x, height); c.lineTo(x + height, 0); c.stroke(); }
+                }
+            }
             Row {
                 anchors { left: parent.left; leftMargin: 18; verticalCenter: parent.verticalCenter }
                 spacing: 10
