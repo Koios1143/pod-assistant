@@ -948,3 +948,10 @@ def test_deleting_across_the_whole_home_is_called_out_first():
     assert isinstance(v, fb.Warned) and "整個家目錄" in v.warnings[0] and "空格" in v.warnings[0]
     assert fb.whole_tree("rm ~/Downloads/a.zip") is None
     assert fb.whole_tree("ls ~") is None
+
+
+def test_recommending_works_looks_things_up():
+    """#319：閒聊時「推薦我一首歌」4B 編出「《Lullaby》- 田中芳樹」；推薦作品改走查網路。"""
+    from pod_assistant import fallback
+    assert all(fallback.looks_like_realtime(q) for q in ("推薦我一首歌", "有什麼好看的電影", "推薦一本書給我", "最近有什麼好看的動畫"))
+    assert not any(fallback.looks_like_realtime(q) for q in ("你今天好嗎", "推薦一個好用的終端機指令", "跟我說個笑話"))

@@ -615,8 +615,13 @@ LATEST_OUT_THERE = re.compile(
 )
 
 
+# 推薦作品（歌、電影、書、動畫、劇、遊戲）：閒聊時 4B 會編出作品與作者（#319：「《Lullaby》- 田中芳樹」，田中芳樹是小說家），
+# 改走查網路，推薦的要是查得到的
+RECOMMEND_WORKS = re.compile(r"(?:推薦|介紹|有什麼|有沒有)(?:我|一下|幾)?.{0,6}(?:歌|音樂|電影|片子|影集|劇|書|小說|漫畫|動畫|番|遊戲|podcast|Podcast)")
+
+
 def looks_like_realtime(text: str) -> bool:
-    return REALTIME_WORDS.search(text) is not None or LATEST_OUT_THERE.search(text) is not None
+    return REALTIME_WORDS.search(text) is not None or LATEST_OUT_THERE.search(text) is not None or RECOMMEND_WORKS.search(text) is not None
 
 
 def asks_latest_out_there(text: str) -> bool:
