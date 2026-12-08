@@ -148,6 +148,19 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #233 「把 zen 關掉」：照按 ✕ 的方式關視窗（desktop/close-app）；摘要式提案要寫出填好的值
+
+- 情境（dry-run 測試 daemon，17:28–17:35，寫進 routing.jsonl）：幫我把 zen 關掉、關掉藍牙、把 wifi 關掉、關掉 Pod。
+- 做了什麼：
+  - `recipes/desktop/close-app.toml`：`hyprctl dispatch "hl.dsp.window.close({ window = 'class:^…$' })"`（Lua 設定的寫法，DeepWiki 查 hyprwm/Hyprland 的測試確認）——
+    和按 ✕／Super + C 一樣請程式自己關，有沒存的東西它會先問；不是 kill。比對 class／initialClass（「zen」對到 zen）；沒開著就列出現在開著的視窗。
+    confirm always。在自己開的 kitty（--class podtestclose）上實際關過；不動使用者的視窗。
+  - #228 的摘要式提案只寫 recipe 標題（「要執行『關掉某個程式的視窗』嗎？」），看不出要關的是 zen——確認的人要知道對象。
+    `_proposal_text` 加上填好的 slot 值（路徑只寫檔名）：「要執行「關掉某個程式的視窗」（zen）嗎？（完整指令在 ▸ 解說）」。
+    做這個時發現 brain.py 沒有 import PathSlot（只在這個新分支用到，測試補上了）。
+- 驗證：pytest 1596 passed；eval route --judge 總代價 7；scratch ux 0（新增 f233-1、f233-2）。「關掉藍牙」「把 wifi 關掉」「關掉 Pod」沒被新 recipe 搶走。
+- 下一步：繼續挑情境。
+
 ### 2026-12-08 #232 使用者沒說要關，模型不能提案關掉程式（feat/unasked-kill）
 
 - 情境（dry-run 測試 daemon，17:26–17:30）：zen 瀏覽器好慢、幫我把 zen 關掉。
