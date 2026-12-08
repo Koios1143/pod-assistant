@@ -5,6 +5,7 @@ Item {
     id: root
 
     property string prefix: ""          // e.g. "報告"
+    property string step: ""            // "2／3" when the answer has several segments (#224): how far along the reader is
     property string sourceNote: ""      // who wrote the segment when it is not Pod itself, e.g. "本地模型・未經確認"
     property string shownText: ""
     property bool lineDone: false       // whole segment visible
@@ -67,6 +68,12 @@ Item {
         Rectangle { width: 10; height: 10; anchors.verticalCenter: parent.verticalCenter; color: root.prefix === "警告" ? Theme.alert : Theme.accent }
         Text { text: root.prefix; color: Theme.accent; font.family: Theme.face; font.pixelSize: 15; font.letterSpacing: 4 }
         Text { text: root.sourceNote; color: Theme.muted; font.family: Theme.face; font.pixelSize: 13; anchors.verticalCenter: parent.verticalCenter }
+    }
+    Text {
+        anchors { right: parent.right; rightMargin: 32 }
+        y: 14
+        visible: root.step !== "" && !root.inputMode && root.statusLine === "" && !root.busy
+        text: root.step; color: Theme.muted; font.family: Theme.mono; font.pixelSize: 13; font.letterSpacing: 1
     }
 
     Item {

@@ -543,6 +543,7 @@ Scope {
                 statusLine: root.statusLine
                 prefix: root.current ? root.tagNames[root.current.tag] : ""
                 sourceNote: root.current ? (root.sourceNames[root.current.source] || root.current.note || "") : ""
+                step: root.segments.length > 1 && root.current ? (root.segIndex + 1) + "／" + root.segments.length : ""
                 shownText: root.current ? root.current.text.substring(0, root.shown) : ""
                 lineDone: root.lineDone
                 options: root.phase === "options" ? root.options : []
