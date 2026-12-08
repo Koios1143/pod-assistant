@@ -251,8 +251,10 @@ def from_sentence(slots: Mapping[str, Slot], text: str, context: Context) -> Val
     # 已經是 enum 選項的詞不算（「幫我找叫 report 的 pdf」→ term=report、kind=pdf，#168）
     for name, slot in slots.items():
         if isinstance(slot, StringSlot) and slot.pattern and name not in out:
+            # 空白分開的整段也試（#240：網址有 : / ? =，_LATIN_TOKEN 會切斷）
+            words = _LATIN_TOKEN.findall(text) + [w.strip(_QUOTES) for w in text.split() if w.isascii()]
             hits = list(dict.fromkeys(
-                t for t in _LATIN_TOKEN.findall(text) if re.fullmatch(slot.pattern, t) and t.lower() not in taken
+                t for t in words if t and re.fullmatch(slot.pattern, t) and t.lower() not in taken
             ))
             if len(hits) == 1:
                 out[name] = hits[0]

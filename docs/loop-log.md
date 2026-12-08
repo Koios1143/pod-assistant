@@ -148,6 +148,18 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #240 「把這個網址存起來」記到連結清單（files/save-link）；句子裡的網址填得進 slot
+
+- 情境（dry-run 測試 daemon，17:56–18:05，寫進 routing.jsonl）：把網址存起來、滑鼠速度調快一點、把螢幕關掉、home 有多少 git repo、電池健康度、現在用哪個 shell。
+- 問題：「幫我把這個網址存起來 https://…」兩次都交給模型，說「沒有能儲存網址的工具」，建議瀏覽器書籤或 curl 下載頁面。
+  另外：「滑鼠速度調快一點」只列出狀態和暫時改的指令，沒有提案（待辦）。
+- 做了什麼：
+  - `recipes/files/save-link.toml`：在文件資料夾的「連結.md」最後加一行「- 日期  網址」（沒有就建立），回報共幾個連結。只加一行，confirm never。
+    url slot 有 pattern（http/https），也可以從剪貼簿取。
+  - `slots.from_sentence`：有 pattern 的 string slot 也試空白分開的 ASCII 整段（網址有 : / ? =，原本的英文詞切法會切斷，所以一直改問）。
+- 驗證：pytest 1601 passed；eval route --judge 總代價 7；scratch ux 0（新增 f240-1、f240-2）；在 scratchpad 的假家目錄跑過腳本。
+- 下一步：「滑鼠速度調快／調慢一點」直接提案改靈敏度。
+
 ### 2026-12-08 #239 kitty 的字大小：快捷鍵＋改原本那行（desktop/terminal-font-size）
 
 - 情境（#238 看到）：「怎麼讓 kitty 字大一點」模型提案 `echo 'font_size = 14' >> kitty.conf`——kitty.conf 已經有 `font_size 12`，會多一行（最後一行為準，之後改原本那行反而沒用）；

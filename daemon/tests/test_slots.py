@@ -285,3 +285,11 @@ async def test_switch_verbs_mark_a_new_request():
     from pod_assistant.brain import REQUEST_WORDS
     assert REQUEST_WORDS.search("無線網路關一下") and REQUEST_WORDS.search("打開藍牙")
     assert not REQUEST_WORDS.search("MyHome_5G")
+
+
+@pytest.mark.asyncio
+async def test_a_url_in_the_sentence_fills_a_url_slot():
+    from pod_assistant.recipe import StringSlot
+    from pod_assistant.slots import from_sentence
+    slot = StringSlot(type="string", required=True, pattern=r"https?://[^\s]+")
+    assert from_sentence({"url": slot}, "幫我把這個網址存起來 https://example.com/a?b=1", {}) == {"url": "https://example.com/a?b=1"}
