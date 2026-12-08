@@ -195,3 +195,4 @@
 {"id": "d395", "query": "Pod 會用到 GPU 嗎", "intent": "fact", "expect": "none", "note": "#208 之前「全部在 CPU」（查了 wiki 與網路）；之後照 POD_FACTS"}
 {"id": "d396", "query": "Pod 是誰做的", "intent": "fact", "expect": "none", "note": "#208 之前答成遊戲角色"}
 {"id": "d397", "query": "Pod 的外觀可以換嗎", "intent": "fact", "expect": "none", "note": "#208 之前反問要哪一種"}
+{"id": "d398", "query": "Pod 吃多少記憶體", "intent": "fact", "expect": "pod/resources", "note": "#210 之前答成整台電腦的記憶體"}
