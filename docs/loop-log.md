@@ -148,6 +148,17 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #245 螢幕解析度、更新率、縮放（display/monitors）
+
+- 情境（dry-run 測試 daemon，18:15–18:20，寫進 routing.jsonl）：我的 uuid、這台的序號、螢幕解析度多少、幾個視窗開著、裝了幾個套件、清一下快取。
+- 問題：
+  - 「螢幕解析度多少」被 brightness-status 接走，回「螢幕亮度：15%」。
+  - 「這台的序號」：模型說查不到（/sys/class/dmi/id/product_serial 要 root），還多一段「是否需要我協助查詢…」的 query（#243 的過濾看的是最後一段 query 的子句，這句的 offer 在句首「請確認是否需要」，沒擋到）。
+- 做了什麼：`recipes/display/monitors.toml`（唯讀）：hyprctl monitors -j → 每個螢幕的名稱、解析度、更新率、縮放（縮放 ≠ 1 時附實際可用的大小）、型號與位置。
+  例句一開始有「外接螢幕的解析度」，r019「外接螢幕沒有畫面」被直接採用（代價 10），換掉後回到 7。
+- 驗證：pytest 1603 passed；eval route --judge 總代價 7；scratch ux 0（新增 f245-1、f245-2）。
+- 下一步：OFFER 加上「請確認是否需要」；序號要 root 時照實說、給 sudo 指令（只顯示）。
+
 ### 2026-12-08 #244 產生密碼直接放進剪貼簿，不顯示（desktop/password-generate）
 
 - 情境（#243 看到；dry-run 測試 daemon，18:12–18:15）：幫我產生一個密碼、給我一組 32 位的隨機密碼、wifi 密碼是什麼。
