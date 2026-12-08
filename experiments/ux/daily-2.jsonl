@@ -160,3 +160,4 @@
 {"id": "d360", "query": "幫我把下載資料夾裡的 pdf 搬到文件", "intent": "do", "expect": "none", "note": "#185：tldr mv 反問「要填什麼？（範例是 path/to/source）」"}
 {"id": "d361", "query": "把 Downloads 裡超過 30 天的檔案列出來", "intent": "fact", "expect": "none", "note": "#185：recent-downloads 忽略了「超過 30 天」"}
 {"id": "d362", "query": "找出 90 天前的舊檔案", "intent": "fact", "expect": "files/old-files", "note": "#186"}
+{"id": "d363", "query": "先不要跳通知", "intent": "do", "expect": "desktop/do-not-disturb", "note": "#187：這台的通知是 nierbar（qs）在顯示，沒有勿擾指令，照實說"}

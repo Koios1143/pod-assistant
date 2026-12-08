@@ -143,6 +143,16 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #187 勿擾模式（feat/do-not-disturb）
+
+- 情境（14:03 測試 daemon）：#185 的「勿擾模式打開」模型說「系統中不存在與勿擾模式相關的設定」。查了一下：這台的通知服務
+  （D-Bus 的 org.freedesktop.Notifications）是使用者的 nierbar（`qs -c nierbar`），它的 IPC 只有 musicEffect，沒有勿擾；swaync、dunst 有裝但沒在跑。
+- 做了什麼：新增 curated `desktop/do-not-disturb`：看誰佔著 org.freedesktop.Notifications，mako → `makoctl mode -a/-r do-not-disturb`、
+  swaync → `swaync-client -d`、dunst → `dunstctl set-paused toggle`，其他照實說是哪個程式在顯示、Pod 沒有它的勿擾指令。
+  `confirm = "never"`（同音量：低風險、再說一次就切回來；問作法時 ASKS_HOW 仍會先提案）。
+- 驗證：pytest 1543 過；eval 代價 7；ux 回歸 0；這台直接執行：「這台的通知是『qs -c nierbar』在顯示，它沒有 Pod 會用的勿擾指令…」。
+- 下一步：nierbar 若加上勿擾的 IPC（使用者自己的設定，不在這個 repo），recipe 可以多一個分支；tldr 的佔位反問。
+
 ### 2026-12-08 #186 很久沒動的舊檔案（feat/old-files）
 
 - 情境（14:00 測試 daemon）：#185 的「把 Downloads 裡超過 30 天的檔案列出來」被 recent-downloads 接走，列最新的、忽略條件。

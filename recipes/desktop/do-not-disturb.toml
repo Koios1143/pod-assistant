@@ -1,0 +1,56 @@
+schema  = 1
+id      = "desktop/do-not-disturb"
+kind    = "command"
+title   = "勿擾模式（暫停通知）"
+summary = "切換通知的勿擾模式：先看這台的通知是哪個程式在顯示（mako、swaync、dunst），再用它的指令開或關；不支援的照實說"
+tags    = ["notification", "dnd", "desktop"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "勿擾模式打開",
+  "先不要跳通知",
+  "暫停通知",
+  "把勿擾關掉",
+  "do not disturb",
+]
+keywords = ["勿擾", "通知", "暫停通知", "dnd", "notification"]
+negative = ["最近有什麼通知", "提醒我五分鐘後喝水"]
+
+# 2026-12-08 #187：「勿擾模式打開」交給模型，說「系統中不存在與勿擾模式相關的設定」。
+# 通知是 D-Bus 的 org.freedesktop.Notifications，誰佔著這個名稱誰就在顯示通知；各家的勿擾指令不同
+[run]
+argv = ["sh", "-c", '''
+pid=$(busctl --user status org.freedesktop.Notifications 2>/dev/null | sed -n 's/^PID=//p')
+[ -n "$pid" ] || { echo "現在沒有程式在顯示通知（沒有通知服務），通知本來就不會跳出來。"; exit 0; }
+comm=$(cat "/proc/$pid/comm" 2>/dev/null); cmd=$(tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null | sed 's/ *$//')
+case "$comm" in
+  mako)
+    if makoctl mode | grep -qx do-not-disturb; then makoctl mode -r do-not-disturb >/dev/null; echo "關掉勿擾了（mako），通知會照常跳出來。"
+    else makoctl mode -a do-not-disturb >/dev/null; echo "開了勿擾（mako）：通知先不跳出來；再說一次就關掉。"; fi ;;
+  swaync)
+    if [ "$(swaync-client -d -sw)" = "true" ]; then echo "開了勿擾（swaync）；再說一次就關掉。"; else echo "關掉勿擾了（swaync）。"; fi ;;
+  dunst)
+    dunstctl set-paused toggle
+    if [ "$(dunstctl is-paused)" = "true" ]; then echo "開了勿擾（dunst）：通知先暫存，關掉後再一起跳出來；再說一次就關掉。"
+    else echo "關掉勿擾了（dunst），暫存的通知會跳出來。"; fi ;;
+  *)
+    echo "這台的通知是「${cmd:-$comm}」在顯示，它沒有 Pod 會用的勿擾指令；要看它自己的設定（或狀態列上有沒有勿擾的按鈕）。" ;;
+esac
+'''
+]
+
+[risk]
+level   = "write"
+confirm = "never"   # 和音量一樣：低風險、再說一次就切回來
+
+[explain]
+concept = """
+Linux 桌面的通知都送到同一個 D-Bus 服務（org.freedesktop.Notifications），由一個程式負責顯示：mako、swaync、dunst，或狀態列自己。
+勿擾就是叫那個程式先不要顯示；各家指令不同：makoctl mode -a do-not-disturb、swaync-client -d、dunstctl set-paused true。"""
+alternatives = [
+  { tool = "busctl --user status org.freedesktop.Notifications", when = "看現在是誰在顯示通知" },
+]
