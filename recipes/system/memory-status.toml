@@ -37,7 +37,19 @@ END {
   printf "記憶體：共 %.1f GB，還可以用 %.1f GB（%d%%）——%s。\n", t/1048576, a/1048576, p, v
   if (st > 0) printf "swap：用了 %.1f GB（共 %.1f GB）\n", (st-sf)/1048576, st/1048576
   else print "swap：沒有設定"
-}' /proc/meminfo
+  if (st > 0 && sf * 10 < st) full = 1
+}
+END { if (full) print "SWAPFULL" }' /proc/meminfo | {
+  # #181：swap 滿了但記憶體還夠時，結論「夠用」看起來矛盾：用 PSI（/proc/pressure/memory）分辨是之前換出去的，還是現在真的不夠
+  swapfull=0
+  while IFS= read -r line; do [ "$line" = SWAPFULL ] && swapfull=1 || echo "$line"; done
+  stall=$(awk '/^some/{for (i=1;i<=NF;i++) if ($i ~ /^avg60=/) {sub(/avg60=/, "", $i); print $i}}' /proc/pressure/memory 2>/dev/null)
+  if [ -n "$stall" ] && awk -v s="$stall" 'BEGIN{exit !(s >= 5)}'; then
+    echo "最近一分鐘有 ${stall}% 的時間在等記憶體：現在真的不夠，程式會變慢。"
+  elif [ "$swapfull" = 1 ]; then
+    echo "swap 快滿了，但現在沒有記憶體壓力：那是較早換出去、很久沒用到的資料，用到時會再換回來，不用處理。"
+  fi
+}
 echo '最吃記憶體的程式：'
 LC_ALL=C ps -eo rss=,pid=,comm= --sort=-rss | head -3 | awk '{name=$3; for (i=4; i<=NF; i++) name=name " " $i; printf "  %6.0f MB  %s（PID %s）\n", $1/1024, name, $2}'
 '''
