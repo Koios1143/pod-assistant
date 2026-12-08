@@ -1,0 +1,55 @@
+schema  = 1
+id      = "system/path-env"
+kind    = "command"
+title   = "PATH 裡有哪些資料夾"
+summary = "列出終端機的 PATH（找指令時依序搜尋的資料夾）：一行一個，標出不存在的與重複的"
+tags    = ["path", "env", "shell"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "我的環境變數 PATH 有哪些",
+  "PATH 裡有什麼",
+  "為什麼找不到我剛裝的指令",
+  "~/.local/bin 有在 PATH 裡嗎",
+  "show my PATH",
+]
+keywords = ["PATH", "環境變數", "找不到指令", "command not found"]
+negative = ["python 裝在哪", "zsh 的設定檔是哪個"]
+
+# 2026-12-08 #184：「我的環境變數 PATH 有哪些」接到 tldr 的 echo，提案 `echo PATH`（少了 $）。
+# Pod 是 systemd 的使用者服務，它自己的 PATH 和終端機不同；從使用者的登入 shell 讀（-l 讀 profile、-i 讀 rc）
+[run]
+argv = ["sh", "-c", '''
+sh_=$(getent passwd "$(id -un)" | cut -d: -f7); sh_=${sh_:-/bin/sh}
+p=$(timeout 5 "$sh_" -lic 'printf "%s" "$PATH"' 2>/dev/null </dev/null | tail -n 1)
+src="終端機（${sh_##*/}）"
+[ -n "$p" ] || { p=$PATH; src="Pod 自己"; }
+echo "${src}的 PATH，找指令時從上往下找："
+seen=":"; i=0
+printf '%s\n' "$p" | tr ':' '\n' | while IFS= read -r d; do
+  [ -n "$d" ] || continue; i=$((i+1)); note=""
+  [ -d "$d" ] || note="（不存在）"
+  case "$seen" in *":$d:"*) note="（重複）";; esac
+  seen="$seen$d:"
+  case "$d" in "$HOME"*) d="~${d#"$HOME"}";; esac
+  echo "  $i. $d$note"
+done
+echo "新裝的指令找不到：通常是裝到了不在上面的資料夾（用 which 或套件說明看裝在哪），或要開新的終端機才會生效。"
+'''
+]
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+PATH 是一串用冒號隔開的資料夾；輸入指令時，shell 依序在這些資料夾裡找同名的程式，先找到的就用。
+要加資料夾，在 ~/.zshrc（或 ~/.bashrc）加一行 export PATH="$HOME/某資料夾:$PATH"，開新的終端機生效。"""
+alternatives = [
+  { tool = "echo $PATH | tr ':' '\\n'", when = "在終端機裡自己看" },
+  { tool = "which 指令", when = "看某個指令實際用的是哪個資料夾裡的" },
+]
