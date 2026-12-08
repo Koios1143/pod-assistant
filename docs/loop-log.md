@@ -148,6 +148,15 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #304 公式改用 Computer Modern（像 HackMD／KaTeX）
+
+- 使用者 22:13：「我還是覺得數學符號的 Render 不太好看，感覺是太過圓滑了。例如我覺得 HackMD 的數學式 render 就很好看」。
+- HackMD 用 KaTeX，字型是 TeX 的 Computer Modern。mathtext 內建同一套（fontset cm），不用另外下載；\text{中文} 的式子才用 #296 的 Plex（CM 沒有中文）。
+  CM 的字身比 Plex 小（截圖：行內的 π、r 偏小）→ 行內 22 px、單獨一行 24 px；顏色、透明底、基線對齊不變。快取換版本 v7。
+- 截圖（quiet.sh 通過才開）：「圓面積怎麼算」「KL-Divergence 是什麼」「標準差怎麼算」（rubric/cm-*.png、cm2-*.png）——襯線、∑ 是大型運算子、分數照 TeX 排；
+  根號裡有分數的行內式比較高，會撐開那一行（HackMD 也是）。
+- 驗證：pytest、eval（關卡）。
+
 ### 2026-12-08 #303 刪除檔案：範圍包含整個家目錄時先講；下載資料夾的某類檔案丟垃圾桶
 
 - 情境（測試 daemon 22:07–22:20，不開畫面）：四句檔案操作（experiments/ux/files-2.jsonl）。
