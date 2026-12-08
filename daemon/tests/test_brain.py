@@ -956,3 +956,9 @@ async def test_a_summarized_proposal_still_names_what_it_will_act_on():
     assert _proposal_text(close, (), {"app": "zen"}) == "要執行「關掉某個程式的視窗」（zen）嗎？（完整指令在 ▸ 解說）"
     pdf = RECIPE_ADAPTER.validate_python(tomllib.loads((root / "recipes/convert/pdf-to-images.toml").read_text()))
     assert "a.pdf、png、150" in _proposal_text(pdf, (), {"file": "/x/y/a.pdf", "format": "png", "dpi": 150})
+
+
+async def test_comparing_two_things_is_not_a_status_lookup():
+    from pod_assistant.brain import COMPARE
+    assert COMPARE.search("zsh 跟 bash 差在哪") and COMPARE.search("vim 還是 neovim 比較好")
+    assert not COMPARE.search("電池跟溫度狀況如何") and not COMPARE.search("我的 shell 是哪個")
