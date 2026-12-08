@@ -143,6 +143,14 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #188 匯入 recipe 的問句說要填的是什麼（feat/imported-slot-ask）
+
+- 情境（14:06 測試 daemon）：#185 的「幫我把下載資料夾裡的 pdf 搬到文件」→ tldr mv 問「要填什麼？（範例是「path/to/source」）」，看不出是哪一個參數。
+- 做了什麼：`brain._ask_text`：tldr／navi 的 slot 名稱照字典翻成要問的東西（file → 檔案、existing_directory → 已存在的資料夾、package_name → 套件名稱…，
+  取匯入 recipe 最常見的 slot 名稱），問「來源是哪個？（範例寫的是「path/to/source」）」；名稱裡有認不得的字（sdxy）就照舊。
+- 驗證：pytest 1544 過；eval 代價 7；ux 回歸 0；dry-run 問「來源是哪個？」。
+- 下一步：這句其實是「把一批 pdf 搬到 ~/Documents」，tldr mv 一次一個；可以寫 curated 的「依副檔名搬檔案」（write、確認、列出要搬的檔案）。
+
 ### 2026-12-08 #187 勿擾模式（feat/do-not-disturb）
 
 - 情境（14:03 測試 daemon）：#185 的「勿擾模式打開」模型說「系統中不存在與勿擾模式相關的設定」。查了一下：這台的通知服務
