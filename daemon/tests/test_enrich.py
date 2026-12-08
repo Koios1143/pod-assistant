@@ -257,3 +257,11 @@ def test_people_and_documents_keep_their_everyday_words():
     assert enrich.to_taiwan(simp("請看說明文件")) == "請看說明文件"
     assert enrich.to_taiwan(simp("我支持你")) == "我支持你"
     assert enrich.to_taiwan(simp("對象導向、打開文件")) == "物件導向、開啟檔案"
+
+
+def test_le_is_not_turned_into_liao():
+    """#319：s2twp 把「明白了如何」換成「明白瞭如何」；「瞭」只留在瞭解、明瞭這類詞裡。"""
+    from conftest import simp
+    out = enrich.taiwan_text(simp("他明白了如何做，也了解了原因，一目了然"))
+    assert "明白了如何" in out and "瞭如何" not in out
+    assert enrich.taiwan_text("明瞭、瞭望") == "明瞭、瞭望"

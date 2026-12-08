@@ -1,0 +1,3 @@
+{"id": "c01", "query": "推薦我一首歌", "intent": "chat", "expect": "none", "note": "#319 前：閒聊編出「《Lullaby》- 田中芳樹」；現在查網路，推薦查得到的作品"}
+{"id": "c02", "query": "有什麼好看的電影", "intent": "fact", "expect": "none"}
+{"id": "c03", "query": "推薦一本書給我", "intent": "chat", "expect": "none", "note": "#319：s2twp 寫出「探討瞭如何」"}
