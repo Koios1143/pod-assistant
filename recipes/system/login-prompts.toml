@@ -1,0 +1,53 @@
+schema  = 1
+id      = "system/login-prompts"
+kind    = "command"
+title   = "開機到桌面要輸入幾次密碼、各是誰要的"
+summary = "一個一個查這台開機到桌面會要密碼的地方：硬碟加密、登入畫面、登入後的鎖定畫面、KWallet／GNOME 金鑰圈"
+tags    = ["login", "password", "boot", "diagnose"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = ["為什麼開機要按兩次密碼", "開機要輸入兩次密碼", "登入後又跳出要密碼", "每次開機都要再輸入一次密碼", "why do I type my password twice at boot"]
+keywords = ["密碼", "兩次", "開機", "登入", "kwallet", "keyring", "金鑰圈"]
+
+# 2026-12-08 #250：「為什麼開機要按兩次密碼」模型先講 Windows 的「使用者必須輸入使用者名稱和密碼」，再泛泛說可能是加密或 GRUB
+[run]
+argv = ["sh", "-c", '''
+n=0
+crypt=$(lsblk -rno TYPE 2>/dev/null | grep -c '^crypt$')
+if [ "$crypt" -gt 0 ]; then n=$((n+1)); echo "$n. 硬碟加密（LUKS）：開機時先要解鎖密碼（$crypt 個加密分割區）。"; fi
+dm=$(systemctl show display-manager -p Id --value 2>/dev/null); dm=${dm%.service}
+if [ -n "$dm" ]; then
+  auto=$(grep -rhs -i '^ *\(User\|autologin\)' /etc/sddm.conf /etc/sddm.conf.d/ /etc/greetd/ 2>/dev/null | head -1)
+  if [ -n "$auto" ]; then echo "·  登入畫面 $dm 設了自動登入，不用輸入。"; else n=$((n+1)); echo "$n. 登入畫面（$dm）：輸入使用者密碼。"; fi
+fi
+if grep -qsE 'hyprlock|swaylock|lock\.sh' "$HOME/.config/hypr/hyprland.conf" 2>/dev/null || grep -qsE 'exec[_-]once.*(hyprlock|swaylock|lock\.sh)' "$HOME/.config/hypr/hyprland.lua" 2>/dev/null; then
+  n=$((n+1)); echo "$n. Hyprland 一啟動就執行鎖定畫面：登入後又要再輸入一次。"
+fi
+if pacman -Q kwallet >/dev/null 2>&1 && ! pacman -Q kwallet-pam >/dev/null 2>&1; then
+  n=$((n+1)); echo "$n. KWallet（KDE 錢包）：有裝，但沒有 kwallet-pam，登入時不會自動解鎖；第一個要存密碼的程式（瀏覽器、Discord、VS Code…）開起來時會再問一次錢包密碼。"
+fi
+if pacman -Q gnome-keyring >/dev/null 2>&1 && ! grep -qs pam_gnome_keyring /etc/pam.d/"${dm:-login}"; then
+  n=$((n+1)); echo "$n. GNOME 金鑰圈：有裝，但登入畫面的 PAM 沒有 pam_gnome_keyring，登入後會再問一次。"
+fi
+echo "共 $n 個地方會要密碼。"
+if pacman -Q kwallet >/dev/null 2>&1 && ! pacman -Q kwallet-pam >/dev/null 2>&1; then
+  echo "最可能多出來的那次是 KWallet。要登入時一起解鎖：裝 kwallet-pam（sudo pacman -S kwallet-pam，需要 root，Pod 不代為執行），錢包密碼設成和登入密碼一樣；或在 KWallet 設定把錢包密碼設成空的。"
+fi
+''']
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+開機到桌面可能要密碼的地方：硬碟加密（LUKS，GRUB 或 initramfs 問）、登入畫面（SDDM、greetd）、登入後的鎖定畫面、密碼管理的錢包（KWallet、GNOME 金鑰圈）。
+錢包要跟著登入解鎖，靠的是 PAM 模組（kwallet-pam、pam_gnome_keyring）在登入畫面拿到你的密碼，所以錢包密碼要和登入密碼一樣。"""
+alternatives = [
+  { tool = "lsblk -f", when = "看有沒有加密分割區（FSTYPE 是 crypto_LUKS）" },
+]
+see_also = ["archwiki:KDE Wallet", "archwiki:GNOME/Keyring"]
+
