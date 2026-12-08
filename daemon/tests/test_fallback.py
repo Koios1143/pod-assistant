@@ -829,3 +829,9 @@ def test_an_offer_in_the_last_clause_of_a_trailing_question_is_dropped():
     say = (Segment(tag="report", text="1 美元等於 32.96 新台幣。"),
            Segment(tag="query", text="這筆匯率是根據某網站的資料，是否需要進一步確認其他來源？"))
     assert without_trailing_offer(Advice("answer", say)).say == say[:1]
+
+
+def test_an_offer_starting_with_please_confirm_is_dropped():
+    from pod_assistant.fallback import Advice, Segment, without_trailing_offer
+    say = (Segment(tag="report", text="查不到序號。"), Segment(tag="query", text="請確認是否需要我協助查詢其他硬體資訊？"))
+    assert without_trailing_offer(Advice("answer", say)).say == say[:1]

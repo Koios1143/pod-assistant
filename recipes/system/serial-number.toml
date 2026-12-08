@@ -1,0 +1,40 @@
+schema  = 1
+id      = "system/serial-number"
+kind    = "command"
+title   = "這台的序號、UUID"
+summary = "筆電的序號（Serial Number）與產品 UUID；這兩個檔案只有 root 讀得到，Pod 照實說要怎麼看"
+tags    = ["hardware", "system", "status"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+# 2026-12-08 #245：「這台的序號」「我的 uuid」模型說查不到、/sys/class/dmi/id/ 沒有序號欄位（有，只是權限 0400 root），還追問要不要查別的
+[match]
+examples = ["這台的序號", "筆電序號是多少", "我的 uuid", "產品序號在哪看", "what is my serial number"]
+keywords = ["序號", "序列號", "serial", "uuid", "S/N"]
+
+[run]
+argv = ["sh", "-c", '''
+d=/sys/class/dmi/id
+vendor=$(cat $d/sys_vendor 2>/dev/null); model=$(cat $d/product_name 2>/dev/null)
+echo "這台：${vendor:-?} ${model:-?}"
+if serial=$(cat $d/product_serial 2>/dev/null) && [ -n "$serial" ]; then
+  echo "序號：$serial"; echo "UUID：$(cat $d/product_uuid 2>/dev/null)"
+else
+  echo "序號和 UUID 只有 root 讀得到（$d/product_serial、product_uuid 的權限是 0400）。"
+  echo "要看的話在終端機執行：sudo cat $d/product_serial $d/product_uuid（需要密碼，Pod 不代為執行）；序號也印在機身底部的貼紙上、BIOS 的資訊頁裡。"
+fi
+'''] 
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+BIOS（DMI／SMBIOS）裡記著廠牌、型號、序號、UUID，Linux 放在 /sys/class/dmi/id/。廠牌、型號誰都能讀；序號和 UUID 被當成可以辨識個人的資訊，只有 root 能讀。
+送修、查保固要的是序號（S/N），機身底部的貼紙上也有。"""
+alternatives = [
+  { tool = "sudo dmidecode -s system-serial-number", when = "dmidecode 有裝時" },
+]
+see_also = ["man:dmidecode"]
