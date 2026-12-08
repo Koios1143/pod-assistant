@@ -1,0 +1,56 @@
+schema  = 1
+id      = "files/unzip-all"
+kind    = "command"
+title   = "把資料夾裡的 zip 全部解壓縮"
+summary = "資料夾裡每個 .zip 各自解到同名的子資料夾（已經有同名資料夾的跳過），不刪原本的 zip"
+tags    = ["zip", "archive", "files"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+# 2026-12-08 #254：「幫我把 ~/Downloads 裡的 zip 都解壓縮」走 unzip-extract（一次一個檔），問「要解壓縮哪個 zip 檔？」
+[match]
+examples = ["幫我把 ~/Downloads 裡的 zip 都解壓縮", "資料夾裡的壓縮檔全部解開", "所有 zip 都解壓", "下載資料夾的每個 zip 都解開", "unzip all zip files in a folder"]
+keywords = ["全部", "所有", "每個", "zip 都"]
+
+[slots.dir]
+type     = "path"
+required = true
+from     = ["window.cwd"]
+ask      = "要解壓縮哪個資料夾裡的 zip？（說「下載資料夾」也可以）"
+
+[requires]
+cmd = ["unzip"]
+pkg = ["unzip"]
+
+[run]
+argv = ["sh", "-c", '''
+d=${1%/}
+[ -d "$d" ] || { echo "「$d」不是資料夾。"; exit 0; }
+done=0; skipped=0; failed=0
+for z in "$d"/*.zip "$d"/*.ZIP; do
+  [ -f "$z" ] || continue
+  out="${z%.*}"
+  if [ -e "$out" ]; then skipped=$((skipped+1)); continue; fi
+  if unzip -q -n "$z" -d "$out" 2>/dev/null; then done=$((done+1)); else failed=$((failed+1)); rmdir "$out" 2>/dev/null; fi
+done
+total=$((done+skipped+failed))
+[ "$total" -eq 0 ] && { echo "${d##*/} 裡沒有 zip 檔。"; exit 0; }
+echo "解好了 $done 個 zip（各自解到同名的資料夾）。"
+[ "$skipped" -gt 0 ] && echo "跳過 $skipped 個：同名的資料夾已經存在（可能解過了）。"
+[ "$failed" -gt 0 ] && echo "$failed 個解不開（可能壞掉或有密碼）。"
+echo "原本的 zip 都還在。"
+''', "sh", "{dir}"]
+
+[risk]
+level   = "write"
+confirm = "always"   # 一次產生很多檔案
+
+[explain]
+concept = """
+unzip -q -n 檔案.zip -d 資料夾：安靜地解壓到指定資料夾，-n 不覆寫已經存在的檔案。每個 zip 解到同名的子資料夾，避免好幾個壓縮檔的內容混在一起。"""
+alternatives = [
+  { tool = "bsdtar -xf 檔案.zip", when = "unzip 解不開的中文檔名（Big5／GBK 編碼）" },
+]
+see_also = ["tldr:unzip"]

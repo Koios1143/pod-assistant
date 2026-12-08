@@ -148,6 +148,16 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #254 資料夾裡的 zip 全部解壓縮（files/unzip-all）
+
+- 情境（dry-run 測試 daemon，18:47–18:55，寫進 routing.jsonl）：這個月用多少流量、把 Downloads 裡的 zip 都解壓縮、哪個程式最耗電、工作區 3 開了什麼、能不能玩 steam、今天適合穿什麼。
+- 問題：「幫我把 ~/Downloads 裡的 zip 都解壓縮」走 unzip-extract（一次一個檔），問「要解壓縮哪個 zip 檔？」。其他幾句正常（steam 有裝、模型查了 Wiki 說 Proton，對）。
+- 做了什麼：`recipes/files/unzip-all.toml`：資料夾裡每個 .zip 解到同名子資料夾（`unzip -q -n`），同名資料夾已存在就跳過，解不開的回報，原本的 zip 不刪；confirm always。
+  在 scratchpad 測過（一個成功、一個已解過、一個壞檔）。關鍵字一開始有「解壓」「解開」：r011「解壓縮這個」（選取 .tar.gz）被判成 unzip-all（代價 8）；
+  關鍵字改成「全部、所有、每個」、例句都帶「全部／都／每個」後回到 7。
+- 驗證：pytest 1606 passed；eval route --judge 總代價 7；scratch ux 0（新增 f254-1、f254-2）。
+- 下一步：繼續挑情境。
+
 ### 2026-12-08 #253 「X 跟 Y 差在哪」不交給查狀態的 recipe（brain.COMPARE）
 
 - 情境（#251 看到；dry-run 測試 daemon，18:44–18:48）：zsh 跟 bash 差在哪、電池跟溫度狀況如何。
