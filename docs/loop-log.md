@@ -148,6 +148,15 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #205 Pod 自己是哪個模型（feat/pod-about-model）
+
+- 使用者 2026-12-08 回報：問 Pod「是哪個 model backbone」，它說自己不是 LLM，或反問「你是在問哪種深度學習模型」。同 #195：Pod 自己的事，本機模型不可能知道。
+- 做了什麼：新增 curated `pod/about-model`（唯讀）：說明 Pod 的分層（規則與 recipe 先處理 → Qwen3-4B-Instruct-2507 回答／判斷／工具模式 → 可選的 Thinking → 遠端要同意），
+  語意比對用 Qwen3-Embedding-0.6B；即時問 llama-swap 的 `/running` 列出現在載入的模型與 GGUF（沒在跑、閒置卸載時照實說）。
+- 驗證：pytest 1565 過；eval 代價 7；ux 回歸 0；dry-run：「你是哪個 model backbone」「你是 LLM 嗎」「你是用 qwen 嗎」都走它；「你是誰」仍是閒聊。
+- 另：#202 的「滑鼠游標不見了」——模型的 `hyprctl clients | grep …`、`hyprctl devices | grep …` 是管線，不是白名單上的單純用法，要進沙箱，
+  沙箱看不到 Hyprland 的 socket，所以失敗；`hyprctl monitors`（白名單）成功。可以讓 vet 把「唯讀指令 | grep」拆開：前半在沙箱外跑、grep 在 Pod 裡做（下一步）。
+
 ### 2026-12-08 #204 fused_t_min 28.5 → 27（feat/fused-t-min-27）
 
 - 使用者 2026-12-08：「門檻你可以自行調整驗證沒問題的」（✋ 17）。r006「csie 的網路一直斷」的 FTS 一直貼著 28.5（#146 28.58、#203 27.9 → 28.7），每加一份帶「網路」的 recipe 就掉到 NoMatch。

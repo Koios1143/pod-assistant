@@ -1,0 +1,59 @@
+schema  = 1
+id      = "pod/about-model"
+kind    = "command"
+title   = "Pod 用的是哪個模型"
+summary = "Pod 的架構：規則與 recipe 先處理，接不住的才交給本機的小模型（Qwen3-4B Instruct），語意比對用 Qwen3-Embedding；列出現在載入了哪些模型（llama-swap）"
+tags    = ["pod", "model", "llm"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "你是哪個 model backbone",
+  "Pod 用的是什麼模型",
+  "你是 LLM 嗎",
+  "你背後是哪個語言模型",
+  "現在載入了哪些模型",
+  "which model are you",
+]
+keywords = ["模型", "model", "backbone", "LLM", "語言模型", "qwen"]
+negative = ["你是誰", "你會做什麼", "我的筆電是什麼型號"]
+
+# 2026-12-08 #205 使用者回報：問 Pod「是哪個 model backbone」時，模型說自己不是 LLM，或反問「你是在問哪種深度學習模型」。
+# 本機模型不知道自己怎麼被部署；角色寫在這裡，載入狀態即時問 llama-swap（127.0.0.1:8080）
+[run]
+argv = ["python3", "-I", "-c", '''
+import json, urllib.request
+print("Pod 不是單一個模型：先用規則和 recipe（寫好的作法）處理，接不住的才交給本機的小模型。")
+print("  回答、判斷、工具模式：Qwen3-4B-Instruct-2507（Q4_K_M，llama.cpp，在獨顯上）")
+print("  語意比對（找最像的 recipe）：Qwen3-Embedding-0.6B（CPU 常駐）")
+print("  另有 Qwen3-4B-Thinking-2507 可選；遠端 AI（地堡）只在你同意時才用。")
+def get(path):
+    with urllib.request.urlopen("http://127.0.0.1:8080" + path, timeout=3) as r:
+        return json.load(r)
+try:
+    running = get("/running").get("running", [])
+except Exception:
+    print("現在查不到 llama-swap（模型服務沒在跑），所以只有規則和 recipe 能用。")
+else:
+    if running:
+        names = []
+        for m in running:
+            cmd = m.get("cmd", "")
+            repo = next((w for w in cmd.split() if "/" in w and "GGUF" in w), "")
+            names.append(m.get("model", "?") + ("（" + repo + "）" if repo else ""))
+        print("現在載入的：" + "、".join(names))
+    else:
+        print("現在沒有載入任何模型（閒置時會卸載，讓獨顯休眠）；下一次需要時才載入，會慢幾秒。")
+''']
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+Pod 是「逐層升級」：規則（時間、單位換算）→ recipe（寫好的作法，經過語意比對挑選）→ 本機小模型 → 本機的 thinking 模型 → 遠端（地堡，要你同意）。
+大部分的問題在前兩層就處理掉，不用等模型；模型都在這台跑（llama.cpp ＋ llama-swap），不連網。設定在 pod-assistant 的 config/llama-swap.yaml。"""
+see_also = ["file:docs/design.md"]

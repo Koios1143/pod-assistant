@@ -185,3 +185,5 @@
 {"id": "d385", "query": "滑鼠游標不見了", "intent": "diagnose", "expect": "none", "note": "#201：被 mouse-speed 接走"}
 {"id": "d386", "query": "喇叭沒有聲音", "intent": "diagnose", "expect": "none", "note": "#201：只回輸出裝置與音量，沒有診斷（audio-output-diagnose 存在）"}
 {"id": "d387", "query": "wifi 一直斷線", "intent": "diagnose", "expect": "network/wifi-drops", "note": "#203"}
+{"id": "d388", "query": "你是哪個 model backbone", "intent": "fact", "expect": "pod/about-model", "note": "#205 使用者回報：模型說自己不是 LLM，或反問「你是在問哪種深度學習模型」"}
+{"id": "d389", "query": "你是 LLM 嗎", "intent": "fact", "expect": "pod/about-model", "note": "#205"}
