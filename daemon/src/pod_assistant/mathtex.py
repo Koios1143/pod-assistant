@@ -135,4 +135,13 @@ def annotate(seg: Segment) -> Segment:
     if not found:
         return seg
     math = {src: str(p) for src, tex, display in found if (p := render(tex, display)) is not None}
-    return seg.model_copy(update={"math": math}) if math else seg
+    if not math:
+        return seg
+    return seg.model_copy(update={"math": math, "math_h": {src: _height(Path(p)) for src, p in math.items()}})
+
+
+def _height(png: Path) -> int:
+    """PNG 的高度：IHDR 在固定位置（第 20–24 位元組）。"""
+    with png.open("rb") as f:
+        head = f.read(24)
+    return int.from_bytes(head[20:24], "big")

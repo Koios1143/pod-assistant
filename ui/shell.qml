@@ -256,12 +256,14 @@ Scope {
                 .replace(/ {2,}/g, m => "&nbsp;".repeat(m.length)).replace(/\n/g, "<br>");
     }
     // Formulas in the log, as in the dialog box (DialogBox.withMath): the rendered picture in place of the TeX source.
-    function withMath(text, math, render) {
+    // heights (Segment.math_h) and scale: the log's text is 16 px, the box's 20 px, so its formulas are drawn at 0.8 (#305)
+    function withMath(text, math, render, heights, scale) {
         const keys = Object.keys(math || {}).filter(k => text.indexOf(k) >= 0);
         keys.forEach((k, i) => { text = text.split(k).join("\u0001" + i + "\u0002"); });
         let html = render(text);
         keys.forEach((k, i) => {
-            const img = '<img src="file://' + math[k] + '" style="vertical-align: middle">';
+            const h = heights && heights[k] && scale ? ' height="' + Math.round(heights[k] * scale) + '"' : "";
+            const img = '<img src="file://' + math[k] + '"' + h + ' style="vertical-align: middle">';
             html = html.split("\u0001" + i + "\u0002").join(k.startsWith("$$") || k.startsWith("\\[") ? "<br>" + img + "<br>" : img);
         });
         return html;
@@ -284,7 +286,7 @@ Scope {
                 const c = g.tag === "alert" ? Theme.alert : Theme.accent;
                 const note = sourceNames[g.source] || g.note;
                 const table = /\n {2,}/.test(g.text);
-                const body = withMath(g.text, g.math, t => table ? '<span style="font-family:' + Theme.mono + '; font-size:15px">' + esc(t) + "</span>" : esc(t));
+                const body = withMath(g.text, g.math, t => table ? '<span style="font-family:' + Theme.mono + '; font-size:15px">' + esc(t) + "</span>" : esc(t), g.math_h, 0.8);
                 // The label stays on the text's line (one line per short segment); a note from the model goes after the text
                 rows.push('<p style="margin-left:18px; margin-bottom:6px">' + label(tagNames[g.tag] || g.tag, c) + "&nbsp;&nbsp;" + body
                     + (note ? "&nbsp;&nbsp;" + label(esc(note), Theme.muted) : "") + "</p>");
