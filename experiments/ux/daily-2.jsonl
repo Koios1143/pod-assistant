@@ -118,3 +118,6 @@
 {"id": "d318", "query": "找重複的檔案", "intent": "files", "expect": "files/duplicate-files", "note": "#169 之前模型答成 paru 快取裡的大檔案"}
 {"id": "d319", "query": "Downloads 裡有沒有重複的檔案", "intent": "files", "expect": "files/duplicate-files", "note": "#169；dir slot 從句子裡存在的資料夾名稱"}
 {"id": "d320", "query": "找空資料夾", "intent": "files", "expect": "none", "note": "#169 時仍交給模型：只丟一條很長的瀏覽器快取路徑"}
+{"id": "d321", "query": "找空資料夾", "intent": "files", "expect": "files/empty-dirs", "note": "#170"}
+{"id": "d322", "query": "資源回收筒是空的嗎", "intent": "fact", "expect": "files/trash-status", "note": "#170 之前判斷在 trash-status／trash-empty 之間判 none，模型說查不到"}
+{"id": "d323", "query": "這個資料夾是空的嗎", "intent": "fact", "expect": "none", "note": "#170：沒有選取的資料夾時模型答「家目錄有 7717 個空資料夾」，數字來源不明"}
