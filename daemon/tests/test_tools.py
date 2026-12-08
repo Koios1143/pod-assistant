@@ -84,8 +84,8 @@ async def test_run_readonly_never_runs_copy_only_commands_even_with_a_sandbox(tm
 
 
 @pytest.mark.parametrize(("command", "blind"), [
-    ("lsof -i :8080", "網路"), ("ss -tlnp | grep 8080", "網路"), ("cat /proc/net/tcp", "網路"), ("sh -c 'netstat -tln'", "網路"),
-    ("df -h | grep home", "磁碟"), ("hyprctl clients | grep firefox", "服務"), ("bluetoothctl devices", "服務"),
+    ("lsof -i :8080", "網路"), ("ss -tlnp | grep 8080 | head -1", "網路"), ("cat /proc/net/tcp", "網路"), ("sh -c 'netstat -tln'", "網路"),
+    ("df -h | grep home | head -1", "磁碟"), ("hyprctl clients | grep firefox | head -1", "服務"), ("bluetoothctl devices", "服務"),
     ("nvidia-smi --query-gpu=name --format=csv | head -1", "獨顯"),
     ("nm-online", "網路"), ("ping -c1 archlinux.org", "網路"), ("ip addr show dev wlan0 2>&1 || echo none", "網路"),
 ])
@@ -93,6 +93,16 @@ async def test_run_readonly_does_not_pass_off_the_sandbox_view_as_the_machine(tm
     ex = FakeExecutor()
     r = await call(box(tmp_path, ex, sandbox=Sandbox(FAKE_BWRAP, tmp_path)), "run_readonly", command=command)
     assert r.text.startswith(tools.NOT_ALLOWED) and blind in r.text and ex.calls == []
+
+
+@pytest.mark.parametrize("command, argv", [
+    ("ss -tlnp | grep 8080", ["ss", "-tlnp"]), ("df -h | grep home", ["df", "-h"]), ("hyprctl clients | grep firefox", ["hyprctl", "clients"]),
+])
+async def test_a_single_grep_after_an_allowlisted_command_runs_outside(tmp_path, command, argv):
+    """#206：這三個以前被拒絕（沙箱看不到）；左邊在白名單上時拆開，在沙箱外跑。"""
+    ex = FakeExecutor()
+    await call(box(tmp_path, ex, sandbox=Sandbox(FAKE_BWRAP, tmp_path)), "run_readonly", command=command)
+    assert ex.calls == [argv]
 
 
 async def test_network_refusal_points_at_allowlisted_network_queries(tmp_path):
@@ -123,7 +133,7 @@ async def test_run_readonly_keeps_ready_commands_outside_the_sandbox(tmp_path):
 ])
 async def test_only_a_failure_that_looks_like_the_sandbox_is_blamed_on_it(tmp_path, stderr, blamed):
     ex = FakeExecutor(outputs={FAKE_BWRAP: Result(1, "", stderr)})
-    r = await call(box(tmp_path, ex, sandbox=Sandbox(FAKE_BWRAP, tmp_path)), "run_readonly", command="journalctl --user -b | grep -i fail")
+    r = await call(box(tmp_path, ex, sandbox=Sandbox(FAKE_BWRAP, tmp_path)), "run_readonly", command="journalctl --user -b | grep -i fail | head -5")
     assert (NOTE in r.text) == blamed and not r.ok
 
 
@@ -353,3 +363,12 @@ async def test_a_system_unit_asked_with_user_scope_says_so(tmp_path):
         return Result(4, "", "Unit sshd.service could not be found.")
     r = await call(box(tmp_path, FakeExecutor(outputs={"systemctl": systemctl})), "run_readonly", command="systemctl status sshd --user")
     assert "sshd.service（系統服務，查的時候不要加 --user）" in r.text, r.text
+
+
+async def test_a_readonly_command_piped_to_grep_runs_outside_the_sandbox(tmp_path):
+    """2026-12-08 #206：`hyprctl devices | grep -E 'mouse|pointer'` 進了沙箱、連不到 Hyprland；左邊 Ready 就在外面跑，grep 由 Pod 做。"""
+    ex = FakeExecutor(outputs={"hyprctl": "Mouse at 0x1\nkeyboard k\npointer p\n"})
+    r = await call(box(tmp_path, ex), "run_readonly", command="hyprctl devices | grep -iE 'mouse|pointer'")
+    assert ex.calls == [["hyprctl", "devices"]] and r.ok and r.text == "Mouse at 0x1\npointer p", r.text
+    assert tools.split_grep("ls | grep x | wc -l") is None and tools.split_grep("cat a | grep b c") is None
+    assert tools.apply_grep("a\nb\na", ["c"], "a") == "2"
