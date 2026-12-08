@@ -1,0 +1,42 @@
+schema  = 1
+id      = "system/system-info"
+kind    = "command"
+title   = "這台電腦的基本資料（名稱、時區、語系、系統）"
+summary = "主機名稱、登入的使用者、時區與現在時間、系統語系與桌面的語系、核心版本、Arch 是哪天裝的（Arch 是滾動更新，沒有版本號）"
+tags    = ["system", "fact", "hostname", "locale", "timezone"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "我的電腦叫什麼名字",
+  "時區是哪裡",
+  "語系設定是什麼",
+  "系統是哪個版本的 Arch",
+  "現在誰登入這台",
+  "hostname 是什麼",
+]
+keywords = ["主機名稱", "電腦名稱", "時區", "語系", "locale", "hostname", "版本", "登入"]
+negative = ["這台筆電的規格", "上次開機是什麼時候", "核心版本"]
+
+# 2026-12-08 #155：時區答「無法讀取」、語系說「Hyprland 設定檔沒記錄」、電腦名稱答成產品型號、登入人數 0（沙箱裡看不到）、
+# Arch 版本答成核心版本。全部是讀取，不改設定
+[run]
+shell = '''echo "主機名稱：$(hostnamectl --static 2>/dev/null || cat /etc/hostname)"; echo "使用者：$(id -un)（登入中的工作階段 $(loginctl list-sessions --no-legend 2>/dev/null | wc -l) 個）"; echo "時區：$(timedatectl show -p Timezone --value 2>/dev/null)，現在 $(date '+%Y-%m-%d %H:%M')"; sl=$(localectl status 2>/dev/null | sed -n 's/.*System Locale: //p'); echo "系統語系：${sl:-不明}；桌面程式用的：${LANG:-未設定}"; echo "核心：$(uname -r)"; d=$(head -1 /var/log/pacman.log 2>/dev/null | cut -c2-11); echo "Arch Linux 是滾動更新，沒有版本號${d:+；這台是 $d 裝的（pacman 紀錄的第一筆）}"'''
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+主機名稱存在 /etc/hostname（hostnamectl 讀寫）；時區是 /etc/localtime 指到的 zoneinfo（timedatectl）；
+系統語系在 /etc/locale.conf（localectl），但桌面程式實際用的是登入環境的 LANG，兩個可以不一樣。
+Arch 沒有「版本」：套件持續更新到最新，要比較的是最後一次 pacman -Syu 的時間與核心版本。"""
+alternatives = [
+  { tool = "hostnamectl", when = "想看機器型號、作業系統、核心的完整資訊" },
+  { tool = "timedatectl", when = "想看時間同步（NTP）有沒有開" },
+  { tool = "localectl", when = "想看鍵盤配置與語系" },
+]
+see_also = ["man:hostnamectl(1)", "man:timedatectl(1)", "archwiki:Locale"]
