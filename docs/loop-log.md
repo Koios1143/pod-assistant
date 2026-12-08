@@ -148,6 +148,17 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #303 刪除檔案：範圍包含整個家目錄時先講；下載資料夾的某類檔案丟垃圾桶
+
+- 情境（測試 daemon 22:07–22:20，不開畫面）：四句檔案操作（experiments/ux/files-2.jsonl）。
+  「刪掉下載資料夾裡的 zip」交給模型 → 提案 `find ~ /Downloads -type f -name "*.zip" -exec rm {} \;`：「~」後面多一個空格，範圍是**整個家目錄**、用 rm 直接刪；
+  說明還寫成 ~/.config/hypr/。要確認才會執行，但四條警告都沒提到範圍。
+- 做了：
+  - `fallback.whole_tree`：刪除或搬移的指令（rm、-delete、shred、mv、gio trash）碰到 ~、$HOME、/、/home 時，第一條警告講清楚範圍（「~」後面有空格時也說）。
+  - `recipes/files/trash-by-type.toml`：下載資料夾最上層某種副檔名的檔案丟到垃圾桶（gio trash，救得回來），一律先確認。用假的家目錄跑過：只動最上層、大小寫都算。
+- 合併前的關卡擋下一件事：我新加的 regex 取名 `_DELETES`，蓋掉了原本同名的警告文字，btrfs／snapper／cryptsetup 的刪除警告都壞了（test_warnings 5 個失敗）→ 改名 `_DELETE_CMD`。
+- 驗證：pytest、eval 7、ux 0（加三句）。
+
 ### 2026-12-08 #302 公式圖片的目錄也定期清
 
 - 使用者 22:00 又問「KL Divergence 的定義是什麼呢」：Arch Wiki → 維基百科導言，7.0 秒（#297 生效）。

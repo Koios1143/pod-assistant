@@ -940,3 +940,11 @@ def test_chat_does_not_claim_to_remember_everything():
     assert [s.text for s in fb.without_chat_clock(advice).say] == ["晚安。機器人沒夢。"]
     keep = fb.Advice(kind="chat", say=(fb.Segment(tag="report", text="記得早點睡。"),))
     assert fb.without_chat_clock(keep) == keep
+
+
+def test_deleting_across_the_whole_home_is_called_out_first():
+    """#303：模型寫 find ~ /Downloads -name "*.zip" -exec rm {} \;（~ 後面多一個空格 = 整個家目錄），四條警告都沒提範圍。"""
+    v = fb.vet("""sh -c 'find ~ /Downloads -type f -name "*.zip" -exec rm {} \;'""", lambda n: True)
+    assert isinstance(v, fb.Warned) and "整個家目錄" in v.warnings[0] and "空格" in v.warnings[0]
+    assert fb.whole_tree("rm ~/Downloads/a.zip") is None
+    assert fb.whole_tree("ls ~") is None
