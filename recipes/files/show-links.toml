@@ -1,0 +1,39 @@
+schema  = 1
+id      = "files/show-links"
+kind    = "command"
+title   = "看記下來的連結"
+summary = "列出「把網址存起來」記在文件資料夾「連結.md」裡的連結，新的在前"
+tags    = ["files", "notes", "url"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+# 2026-12-08 #242：「我的連結清單」交給模型，說 ~/.config/links 裡沒有（那是它編的位置；#240 記在文件資料夾的 連結.md）
+[match]
+examples = ["我的連結清單", "之前記的網址有哪些", "我存過哪些連結", "打開連結清單", "show my saved links"]
+keywords = ["連結", "網址", "清單", "link", "記過", "存過"]
+
+[run]
+argv = ["sh", "-c", '''
+d=$(xdg-user-dir DOCUMENTS 2>/dev/null); [ -n "$d" ] && [ "$d" != "$HOME" ] || d="$HOME/Documents"
+f="$d/連結.md"
+[ -f "$f" ] || { echo "還沒有記過連結。說「把這個網址存起來 https://…」就會記到 ${f#"$HOME"/}。"; exit 0; }
+n=$(grep -c '^- ' "$f")
+[ "$n" -eq 0 ] && { echo "${f#"$HOME"/} 裡還沒有連結。"; exit 0; }
+echo "記了 $n 個連結（${f#"$HOME"/}），新的在前："
+grep '^- ' "$f" | tail -10 | tac | sed 's/^- /  /'
+[ "$n" -gt 10 ] && echo "  …還有 $((n - 10)) 個，完整的在那個檔案裡"
+'''] 
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+「把網址存起來」會在文件資料夾的「連結.md」最後加一行「- 日期  網址」；這裡從檔尾倒著列最近 10 個。
+要整理、刪掉就直接用文字編輯器打開那個檔案。"""
+alternatives = [
+  { tool = "xdg-open ~/Documents/連結.md", when = "用預設的程式打開整個清單" },
+]
+see_also = []
