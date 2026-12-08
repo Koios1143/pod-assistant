@@ -295,6 +295,17 @@ def wants_clip(query: str) -> tuple[str, str] | None:
     return None
 
 
+# 「什麼是 systemd」：英文名詞有自己的 Arch Wiki 頁時，程式先讀那一頁的導言（#285：模型讀了「See also」「Troubleshooting」，
+# systemd 還多查了 6 秒網路，15.5 秒）。沒有那一頁時 read_section 回失敗，照常交給模型挑工具
+WHAT_IS = re.compile(r"^(?:請問)?\s*(?:什麼是|何謂)\s*(?P<a>[A-Za-z][A-Za-z0-9 .+_-]{1,30}?)\s*[？?]?$|^(?:請問)?\s*(?P<b>[A-Za-z][A-Za-z0-9 .+_-]{1,30}?)\s*是(?:什麼|啥)(?:東西)?[？?]?$")
+
+
+def wants_wiki_lead(query: str) -> tuple[str, str] | None:
+    if (m := WHAT_IS.match(query.strip())):
+        return "read_section", json.dumps({"page": (m["a"] or m["b"]).strip(), "section": ""}, ensure_ascii=False)
+    return None
+
+
 # 句子裡有網址、要讀內容（#267：「讀一下 https://archlinux.org」去 search_wiki＋web_search，沒有讀那一頁）
 READ_PAGE = re.compile(r"讀|整理|摘要|重點|在說什麼|講什麼|寫什麼|內容|翻譯|看看這|看一下這")
 
@@ -724,6 +735,8 @@ class Agent:
             return img
         if (page := wants_page(query)) is not None and page[0] in have:
             return page
+        if route == "knowledge" and (lead := wants_wiki_lead(query)) is not None and lead[0] in have:
+            return lead
         return None
 
     async def _call(self, name: str, args: str, asked: Asked, room: int | None = None) -> ToolResult:
@@ -780,7 +793,7 @@ class Agent:
                 return Advice(kind="answer", say=(Segment(tag="report", text=note),), latency_ms=(self.clock() - start) * 1000,
                               model=self.spec.name, route=route, tools=tuple(trace))
             if result.ok:
-                rounds = 0  # 天氣、匯率查到了就直接寫回答
+                rounds = 0  # 天氣、匯率、Wiki 導言查到了就直接寫回答
         for n in range(rounds):
             if self.clock() - start > self.config.tools_deadline or not self._fits_another_round(used, first=not trace):
                 break

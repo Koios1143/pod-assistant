@@ -222,3 +222,7 @@ def test_mainland_words_from_page_summaries_become_taiwanese():
     """#269：read_webpage 的摘要「Linux 分發版」「包管理倉」，404 的「無法訪問」。"""
     out = enrich.to_taiwan("輕量的 Linux 分发版，社區的包管理仓，目前无法访问，按回车键")
     assert out == "輕量的 Linux 發行版，社群的套件庫，目前無法連上，按 Enter 鍵"
+
+
+def test_protocol_and_distribution_words_are_taiwanese():
+    assert enrich.to_taiwan("Wayland 是一种显示服务器协议，概率分布") == "Wayland 是一種顯示伺服器協定，機率分布"
