@@ -327,6 +327,14 @@ def _offer_note(turn: str, state: TaskState, explain: Explain | None, commands: 
 COPY = Option(id="copy", label="複製")
 # 描述問題或提出要求的詞：幾乎不會出現在 WiFi 名稱、帳號、檔名這類值裡（#201：「螢幕一直閃」被當成 SSID）
 REQUEST_WORDS = re.compile(r"幫我|怎麼|為什麼|一直|不能|無法|不見|壞了|卡住|好慢|變慢|沒反應|沒聲音|閃|連不上|打不開")
+# 描述故障的說法（#202）：這種句子要的是找原因，不是查狀態或改設定
+PROBLEM = re.compile(r"不見了?|一直(?:閃|斷|跳|當|重開|掉)|閃爍|沒反應|卡住|卡死|當機|壞了|沒聲音|沒有聲音|連不上|打不開|跑不動|沒辦法用|不能用|故障")
+
+
+def _diagnoses(recipe: RecipeBase) -> bool:
+    return "diagnose" in recipe.tags or "diagnose" in recipe.id or "troubleshoot" in recipe.tags
+
+
 CONFIRM_QUESTION = "確定執行嗎？"
 NEW_WARNINGS_SINCE_PROPOSAL = "提案之後檢查的結果變了，多了新的警告，請再確認一次。"
 COMMAND_CHANGED_SINCE_PROPOSAL = "提案之後要執行的指令變了，請看過現在的指令再確認一次。"
@@ -763,9 +771,16 @@ class RouterBrain:
         chatting = self.fallback is not None and conv.follows_chat(self.conversation.last_kind, isinstance(stage1, Clarify))
         # 「nvidia 最新的顯卡」這類問市面上的：階段一沒把握時不交給判斷（它會選本機的 fact/gpu，#175），交給會查網路的 fallback
         out_there = isinstance(stage1, Clarify) and self.fallback is not None and fb.asks_latest_out_there(q.text)
+        # 「滑鼠游標不見了」「螢幕一直閃」：說的是故障，判斷卻從候選裡挑了查狀態／改設定的（mouse-speed、hdmi-extend-display，#202）。
+        # 故障只讓判斷挑診斷類的 recipe；候選裡沒有就交給會自己查的 fallback（工具模式）
+        pool_ids = list(stage1.pool) if isinstance(stage1, Clarify) else []
+        if pool_ids and self.fallback is not None and PROBLEM.search(q.text):
+            pool_ids = [i for i in pool_ids if _diagnoses(self.recipes[i])]
+            if not pool_ids:
+                out_there = True
         verdict = None
         if isinstance(stage1, Clarify) and self.judge is not None and not chatting and not out_there:
-            pool = [self.recipes[i] for i in stage1.pool]
+            pool = [self.recipes[i] for i in pool_ids]
             verdict = await self.judge.ask(q.text, ctx, pool)
         final = NoMatch() if chatting or out_there else judging.resolve(stage1, verdict)
         if isinstance(final, Direct) and self.feedback is not None and self.feedback.excluded(q.text, final.recipe_id):
