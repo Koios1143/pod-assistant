@@ -921,3 +921,14 @@ async def test_no_simplified_chinese_reaches_the_user_even_from_pods_own_text(tm
     h = Harness(tmp_path, FakeExecutor(), DIRECT, fallback=fb.FallbackLeg(Own()))
     say = say_of(await h.query("水蓮長怎樣"))
     assert texts(say) == ["report:維基百科的條目：龍骨瓣莕菜。"]
+
+
+def test_an_unasked_echo_into_a_file_is_dropped():
+    """#299：「推薦 Linux 上的筆記軟體」回答完還提案把推薦 echo 進 ~/.config/pod/notes_recommendation.txt。"""
+    advice = fb.Advice(kind="propose", say=(fb.Segment(tag="report", text="推薦 Obsidian、Joplin。"),),
+                       command="echo '推薦：Obsidian、Joplin' | tee -a ~/.config/pod/notes.txt")
+    out = fb.without_unasked_save(advice, "推薦 Linux 上的筆記軟體")
+    assert out.command is None and out.kind == "answer" and out.say[0].text == "推薦 Obsidian、Joplin。"
+    assert fb.without_unasked_save(advice, "把這些推薦存到筆記檔").command is not None
+    ls = fb.Advice(kind="propose", say=(), command="ls -la")
+    assert fb.without_unasked_save(ls, "推薦筆記軟體") is ls

@@ -421,6 +421,19 @@ def without_unasked_kill(advice: Advice, query: str) -> Advice:
     return replace(advice, kind="answer", command=None, say=say)
 
 
+# 「推薦 Linux 上的筆記軟體」：回答完還提案 echo '推薦…' | tee -a ~/.config/pod/notes_recommendation.txt（#299）。
+# 只是把一段文字寫進檔案、使用者又沒說要存下來的指令拿掉；回答的段落留著
+_ECHO_TO_FILE = re.compile(r"^\s*(?:echo|printf)\b[^|;&]*(?:\|\s*tee\b|>{1,2})")
+ASKS_TO_SAVE = re.compile(r"存|記下|記起來|記錄|寫進|寫到|寫入|儲存|加到|新增到|貼到|放進|save|append|write", re.IGNORECASE)
+
+
+def without_unasked_save(advice: Advice, query: str) -> Advice:
+    if advice.command is None or not _ECHO_TO_FILE.match(advice.command) or ASKS_TO_SAVE.search(query):
+        return advice
+    say = tuple(s for s in advice.say if advice.command not in s.text)
+    return replace(advice, kind="answer", command=None, say=say or advice.say)
+
+
 def tidy_tags(advice: Advice) -> Advice:
     """標成 query 卻不是問句的段落改成 report（#190：匯率的回答把「若需即時匯率，建議查看台灣銀行」標成 query，UI 前綴寫「詢問」）；
     閒聊最後一段是推銷服務的 query 就拿掉（前面有別的段落時）。"""
@@ -721,7 +734,7 @@ class FallbackLeg:
             # 閒聊不附參考：模型會把參考的 recipe（亮度的快捷鍵）說成自己做了（「螢幕亮度已調高 5%」，#48）
             chat = getattr(self.model, "chat", self.model.advise)
             advice = replace(await asyncio.to_thread(chat, query, context, (), history), route="chat")
-        return replace(without_unasked_kill(advice, query), latency_ms=(time.perf_counter() - start) * 1000)
+        return replace(without_unasked_save(without_unasked_kill(advice, query), query), latency_ms=(time.perf_counter() - start) * 1000)
 
     def _failed(self, e: FallbackError) -> FallbackFailure:
         if self._down_until is None:

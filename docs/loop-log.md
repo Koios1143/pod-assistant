@@ -148,6 +148,14 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #299 沒要求就不提案把回答寫進檔案
+
+- 情境（測試 daemon 21:53–21:57，不開畫面）：四句研究類（experiments/ux/research.jsonl）。
+  「推薦 Linux 上的筆記軟體」回答完提案 `echo '推薦…' | tee -a ~/.config/pod/notes_recommendation.txt`——使用者沒說要存。
+  其他記下：Notion 被說成 Linux 選項（沒有官方版）；vim 那句「按 i 迴圈進入插入模式」（模型用詞）。
+- 做了：`fallback.without_unasked_save`：指令只是 echo／printf 寫進檔案（tee、>、>>），句子裡沒有存、記下、寫進、加到這類字時，拿掉指令、改成 answer，段落留著。接在 without_unasked_kill 後面。
+- 驗證：pytest（新增一個）、eval 7（關卡）。
+
 ### 2026-12-08 #298 說明短片：行程與執行緒
 
 - 補 #270 下一步裡沒做的範本。scenes.py 的 ProcessThread：行程 A 三條執行緒共用一份記憶體、行程 B 隔開（✕ 不能直接讀）、底下一句重點。約 2 秒算完。
