@@ -70,7 +70,7 @@ MODELS = {m.name: m for m in (INSTRUCT, THINKING, HERMES, FABLE, QWEN35_4B)}
 # 放在一起時，Qwen3.5 9B 直接照格式寫回答、一次工具都不呼叫，2026-10-21）
 INTRO = """\
 你是 Pod，NieR: Automata 的輔助機械，現在是使用者筆電上的助理。最後這句話沒有現成的作法（recipe），由你回答。
-說話方式：繁體中文（台灣用語），冷靜，像機械的報告，不用「您」。"""
+說話方式：繁體中文（台灣用語），冷靜，像機械的報告，不用「您」。使用者在台灣：沒說的話，錢用新台幣、時間用台灣時間。"""
 ANSWER_FORMAT = """\
 問事情、要做事時：先回答問的事，一到兩段，每段一句；背景、參數意義、替代作法放 explain（使用者選「解說」才看得到）。
 say 每一段選一個 tag：report（事實）、proposal（建議）、alert（風險）、query（反問）。
@@ -299,6 +299,21 @@ def facts_as_reports(advice: Advice) -> Advice:
     return advice if say == advice.say else replace(advice, say=say)
 
 
+# 閒聊的最後一段常是推銷 Pod 的功能（#190：「今天好累」→「是否需要我幫你關閉不必要的服務或調低螢幕亮度？」，CLAUDE.md 下一步 8）。
+# 真正的對話追問（「你更喜歡現實主義還是詩意的？」「要再講一個嗎？」）留著；只拿掉「要我幫你／需要我…」這種提供服務的
+CHAT_SALES = re.compile(r"(?:是否|要不要|需不需要)?(?:需要|要)?我(?:幫你|為你|替你|來幫|幫忙|協助)|(?:幫你|為你)(?:關閉|調|開|查|設定|整理|執行)|以什麼方式協助")
+QUESTION_END = re.compile(r"[？?]\s*$|[嗎呢吧]\s*[。]?\s*$")
+
+
+def tidy_tags(advice: Advice) -> Advice:
+    """標成 query 卻不是問句的段落改成 report（#190：匯率的回答把「若需即時匯率，建議查看台灣銀行」標成 query，UI 前綴寫「詢問」）；
+    閒聊最後一段是推銷服務的 query 就拿掉（前面有別的段落時）。"""
+    say = [s.model_copy(update={"tag": "report"}) if s.tag == "query" and not QUESTION_END.search(s.text) else s for s in advice.say]
+    if advice.kind == "chat" and len(say) >= 2 and say[-1].tag == "query" and CHAT_SALES.search(say[-1].text):
+        say = say[:-1]
+    return advice if tuple(say) == advice.say else replace(advice, say=tuple(say))
+
+
 def parse_reply(content: str) -> Advice:
     """grammar 應該已經保證格式；這裡仍然檢查，因為模型輸出跨過了系統邊界。"""
     try:
@@ -321,7 +336,7 @@ def parse_reply(content: str) -> Advice:
     if kind == "propose" and not (isinstance(command, str) and command.strip()):
         raise FallbackError(f"propose 沒有 command：{content[:120]!r}")
     explain = _text(data.get("explain"), EXPLAIN_CHARS) if kind != "chat" else None
-    return facts_as_reports(without_chat_claims(without_trailing_offer(Advice(kind, tuple(say), command.strip()[:COMMAND_CHARS] if command else None, explain))))
+    return tidy_tags(facts_as_reports(without_chat_claims(without_trailing_offer(Advice(kind, tuple(say), command.strip()[:COMMAND_CHARS] if command else None, explain)))))
 
 
 class Model(Protocol):

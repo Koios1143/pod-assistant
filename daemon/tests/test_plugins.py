@@ -214,3 +214,15 @@ def test_ground_pattern_needs_a_value_group(tmp_path):
     write(tmp_path, "wx", text=WEATHER.format(name="wx") + "ground_pattern = '^(.+)天氣'\n")
     found, problems = plugins.discover([tmp_path])
     assert found == [] and "value" in str(problems[0])
+
+
+def test_an_exchange_rate_query_defaults_to_new_taiwan_dollars():
+    """#190：「美元匯率多少」查到美元對人民幣。"""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("web", Path(__file__).parents[2] / "plugins" / "web-search" / "web.py")
+    web = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(web)
+    assert web.localize("美元匯率多少") == "美元匯率多少 新台幣"
+    assert web.localize("美元對日圓匯率") == "美元對日圓匯率"
+    assert web.localize("美元兌台幣匯率") == "美元兌台幣匯率"
+    assert web.localize("linux kernel latest") == "linux kernel latest"

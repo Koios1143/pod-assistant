@@ -753,3 +753,18 @@ def test_latest_products_are_asked_about_the_world(text, out_there):
 def test_made_up_weather_in_chat_is_a_claim(text, claim):
     # #176：閒聊沒有查天氣
     assert (fb.CHAT_CLAIM.search(text) is not None) is claim
+
+
+def test_chat_drops_a_trailing_sales_offer_but_keeps_real_questions():
+    # #190：「今天好累」→「是否需要我幫你關閉不必要的服務或調低螢幕亮度？」
+    tired = (fb.Segment(tag="report", text="辛苦了，休息一下吧。"), fb.Segment(tag="query", text="是否需要我幫你關閉不必要的服務或調低螢幕亮度？"))
+    assert [s.text for s in fb.tidy_tags(fb.Advice(kind="chat", say=tired)).say] == ["辛苦了，休息一下吧。"]
+    book = (fb.Segment(tag="report", text="推薦《雪國》。"), fb.Segment(tag="query", text="你更喜歡現實主義還是帶有詩意的文學？"))
+    assert fb.tidy_tags(fb.Advice(kind="chat", say=book)).say == book
+    joke = (fb.Segment(tag="report", text="笑話。"), fb.Segment(tag="query", text="要再講一個嗎？"))
+    assert fb.tidy_tags(fb.Advice(kind="chat", say=joke)).say == joke
+
+
+def test_a_query_that_is_not_a_question_is_a_report():
+    say = (fb.Segment(tag="report", text="約 33。"), fb.Segment(tag="query", text="若需即時匯率，建議查看台灣銀行的即時牌告。"))
+    assert [s.tag for s in fb.tidy_tags(fb.Advice(kind="answer", say=say)).say] == ["report", "report"]

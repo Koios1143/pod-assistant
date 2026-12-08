@@ -133,7 +133,21 @@ def searxng(base: str, query: str) -> str:
     return "\n\n".join(out) if out else "沒有搜尋結果。"
 
 
+# 使用者在台灣：「美元匯率多少」沒說換成什麼，模型查到美元對人民幣（#190）。只提到一種貨幣、又不是台幣時補上「新台幣」
+CURRENCIES = re.compile(r"台幣|臺幣|TWD|NTD|人民幣|CNY|RMB|美元|美金|USD|日圓|日幣|JPY|歐元|EUR|港幣|HKD|韓元|韓幣|KRW|英鎊|GBP|澳幣|AUD|加幣|CAD|泰銖|新加坡幣|SGD", re.IGNORECASE)
+
+
+def localize(query: str) -> str:
+    if not re.search(r"匯率|exchange rate|換算", query, re.IGNORECASE):
+        return query
+    found = {m.group(0).lower() for m in CURRENCIES.finditer(query)}
+    if any(c in ("台幣", "臺幣", "twd", "ntd") for c in found) or len(found) >= 2:
+        return query
+    return f"{query} 新台幣"
+
+
 def search(query: str) -> str:
+    query = localize(query)
     base = config().get("searxng")
     if isinstance(base, str) and base:
         return searxng(base, query)
