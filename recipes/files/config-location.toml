@@ -1,0 +1,72 @@
+schema  = 1
+id      = "files/config-location"
+kind    = "command"
+title   = "某個程式的設定檔在哪"
+summary = "找一個程式的設定檔：先看有沒有裝，再看 ~/.config、家目錄的點檔案、/etc 常見的位置，列出實際存在的檔案"
+tags    = ["files", "config", "dotfiles"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "我的 nvim 設定檔在哪",
+  "kitty 的設定檔放哪裡",
+  "zsh 的設定在哪個檔案",
+  "git 設定檔在哪",
+  "where is the mpv config",
+]
+keywords = ["設定檔", "設定在哪", "config", "dotfile", "點檔案"]
+negative = ["幫我找 hyprland 的設定檔", "怎麼改預設瀏覽器"]
+
+[slots.program]
+type     = "string"
+required = true
+ask      = "哪個程式的設定檔？（英文名稱，例如 kitty、git）"
+pattern  = "[A-Za-z0-9._+-]+"
+pattern_hint = "程式的英文名稱"
+
+# 2026-12-08 #161：「我的 nvim 設定檔在哪」模型只說 ~/.config/nvim 不存在——沒說 nvim 根本沒裝、vim 有裝而且有 ~/.vimrc。只讀，不建檔
+[run]
+shell = '''P={program} python3 -c '
+import glob, os, shutil
+p = os.environ["P"].lower()
+home = os.path.expanduser("~")
+cfg = os.environ.get("XDG_CONFIG_HOME") or os.path.join(home, ".config")
+alias = dict([("nvim", ["nvim", "vim"]), ("neovim", ["nvim", "vim"]), ("vim", ["vim", "nvim"]), ("zsh", ["zsh"]), ("bash", ["bash"]), ("git", ["git"])])
+names = alias.get(p, [p])
+extra = dict([("vim", ["~/.vimrc", "~/.vim"]), ("zsh", ["~/.zshrc", "~/.zshenv", "~/.zprofile"]), ("bash", ["~/.bashrc", "~/.bash_profile"]),
+              ("git", ["~/.gitconfig", "~/.config/git/config"]), ("nvim", ["~/.config/nvim/init.lua", "~/.config/nvim/init.vim"])])
+installed = [n for n in names if shutil.which(n)]
+if p not in installed:
+    print("%s %s。" % (p, "有裝" if shutil.which(p) else "沒有裝（PATH 上找不到）") + ("相近的 %s 有裝。" % "、".join(installed) if installed else ""))
+found = []
+for n in names:
+    cands = [os.path.join(cfg, n), os.path.join(home, "." + n + "rc"), os.path.join(home, "." + n), os.path.join(home, ".config", n + ".conf")]
+    cands += [os.path.expanduser(x) for x in extra.get(n, [])]
+    cands += sorted(glob.glob("/etc/" + n + "*"))[:3]
+    for c in cands:
+        if os.path.exists(c) and c not in [f for f, _ in found]:
+            kind = "資料夾" if os.path.isdir(c) else "檔案"
+            found.append((c, "%s（%s，%s）" % (c.replace(home, "~", 1), n, kind)))
+if found:
+    print("找到的設定：")
+    for _, line in found[:8]:
+        print("  " + line)
+else:
+    print("常見的位置都沒有 %s 的設定檔：它可能用預設值、還沒建過，或放在別的地方（看 man %s 的 FILES 一節）。" % (p, p))
+' '''
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+Linux 程式的設定通常在三個地方：~/.config/程式名稱（XDG 標準，新的程式多半在這）、家目錄的點檔案（~/.vimrc、~/.zshrc，老程式）、
+/etc 底下（系統預設，給所有使用者）。家目錄的優先，/etc 的是預設值。很多程式沒有設定檔時就用內建的預設值，第一次要改才自己建。"""
+alternatives = [
+  { tool = "man 程式", when = "看 FILES 一節，寫著它讀哪些設定檔" },
+  { tool = "ls -a ~", when = "看家目錄有哪些點檔案" },
+]
+see_also = ["archwiki:XDG Base Directory", "archwiki:Dotfiles"]

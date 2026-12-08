@@ -143,6 +143,13 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #161 某個程式的設定檔在哪（feat/config-location）
+
+**情境**：#160 的「我的 nvim 設定檔在哪」模型 5 秒說 ~/.config/nvim 不存在（對）——但 nvim 根本沒裝、vim 有裝而且有 ~/.vimrc，它都沒說。
+**做了什麼**：curated read `files/config-location`（string slot program）：先說有沒有裝（nvim／vim 互相提示），再查 ~/.config/X、~/.Xrc、~/.X、~/.config/X.conf、
+幾個程式的慣用位置（zsh、bash、git、vim）、/etc/X*，只列實際存在的；都沒有就說可能用預設值、看 man 的 FILES。
+**驗證**：直接跑 nvim／kitty／git／zsh／不存在的程式；`index build` 後 eval 7、情境回歸 0；dry-run 三句 0.1 秒，「hyprland 的設定檔」照舊走它自己的 recipe；pytest 全過。
+
 ### 2026-12-08 #160 套件的整體狀況（feat/pacman-summary）
 
 **情境**（dry-run 12:08–12:15）：nvim 設定檔、找 report 的 pdf、開機自動啟動、AUR 套件、自己裝了幾個、孤兒套件、pacman 快取、上次更新。
