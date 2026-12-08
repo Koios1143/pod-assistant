@@ -295,8 +295,13 @@ Scope {
     // A chart (panel kind chart, protocol.Chart): a card above the box while its answer is read; the box keeps
     // the keyboard. The next question or Esc closes it.
     property var chart: null
+    property string chartKind: "chart"
     function openChart(content) {
-        try { chart = JSON.parse(content); } catch (e) { chart = null; }
+        let next = null;
+        try { next = JSON.parse(content); } catch (e) { next = null; }
+        // A picture and a chart want different card sizes: switching kinds starts from the default size again.
+        if (next && (chartKind !== (next.kind === "image" ? "image" : "chart"))) { chartKind = next.kind === "image" ? "image" : "chart"; chartPanel.tall = chartKind === "image" ? 400 : 320; chartPanel.reset(); }
+        chart = next;
     }
 
     // The bunker preview (design.md §4.10): what would be sent, editable, in a floating panel. Nothing
@@ -341,7 +346,7 @@ Scope {
         onPanel: (id, kind, title, content) => {
             if (kind === "editor") root.openDraft(id, title, content);
             else if (kind === "document") root.openDocument(title, content);
-            else if (kind === "chart") root.openChart(content);
+            else if (kind === "chart" || kind === "image") root.openChart(content);
         }
     }
 
@@ -632,8 +637,9 @@ Scope {
         id: chartPanel
         screen: win.screen
         visible: root.chart !== null && (root.mode === "active" || root.mode === "away")
-        title: root.chart ? root.chart.title : ""
-        chart: root.chart
+        title: root.chart ? (root.chart.kind === "image" ? root.chart.caption : root.chart.title) : ""
+        chart: root.chart && root.chart.kind !== "image" ? root.chart : null
+        image: root.chart && root.chart.kind === "image" ? root.chart : null
         takesKeys: false
         dock: root.boxRect
         wide: 0.3; maxWidth: 560; tall: 320

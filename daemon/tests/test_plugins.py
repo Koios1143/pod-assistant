@@ -336,3 +336,22 @@ def test_stock_plugin_reads_codes_and_periods():
     assert stock.find_code("00878 最近") == ("00878", "")
     assert stock.period_days("這一週 0050") == 7 and stock.period_days("最近三個月") == 90
     assert stock.roc_date("115/12/08").isoformat() == "2026-12-08"
+
+
+def test_an_image_figure_must_be_a_file_in_the_image_directory(tmp_path, monkeypatch):
+    """#266：UI 只顯示 plugin 輸出目錄底下的圖片；寫錯路徑（或想讓 UI 讀別的檔案）就不開卡片。"""
+    t = plugins.PluginTool(name="wiki_image", description="d", param="topic", param_description="p", argv=["x"], figure=True)
+    monkeypatch.setattr(plugins, "IMAGE_DIR", tmp_path)
+    pic = tmp_path / "a.jpg"
+    pic.write_bytes(b"\xff\xd8")
+    ok = plugins.figure_result(t, json.dumps({"text": "t", "figure": {"kind": "image", "path": str(pic), "caption": "柴犬"}}))
+    assert ok.figure is not None and ok.figure.path == str(pic)
+    for path in ("/etc/passwd", str(tmp_path / ".." / "x.jpg"), str(tmp_path / "missing.jpg")):
+        r = plugins.figure_result(t, json.dumps({"text": "t", "figure": {"kind": "image", "path": path}}))
+        assert r.ok and r.figure is None, path
+
+
+def test_images_plugin_refuses_non_web_urls(capsys):
+    images = _load(lint.find_repo_root() / "plugins" / "images" / "images.py")
+    images.screenshot("file:///etc/passwd")
+    assert "不是 http" in json.loads(capsys.readouterr().out)["text"]

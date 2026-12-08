@@ -31,7 +31,7 @@ from .contextroute import drop_mismatched
 from .actions import ASKS_HOW, DEFAULT_RISK, Gate, display, explain_lines, gate
 from .executor import COLLECT_TIMEOUT, DEFAULT_TIMEOUT, OUTPUT_LIMIT, Argv, Command, Executor, ProcessExecutor, Result, Shell
 from .playbook import case_holds, trim
-from .protocol import Choose, Indicator, Option, Panel, PanelCancel, PanelSubmit, Query, Say, Segment, ServerMessage, State
+from .protocol import Choose, ImageFigure, Indicator, Option, Panel, PanelCancel, PanelSubmit, Query, Say, Segment, ServerMessage, State
 from .recipe import (
     RECIPE_ADAPTER,
     After,
@@ -942,8 +942,11 @@ class RouterBrain:
     ) -> TaskState:
         # 模型常在 say 裡重複指令；指令由下面的提案或警告顯示一次就好。模型寫的段落標上 source（閒聊不標，§4.5）
         said = [s for s in advice.say if advice.command is None or advice.command not in s.text]
-        for i, chart in enumerate(advice.figures):
-            reply.panels.append(Panel(id=f"{turn}-chart{i}", kind="chart", title=chart.title, content=chart.model_dump_json()))
+        for i, fig in enumerate(advice.figures):
+            if isinstance(fig, ImageFigure):
+                reply.panels.append(Panel(id=f"{turn}-image{i}", kind="image", title=fig.caption, content=fig.model_dump_json()))
+            else:
+                reply.panels.append(Panel(id=f"{turn}-chart{i}", kind="chart", title=fig.title, content=fig.model_dump_json()))
         reply.segments.extend(s if advice.kind == "chat" else s.model_copy(update={"source": source}) for s in said)
         explain = Explain(concept=MODEL_EXPLAIN + advice.explain) if advice.explain else None
         if vetted is None:

@@ -148,6 +148,18 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #266 圖片卡片：網頁截圖與維基百科的圖
+
+- 情境（測試 daemon 19:46–19:58，dry-run）：「柴犬長什麼樣子」「給我看台北 101 的照片」「幫我看一下 https://archlinux.org 長怎樣」「讀一下 https://archlinux.org」（experiments/ux/images.jsonl）。
+- 看到的問題：(1) 後兩句分類判成 local，預先呼叫不做 → 模型拿網址去找維基百科的圖、台北101 答查不到；(2) 截圖之後模型編了網頁內容；
+  (3) 台北101 的代表圖是 logo（透明背景）；模型說圖片「顯示 508 公尺的塔樓」——它看不到圖。
+- 做了：`plugins/images`（screenshot 約 2.5 秒、wiki 約 1 秒）；`protocol.ImageFigure`、panel kind image；`plugins.image_ok`（只接受圖片目錄底下的檔案）；
+  `agent.wants_image`（網址＋看畫面 → 截圖；「長什麼樣子／給我看／的照片」→ 維基百科，排除「我的、桌面、螢幕…」）；預先呼叫在 local 也做（天氣除外）；
+  截圖由 Pod 自己說；logo／svg 改用條目第一張照片；UI 的圖片卡片（深色底、細框、出處、▸ 在瀏覽器開啟）。
+- 評分：「X 長什麼樣子」1.8（文字描述）→ 4.3（rubric/img-1、img-11、img-12.png）。
+- 驗證：pytest 1623 passed；eval 7；ux 回歸 0；磁碟剩 31 GB。
+- 下一步：「讀一下 網址」應該直接 read_webpage（目前去 search_wiki＋web_search）；manim 短片。
+
 ### 2026-12-08 #265 股價（tw-stock）與函數圖（plot）也畫成圖表
 
 - 情境（測試 daemon 19:43–19:52，dry-run）：使用者自己問過的「這一週 0050 的走勢」「一個 sin 函數的形狀會長什麼樣子呢」，加上「台積電最近三個月」「y = x^2 - 2x 長怎樣」「畫一下 tan x」。

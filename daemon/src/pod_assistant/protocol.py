@@ -113,13 +113,22 @@ class Chart(_Message):
     style: Literal["trend", "function"] = "trend"
 
 
+class ImageFigure(_Message):
+    """圖片卡片（kind image）的內容：本機的圖片檔（plugin 下載或截圖的，在 $XDG_RUNTIME_DIR/pod-assistant/images），說明與出處。"""
+
+    kind: Literal["image"] = "image"
+    path: str = Field(max_length=300)
+    caption: str = Field(default="", max_length=80)
+    source: str = Field(default="", max_length=300)
+
+
 class Panel(_Message):
     """開一個浮動面板（design.md §4.8）。kind editor：content 是可以修改的純文字，使用者送出 panel_submit 或 panel_cancel。
-    kind document：唯讀的純文字（長的解說），使用者看完關掉，不回任何訊息。kind chart：content 是 Chart 的 JSON，UI 畫成折線圖，不回訊息。"""
+    kind document：唯讀的純文字（長的解說），使用者看完關掉，不回任何訊息。kind chart：content 是 Chart 的 JSON，UI 畫成折線圖，不回訊息。kind image：content 是 ImageFigure 的 JSON。"""
 
     type: Literal["panel"] = "panel"
     id: str
-    kind: Literal["editor", "document", "chart"]
+    kind: Literal["editor", "document", "chart", "image"]
     title: str
     content: str
 
