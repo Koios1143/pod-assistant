@@ -546,6 +546,7 @@ Scope {
         // (bodyW × bodyH around the view's centre, idle sway included), scaled.
         PodView {
             id: pod
+            quiet: root.mode === "docked" || root.mode === "away"  // the user is elsewhere: fewer frames (#316)
             readonly property real dockScale: 0.6
             readonly property real bodyW: 170
             readonly property real bodyH: 210

@@ -6,6 +6,7 @@ import Quickshell
 Item {
     id: root
     property string podState: "idle"
+    property bool quiet: false              // docked; the 3D renderer draws fewer frames (#316)
     readonly property bool force2d: Quickshell.env("POD_FORCE_2D") === "1"
     signal gone()
 
@@ -21,7 +22,10 @@ Item {
             console.log("Pod 3D unavailable, using 2D placeholder");
             source = "PodPlaceholder.qml";
         }
-        onLoaded: item.podState = Qt.binding(() => root.podState)
+        onLoaded: {
+            item.podState = Qt.binding(() => root.podState);
+            if (item.quiet !== undefined) item.quiet = Qt.binding(() => root.quiet);
+        }
     }
     Connections {
         target: loader.item

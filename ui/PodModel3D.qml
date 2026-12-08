@@ -8,6 +8,7 @@ import Quickshell
 Item {
     id: root
     property string podState: "idle"
+    property bool quiet: false              // docked: fewer frames (PodClipPlayer.fps, #316)
     readonly property string skin: Quickshell.env("POD_SKIN") || "pod042"
     // Enter and exit fly 1.6-1.8 units, which still ends inside this view, so the Pod fades out
     // between these distances (model units) from its rest position.
@@ -72,6 +73,7 @@ Item {
         sourceComponent: PodClipPlayer {
             clips: root.pod.clips
             podState: root.podState
+            quiet: root.quiet
             onFinished: clip => { if (clip === "exit") root.gone() }
         }
     }
