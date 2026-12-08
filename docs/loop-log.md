@@ -138,6 +138,16 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #142 影片壓小（feat/video-compress）
+
+**情境**：r039「影片壓小一點，太大傳不上去」（預期 video-compress，沒寫）。
+**做了什麼**：curated `video-compress`：ffmpeg libx264 crf 28、寬度超過 1280 才縮（`scale='min(1280,iw)':-2`）、AAC 128k、+faststart，輸出「…-小.mp4」在原檔旁邊、
+`-n` 與事先檢查都不覆蓋；做完報「原本 X → 現在 Y（原本的 N%）」。解說寫 crf 的意思與還太大時怎麼調。
+**驗證**：測試影片實際壓過；`index build` 後 eval 7（r039 Direct 正確，r036／r038 照舊、r037 仍 NoMatch 正確）；情境回歸 0；pytest 1486；
+dry-run 帶路徑 → 提案；「幫我壓縮 Documents 資料夾」照舊（zip）、「影片轉 gif」照舊。
+**下一步**：評估資料還沒寫的：r007（#135 放棄）、r012 unzip-extract、r019 monitor-not-detected、r025 power-profile-set（這台沒有 power-profiles-daemon）、
+r037 screen-record（錄影 plugin 待使用者確認）、r047 explain-command、r049 shell-history-search。
+
 ### 2026-12-08 #141 合併 PDF（feat/pdf-merge）
 
 **情境**：r041「把這幾個 pdf 合成一個」（預期 pdf-merge，沒寫；評估資料註記「schema 沒有 list 型別」）。
