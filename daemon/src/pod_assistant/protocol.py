@@ -135,6 +135,16 @@ class WeatherNow(_Message):
     rain: int = 0       # 今天的最高降雨機率（%）
 
 
+class WeatherPeriod(_Message):
+    """一天裡的一個時段（清晨、上午、下午、晚上）：問「今晚會冷嗎」「明天早上會下雨嗎」時 Pod 用它直接回答（#317）。"""
+
+    name: Literal["清晨", "上午", "下午", "晚上"]
+    desc: str = Field(max_length=30)
+    temp: int
+    feels: int
+    rain: int
+
+
 class WeatherDay(_Message):
     label: str = Field(max_length=10)     # 今天、明天、後天
     date: str = Field(max_length=12)      # 12/9（二）
@@ -143,6 +153,7 @@ class WeatherDay(_Message):
     min: int
     max: int
     rain: int
+    periods: list[WeatherPeriod] = Field(default=[], max_length=4)   # 只有前三天（wttr.in）有
 
 
 class WeatherFigure(_Message):

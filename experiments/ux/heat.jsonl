@@ -1,3 +1,6 @@
 {"id": "h01", "query": "筆電現在多熱", "intent": "fact", "expect": "temperatures", "note": "#315 前：模型編溫度、被數字過濾拿掉後只剩「屬於正常範圍；略偏熱」；同例句在 top-processes 和 temperatures 都有時 temperatures 沒載入"}
 {"id": "h02", "query": "我的電腦會不會太熱", "intent": "fact", "expect": "temperatures", "note": "#315 前：模型說沒有溫度監控、叫人裝 lm-sensors"}
 {"id": "h03", "query": "筆電好燙", "intent": "diagnose", "expect": "top-processes", "note": "誰在吃 CPU"}
+{"id": "h04", "query": "今晚會冷嗎", "intent": "fact", "expect": "none", "note": "#317 前：沒走天氣，web_search 11 秒說「全台明顯轉冷」；現在天氣的晚上時段直接回答"}
+{"id": "h05", "query": "明天會下雨嗎", "intent": "fact", "expect": "none", "note": "#317 前：4B 7.6 秒，「55%……整體降雨機率較低」"}
+{"id": "h06", "query": "後天幾度", "intent": "fact", "expect": "none", "note": "#317：第三天以後沒有時段，用整天的範圍"}

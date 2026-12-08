@@ -434,6 +434,26 @@ def test_week_and_weekend_questions_are_answered_from_the_card():
     assert agent.WEEK_QUESTION.search("未來一週天氣") and not agent.WEEK_QUESTION.search("這週末天氣")
 
 
+def test_a_question_about_one_day_is_answered_from_its_periods():
+    """#317：「明天會下雨嗎」4B 寫「55%……整體降雨機率較低」；「今晚會冷嗎」沒有查天氣。"""
+    import datetime as dt
+    fig = _week()
+    tomorrow = dt.date.today() + dt.timedelta(1)
+    periods = [{"name": n, "desc": "小雨", "temp": t, "feels": t - 1, "rain": r}
+               for n, t, r in (("清晨", 18, 30), ("上午", 21, 45), ("下午", 23, 50), ("晚上", 19, 70))]
+    days = [d.model_dump() for d in fig.days]
+    days[0]["periods"] = periods
+    days[1]["periods"] = periods
+    fig = type(fig).model_validate(dict(fig.model_dump(), days=days))
+    rain = agent.day_say(fig, "明天會下雨嗎")
+    assert rain[0].startswith(f"台北明天（{tomorrow.month}/{tomorrow.day}）降雨機率 清晨 30%") and "帶把傘" in rain[0]
+    cold = agent.day_say(fig, "今晚會冷嗎")
+    assert cold[0].startswith("台北今晚") and "約 19°C（體感 18°C）" in cold[0] and "薄外套" in cold[0]
+    assert agent.day_say(fig, "後天幾度")[0].startswith("台北後天")       # 沒有時段的一天：整天的範圍
+    assert agent.day_say(fig, "今天天氣") is None and agent.day_say(fig, "這週末會下雨嗎") is None
+    assert agent.asks_weather("今晚會冷嗎") and not agent.asks_weather("筆電會不會太熱")
+
+
 def test_a_network_location_is_always_named():
     """#312 使用者：用目前位置時要寫出是哪裡，否則無法確認拿哪個位置的資訊。"""
     from pod_assistant.fallback import Advice
