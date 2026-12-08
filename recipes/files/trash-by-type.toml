@@ -1,0 +1,60 @@
+schema  = 1
+id      = "files/trash-by-type"
+kind    = "command"
+title   = "把下載資料夾的某類檔案丟到垃圾桶"
+summary = "把下載資料夾（最上層）裡某種副檔名的檔案全部移到垃圾桶（刪錯了可以從垃圾桶救回）；不動子資料夾，執行前先確認"
+tags    = ["files", "delete", "trash", "downloads"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "刪掉下載資料夾裡的 zip",
+  "把下載裡的 exe 都刪掉",
+  "清掉下載資料夾的 iso",
+  "下載資料夾裡的 torrent 全部丟掉",
+]
+keywords = ["刪掉", "刪除", "丟掉", "清掉", "下載", "delete"]
+negative = ["清空垃圾桶", "最近下載的檔案", "把下載的 pdf 搬到文件"]
+
+[slots.kind]
+type     = "enum"
+required = true
+choices  = ["zip", "rar", "7z", "tar.gz", "iso", "exe", "msi", "deb", "rpm", "torrent", "dmg", "pdf", "jpg", "png", "mp4", "mp3", "docx", "pptx", "xlsx", "txt", "part", "crdownload"]
+ask      = "要刪哪一種檔案？（例如 zip、iso、exe）"
+
+# 2026-12-08 #303：「刪掉下載資料夾裡的 zip」交給模型，提案 find ~ /Downloads -name "*.zip" -exec rm {} \;——「~」後面多一個空格，
+# 會用 rm 刪掉整個家目錄的 zip。這裡只動下載資料夾的最上層，而且是丟到垃圾桶（gio trash），不是 rm
+[run]
+argv = ["sh", "-c", '''
+src=$(xdg-user-dir DOWNLOAD); [ -n "$src" ] && [ "$src" != "$HOME" ] || src="$HOME/Downloads"
+n=0; names=
+for f in "$src"/*; do
+  case "$(printf %s "$f" | tr A-Z a-z)" in *."$1") ;; *) continue;; esac
+  [ -f "$f" ] || continue
+  gio trash -- "$f" && { n=$((n+1)); names="$names${names:+、}${f##*/}"; }
+done
+[ "$n" -eq 0 ] && { echo "下載資料夾（最上層）裡沒有 .$1 檔案。"; exit 0; }
+echo "把 $n 個 .$1 丟到垃圾桶了（要救回來：檔案管理員的垃圾桶，或 gio trash --restore）。"
+printf '%s\n' "$names" | cut -c1-300
+exit 0
+''', "sh", "{kind}"]
+
+[requires]
+cmd = ["gio", "xdg-user-dir"]
+
+[risk]
+level   = "write"
+confirm = "always"   # 一次刪很多個
+
+[explain]
+concept = """
+gio trash 把檔案移到垃圾桶（~/.local/share/Trash），和在檔案管理員按 Delete 一樣，刪錯了還救得回來；rm 則是直接刪掉。
+只看下載資料夾的最上層，不動子資料夾。下載資料夾的實際位置由 xdg-user-dirs 決定。"""
+alternatives = [
+  { tool = "gio trash ~/Downloads/*.zip", when = "在終端機自己丟到垃圾桶" },
+  { tool = "gio trash --empty", when = "清空垃圾桶（就救不回來了）" },
+]
+see_also = ["man:gio(1)"]

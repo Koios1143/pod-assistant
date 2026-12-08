@@ -1623,7 +1623,23 @@ def vet(
     if not a.warnings:
         assert isinstance(a.command, Argv)  # 沒有 NOT_VETTED 就是 READ_ONLY 上的 argv
         return Ready(a.command)
+    if (scope := whole_tree(command)) is not None:
+        return Warned(a.command, (scope, *a.warnings))
     return Warned(a.command, a.warnings)
+
+
+# #303：「刪掉下載資料夾裡的 zip」→ 模型寫 find ~ /Downloads -name "*.zip" -exec rm {} \;——「~」後面多一個空格，
+# 範圍變成整個家目錄（加上不存在的 /Downloads），而四條警告都沒提到範圍。刪除或搬移的指令碰到整個家目錄或根目錄時，第一條就講清楚
+_DELETE_CMD = re.compile(r"\brm\b|-delete\b|\bshred\b|\bmv\b|\bgio\s+trash\b|\btrash-put\b")
+_WHOLE_TREE = re.compile(r"""(?:^|[\s'"])(~|\$HOME|\$\{HOME\}|/|/home|/home/[^/\s'"]+)/?(?=$|[\s'";|&])""")
+
+
+def whole_tree(command: str) -> str | None:
+    if not _DELETE_CMD.search(command) or not (m := _WHOLE_TREE.search(command)):
+        return None
+    where = "根目錄（整台電腦）" if m[1] == "/" else "整個家目錄"
+    tail = "；「~」和後面的路徑之間有空格，會被當成兩個位置" if re.search(r"(?:^|\s)~\s+/", command) else ""
+    return f"刪除或搬移的範圍包含{where}，不只是你說的資料夾{tail}"
 
 
 def destructive(text: str) -> str | None:
