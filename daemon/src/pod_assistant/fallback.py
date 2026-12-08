@@ -186,6 +186,15 @@ def asks_about_pod(text: str) -> bool:
     return ABOUT_POD.search(text) is not None
 
 
+TIMEISH = re.compile(r"幾點|幾號|幾月|日期|星期|禮拜|今天|明天|昨天|後天|前天|今年|明年|去年|週|周|月|年|時間|時候|多久|幾天|剩|倒數|最近|現在|晚點|等一下|待會|期限|deadline|截止", re.I)
+SHORT_CHAT = re.compile(r"^.{0,12}$")
+
+
+def spec_is_chatty(query: str) -> bool:
+    """短句、沒有問號以外的任務字眼：多半是打招呼、心情（「晚安」「好想睡」「我要去吃晚餐了」）。長的、在問事情的照舊附時間。"""
+    return SHORT_CHAT.match(query.strip()) is not None
+
+
 def messages(
     spec: ModelSpec, query: str, context: Mapping[str, Any], references: Sequence[RecipeBase], history: Sequence[Exchange] = (),
     now: datetime | None = None,
@@ -194,7 +203,11 @@ def messages(
     現在的時間放在這一句後面（#126：「早安」回「系統時間是 06:42」，其實是 05:34——沒給時間，模型就編一個）。"""
     t = now or datetime.now()
     # #191：只寫「現在：…」時，閒聊 16/16 次先報日期時間（「今天是 2026 年 12 月 8 日，星期二，台灣時間 14:19。」）；標明是背景
-    parts = [user_content(query), f"（背景，使用者問到日期或時間才提）現在：{t.year} 年 {t.month} 月 {t.day} 日（星期{WEEKDAYS[t.weekday()]}）{t:%H:%M}"]
+    parts = [user_content(query)]
+    # #260：附了時間，閒聊就繞著時間轉（「晚安」→「距離午夜還有 5 小時」、「你今天過得如何」→ 報日期，重問也一樣）。
+    # 句子跟時間、日期有關才附；沒附時模型編的時間由 without_chat_clock 拿掉（#126 的「系統時間是 06:42」）
+    if TIMEISH.search(query) or not spec_is_chatty(query):
+        parts.append(f"（背景，使用者問到日期或時間才提）現在：{t.year} 年 {t.month} 月 {t.day} 日（星期{WEEKDAYS[t.weekday()]}）{t:%H:%M}")
     ctx = context_lines(context)
     if ctx:
         parts.append("情境：\n" + "\n".join(ctx))
@@ -285,7 +298,9 @@ CHAT_CLAIM = re.compile(
     r"|已(?:經)?進入|進入[^。，？！]{0,6}模式|記錄為|狀態為|暫存|偵測到|建立連線|過熱|後台待命"
     r"|(?:螢幕|系統|電腦|裝置)[^。，？！]{0,8}(?:熄滅|休眠|鎖定|關機|待機|低功耗|省電|節能|漸暗|變暗)"
     # #176：「早安」→「今天是星期二，天氣應該還不錯。」閒聊時沒有查天氣
-    r"|天氣[^。，？！]{0,6}(?:不錯|很好|晴|陰|雨|涼|熱|冷|舒服|適合|宜人|穩定)",
+    r"|天氣[^。，？！]{0,6}(?:不錯|很好|晴|陰|雨|涼|熱|冷|舒服|適合|宜人|穩定)"
+    # #260：「晚安」→「夜已深，螢幕已暗，系統仍運行中。」「我要去吃晚餐了」→「機器人已準備就緒」
+    r"|(?:系統|電腦|機器人|Pod)[^。，？！]{0,4}(?:仍|還在|已準備|準備就緒|就緒|運行|執行中)|螢幕已暗",
 )
 
 
@@ -312,6 +327,9 @@ def without_chat_clock(advice: Advice) -> Advice:
         kept = [c for c in clauses if not CLOCK_CLAUSE.search(c)]
         if kept and len(kept) < len(clauses) and kept[0] is not clauses[0]:
             kept[0] = re.sub(r"^\s*(?:但是?|不過|可是|然而)\s*", "", kept[0])  # 前面的子句拿掉了，轉折詞沒有對象（#200）
+            # 「以確保有足夠時間抵達並安坐。」這種只剩目的、主句被拿掉的半句（#260）：整段不要
+            if re.match(r"^\s*(?:以|以便|好讓|來|並且|而且|才能)", kept[0]):
+                kept = []
         if len(kept) == len(clauses):
             say.append(seg)
         elif text := "".join(kept).strip():
@@ -464,6 +482,8 @@ class HttpModel:
 # 附註只說「這次的回答哪裡不對」；重問後還是一樣就照原樣（不換成固定台詞）。提示裡直接寫「不要說記錄了什麼」反而讓 4B 寫出「疲勞狀態已記錄」。
 GOODBYE = re.compile(r"晚安|掰|再見|拜拜|bye|先這樣|先走了|去睡|要睡了|下線|下班了", re.I)
 CLAIM_NOTE = "（剛才的回答在描述電腦或你自己的狀態，但你什麼都沒做、也看不到電腦。重寫：只回應使用者這句話。）"
+# #260：「你今天過得如何」→「時間是 2026 年 12 月 8 日，星期二，19:08。」；without_chat_clock 拿掉後什麼都不剩，只好整段照原樣
+CLOCK_NOTE = "（剛才的回答只在報日期時間，使用者沒問時間。重寫：只回應使用者這句話。）"
 GOODBYE_NOTE = "（使用者在道別。只寫一段 report 收尾，不要問句。）"
 
 
@@ -475,11 +495,13 @@ def _with_note(body: dict[str, Any], note: str) -> dict[str, Any]:
 
 def _retry_chat(advice: Advice, goodbye: bool, again: Callable[[str], Advice]) -> Advice:
     claims = bool(advice.say) and all(CHAT_CLAIM.search(s.text) for s in advice.say)
+    clock = bool(advice.say) and all(CLOCK_CLAUSE.search(s.text) for s in advice.say)
     only_questions = goodbye and all(s.tag == "query" for s in advice.say)
-    if not (claims or only_questions):
+    if not (claims or clock or only_questions):
         return _closing(advice) if goodbye else advice
-    retry = again(GOODBYE_NOTE if only_questions else CLAIM_NOTE)
-    if retry.kind != "chat" or not retry.say or all(CHAT_CLAIM.search(s.text) for s in retry.say):
+    retry = again(GOODBYE_NOTE if only_questions else CLOCK_NOTE if clock and not claims else CLAIM_NOTE)
+    bad = lambda a: all(CHAT_CLAIM.search(s.text) or CLOCK_CLAUSE.search(s.text) for s in a.say)
+    if retry.kind != "chat" or not retry.say or bad(retry):
         return advice
     retry = _closing(retry) if goodbye else retry
     return retry if not (goodbye and all(s.tag == "query" for s in retry.say)) else advice
