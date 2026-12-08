@@ -345,11 +345,32 @@ def _cwd_line(context: Mapping[str, Any]) -> str:
     return f"在 {shown} 執行" + ("（終端機目前的目錄）" if from_context else "")
 
 
+# tldr／navi 的 slot 名稱（file、existing_directory、package_name…）翻成要問的東西（#188：「要填什麼？（範例是 path/to/source）」看不出要填哪個）
+_SLOT_WORDS = {
+    "file": "檔案", "files": "檔案", "directory": "資料夾", "dir": "資料夾", "folder": "資料夾", "path": "路徑", "source": "來源",
+    "destination": "目的地", "dest": "目的地", "target": "目標", "existing": "已存在的", "new": "新的", "input": "輸入", "output": "輸出",
+    "package": "套件", "pkg": "套件", "name": "名稱", "username": "使用者名稱", "user": "使用者", "command": "指令", "unit": "服務",
+    "service": "服務", "value": "值", "branch": "分支", "remote": "遠端", "image": "圖片", "process": "程式", "id": "編號", "device": "裝置",
+    "width": "寬度", "height": "高度", "port": "port", "url": "網址", "version": "版本", "host": "主機", "address": "位址", "archive": "壓縮檔",
+    "text": "文字", "string": "文字", "pattern": "要找的字", "number": "數字", "n": "數量", "size": "大小", "seconds": "秒數", "email": "email",
+}
+
+
+def _slot_label(name: str) -> str | None:
+    words = [w for w in re.split(r"[_\d]+", name.lower()) if w]
+    if not words or any(w not in _SLOT_WORDS for w in words):
+        return None
+    return "".join(_SLOT_WORDS[w] for w in words)
+
+
 def _ask_text(name: str, slot: Slot) -> str:
-    """匯入的 recipe 的問句是「請提供 Hello world」（tldr／navi 範例裡的值），看不懂：顯示時說清楚那是範例（#80）。
+    """匯入的 recipe 的問句是「請提供 Hello world」（tldr／navi 範例裡的值），看不懂：顯示時說清楚那是範例（#80），
+    並依 slot 名稱說要填的是什麼（#188）。
     不改匯入器：判斷模型的提示也會列出問句，改了會讓匯入的 recipe 看起來更相關（r017 被 kscreen-doctor 搶走）。"""
     if slot.ask and slot.ask.startswith("請提供 "):
-        return f"要填什麼？（範例是「{slot.ask.removeprefix('請提供 ')}」）"
+        example = slot.ask.removeprefix("請提供 ")
+        label = _slot_label(name)
+        return f"{label}是哪個？（範例寫的是「{example}」）" if label else f"要填什麼？（範例是「{example}」）"
     return slot.ask or f"請提供「{name}」。"
 
 
