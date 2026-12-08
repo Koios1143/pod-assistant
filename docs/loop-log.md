@@ -138,6 +138,18 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #140 影片轉 GIF，和方向相反的轉檔（feat/video-to-gif）
+
+**情境**：評估資料裡還沒寫的 recipe 有 10 個（r007、r012、r019、r025、r036、r037、r039、r041、r047、r049）；挑 r036「把這段影片轉成 gif」——
+也是 #131／#133 的「怎麼把 mp4 轉成 gif」（模型給 input.mp4 範例）。
+**做了什麼**：(1) curated `video-to-gif`（id 照評估資料）：ffmpeg palettegen／paletteuse、fps 12、寬 640（int slot 預設）、輸出在原檔旁邊、`-n` 不覆蓋
+（沒有 -y 時 ffmpeg 會停下來問）、undo 刪輸出檔、check 輸出存在。用 lavfi 測試影片實際跑過轉檔。
+(2) 試的時候發現「gif 轉 mp4」也被它直接採用（FTS 26.8、cosine 0.89；判斷模型的「方向相反」規則只在 Clarify 時看得到）。
+`brain._reversed_conversion`：句子是「A 轉 B」、recipe 標題是「X 轉 Y」，A 就是 Y 時方向相反，改成 NoMatch 交給後面的層（svg-to-png 的「png 轉 svg」同樣受惠），測試。
+**驗證**：`index build` 後 eval 7（r036 Direct 正確；r037 錄螢幕、r039 壓縮影片沒被搶）；情境回歸 0；pytest 1486；
+dry-run：帶路徑的句子直接提案完整 ffmpeg 指令、「怎麼把 mp4 轉成 gif」問要轉哪個影片、「gif 轉 mp4」「png 轉 svg」交給模型、「svg 轉 png」照舊。
+**看到但沒做**：反方向交給模型後的回答很弱：「gif 轉 mp4」說要確認有沒有裝 ffmpeg（有裝）、「png 轉 svg」說 librsvg 能轉（不能）。
+
 ### 2026-12-08 #139 沒有聲音（feat/audio-output-diagnose）
 
 **情境**：r022「耳機接上去沒聲音」（預期 audio-output-diagnose，之前沒寫）交給模型 8 秒，只叫使用者自己跑 wpctl。

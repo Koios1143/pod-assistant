@@ -862,3 +862,15 @@ async def test_a_short_result_of_a_write_is_the_report_itself():
     r = Reply()
     _report_output(r, "\n".join(f"line {i}" for i in range(5)), read=False)
     assert r.segments[0].text == "已執行完成。" and r.segments[1].text.startswith("輸出的最後幾行：")
+
+
+async def test_a_conversion_the_other_way_is_not_this_recipe(tmp_path):
+    # #140：「gif 轉 mp4」被 video-to-gif（影片轉 GIF）直接採用
+    from pod_assistant.brain import _reversed_conversion
+    h = Harness(tmp_path, FakeExecutor(), UNSURE)
+    r = h.brain.recipes["demo-convert"]
+    gif = r.model_copy(update={"title": "影片轉 GIF"})
+    assert _reversed_conversion(gif, "gif 轉 mp4") and _reversed_conversion(gif, "把 GIF 轉成影片")
+    assert not _reversed_conversion(gif, "mp4 轉 gif") and not _reversed_conversion(gif, "把這段影片轉成 gif")
+    svg = r.model_copy(update={"title": "SVG 轉 PNG"})
+    assert _reversed_conversion(svg, "png 轉 svg") and not _reversed_conversion(svg, "svg 轉 png")

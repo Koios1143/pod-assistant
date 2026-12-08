@@ -66,3 +66,6 @@
 {"id": "d266", "query": "把 wifi 關掉", "intent": "do", "expect": "none", "note": "#138 模型提 sudo rfkill、只能複製；wifi-on/off recipe 試三版都讓 r059 變差（7 → 12/12/11），放棄"}
 {"id": "d267", "query": "喇叭沒聲音", "intent": "diagnose", "expect": "audio-output-diagnose", "note": "#139"}
 {"id": "d268", "query": "插了耳機還是從喇叭出聲", "intent": "diagnose", "expect": "audio-output-diagnose", "note": "#139（也是例句）"}
+{"id": "d269", "query": "怎麼把 mp4 轉成 gif", "intent": "howto", "expect": "video-to-gif", "note": "#140 之前模型給 input.mp4 範例；現在問要轉哪個影片"}
+{"id": "d270", "query": "gif 轉 mp4", "intent": "do", "expect": "none", "note": "#140 方向相反：之前被 video-to-gif 直接採用；模型的回答仍弱（說要確認有沒有裝 ffmpeg，其實有）"}
+{"id": "d271", "query": "png 轉 svg", "intent": "do", "expect": "none", "note": "#140 方向相反；模型說 librsvg 能轉（錯）"}
