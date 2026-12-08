@@ -24,7 +24,7 @@ MATH_PX = 22     # Computer Modern 的字身比 Plex 小（#304 截圖：行內�
 DISPLAY_PX = 24
 DPI = 144
 MIDLINE = 0.35   # Qt 的 AlignMiddle 把圖片中心放在基線上方約 0.35 個字高（量的）
-STYLE = "v7-computer-modern"  # 畫法改了就換：快取的圖檔名包含它，舊的（白底）不會再被用到
+STYLE = "v8-cm-cjk-serif"  # 畫法改了就換：快取的圖檔名包含它，舊的（白底）不會再被用到
 # $$…$$ 與 \[…\]：單獨一行；$…$ 與 \(…\)：行內。行內的 $ 不能貼著空白（「$5 和 $10」是錢，不是公式），也不能只有數字
 FORMULA = re.compile(r"\$\$(?P<d1>[^$]+?)\$\$|\\\[(?P<d2>.+?)\\\]|\\\((?P<i1>.+?)\\\)|(?<![\w$])\$(?P<i2>[^\s$](?:[^$\n]*[^\s$])?)\$(?![\w$])|(?<![\w$])\$ (?P<sp>[^$\n]+?) ?\$(?![\w$])", re.S)
 _CJK_IN_TEXT = re.compile(r"[\u4e00-\u9fff]")
@@ -106,10 +106,13 @@ def render(tex: str, display: bool) -> Path | None:
         matplotlib.use("Agg")
         logging.getLogger("matplotlib.font_manager").setLevel(logging.ERROR)  # 找不到 cursive 字型的警告每次都印
         # #304（使用者：「太過圓滑了……HackMD 的數學式 render 就很好看」）：HackMD 用 KaTeX，字型是 TeX 的 Computer Modern。
-        # mathtext 內建同一套（fontset cm）。Computer Modern 沒有中文：\text{中文} 的式子才用 #296 的 Plex（直立字 Plex Sans TC、變數 Plex Sans 斜體）
-        if _CJK_IN_TEXT.search(tex):
-            italic = "IBM Plex Sans:italic" if _has_font("IBM Plex Sans", "italic") else "IBM Plex Sans TC"
-            fonts = {"mathtext.fontset": "custom", "mathtext.rm": "IBM Plex Sans TC", "mathtext.it": italic,
+        # mathtext 內建同一套（fontset cm）。Computer Modern 沒有中文：\text{中文} 的式子用襯線的 Noto Serif CJK TC 寫字，
+        # 變數與符號仍是 Computer Modern（cmmi10、cmex10…），和其他式子同一種 TeX 的樣子（#306；#304 時這種式子還是無襯線的 Plex）
+        if _CJK_IN_TEXT.search(tex) and _has_font("Noto Serif CJK TC", "normal"):
+            fonts = {"mathtext.fontset": "custom", "mathtext.rm": "Noto Serif CJK TC", "mathtext.it": "cmmi10", "mathtext.bf": "cmb10",
+                     "mathtext.sf": "cmss10", "mathtext.tt": "cmtt10", "mathtext.cal": "cmsy10", "mathtext.fallback": "cm"}
+        elif _CJK_IN_TEXT.search(tex):
+            fonts = {"mathtext.fontset": "custom", "mathtext.rm": "IBM Plex Sans TC", "mathtext.it": "IBM Plex Sans TC",
                      "mathtext.bf": "IBM Plex Sans TC:bold", "mathtext.sf": "IBM Plex Sans TC", "mathtext.fallback": "stixsans"}
         else:
             fonts = {"mathtext.fontset": "cm"}

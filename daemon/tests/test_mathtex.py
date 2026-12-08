@@ -92,3 +92,9 @@ def test_annotate_also_reports_each_formula_height(tmp_path, monkeypatch):
     seg = mathtex.annotate(Segment(tag="report", text=r"面積 $\pi r^2$"))
     [(src, path)] = seg.math.items()
     assert seg.math_h[src] == image.imread(path).shape[0]
+
+
+def test_chinese_text_in_a_formula_still_renders(tmp_path, monkeypatch):
+    """#306：\\text{中文} 的式子用 Noto Serif CJK TC 加 Computer Modern；沒有這套字型時退回 Plex。"""
+    monkeypatch.setattr(mathtex, "DIR", tmp_path)
+    assert mathtex.render(r"\text{速度} = \frac{d}{t}", False) is not None
