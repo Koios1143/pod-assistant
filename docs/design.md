@@ -543,6 +543,9 @@ active 或 away 時按 **Ctrl+L**（或 `qs -p ui ipc call pod log`）開關一�
   同一個字型家族（直立字與 \text 用 IBM Plex Sans TC，變數用 IBM Plex Sans 斜體——使用者同意下載字型，裝在 ~/.local/share/fonts/ibm-plex-sans，
   沒有時退回直立的 Plex Sans TC）；基線：Qt 的 vertical-align: middle 把圖片中心對到基線上方約 0.35 個字高（量的），
   所以在圖片上或下補透明的列，讓公式的基線剛好落在文字的基線上。
+- 字型改成 Computer Modern（#304，使用者：「太過圓滑了……HackMD 的數學式 render 就很好看」）：HackMD 用 KaTeX，字型就是 TeX 的
+  Computer Modern；mathtext 內建同一套（fontset cm）。它的字身比 Plex 小，行內畫 22 px、單獨一行 24 px。只有 \text{中文} 的式子還用 Plex（CM 沒有中文）。
+  顏色、透明底、基線對齊照舊。
 
 ### 不用簡體字（2026-12-08 #286）
 

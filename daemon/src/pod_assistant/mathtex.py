@@ -19,13 +19,15 @@ log = logging.getLogger("pod.mathtex")
 
 DIR = Path(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}") / "pod-assistant" / "math"
 INK = "#d7d0c4"  # ui/Theme.qml 的 ink：和對話框的內文同一個顏色（#296：原本用較亮的 selInk，在一段字裡特別突出）
-TEXT_PX = 20     # 對話框內文的字級（DialogBox.qml font.pixelSize）；公式照它畫，單獨一行的大一點
-DISPLAY_PX = 22
+TEXT_PX = 20     # 對話框內文的字級（DialogBox.qml font.pixelSize）：基線位置照它算
+MATH_PX = 22     # Computer Modern 的字身比 Plex 小（#304 截圖：行內的 π、r 偏小），畫的時候大一點
+DISPLAY_PX = 24
 DPI = 144
 MIDLINE = 0.35   # Qt 的 AlignMiddle 把圖片中心放在基線上方約 0.35 個字高（量的）
-STYLE = "v5-plex-italic"  # 畫法改了就換：快取的圖檔名包含它，舊的（白底）不會再被用到
+STYLE = "v7-computer-modern"  # 畫法改了就換：快取的圖檔名包含它，舊的（白底）不會再被用到
 # $$…$$ 與 \[…\]：單獨一行；$…$ 與 \(…\)：行內。行內的 $ 不能貼著空白（「$5 和 $10」是錢，不是公式），也不能只有數字
 FORMULA = re.compile(r"\$\$(?P<d1>[^$]+?)\$\$|\\\[(?P<d2>.+?)\\\]|\\\((?P<i1>.+?)\\\)|(?<![\w$])\$(?P<i2>[^\s$](?:[^$\n]*[^\s$])?)\$(?![\w$])|(?<![\w$])\$ (?P<sp>[^$\n]+?) ?\$(?![\w$])", re.S)
+_CJK_IN_TEXT = re.compile(r"[\u4e00-\u9fff]")
 _TEXISH = re.compile(r"[\\^_{}=()\[\],<>+*/|]")
 _CJK_OUTSIDE_TEXT = re.compile(r"[\u4e00-\u9fff]")
 _ONLY_NUMBER = re.compile(r"[\d.,\s]+")
@@ -103,19 +105,21 @@ def render(tex: str, display: bool) -> Path | None:
         import matplotlib
         matplotlib.use("Agg")
         logging.getLogger("matplotlib.font_manager").setLevel(logging.ERROR)  # 找不到 cursive 字型的警告每次都印
-        # #296（使用者：「在字體上很不協調，在一群文字當中看起來很突兀」）：和內文同一個字型家族。直立的字與 \text{中文} 用 IBM Plex Sans TC，
-        # 變數用 IBM Plex Sans 的斜體（使用者同意下載字型，裝在 ~/.local/share/fonts；沒有時退回直立的 Plex Sans TC）；
-        # 以前用 DejaVu Sans 斜體，和周圍的字明顯不同。∑、√ 這類 Plex 沒有的符號才用 STIX
-        italic = "IBM Plex Sans:italic" if _has_font("IBM Plex Sans", "italic") else "IBM Plex Sans TC"
-        matplotlib.rcParams.update({"mathtext.fontset": "custom", "mathtext.rm": "IBM Plex Sans TC", "mathtext.it": italic,
-                                    "mathtext.bf": "IBM Plex Sans TC:bold", "mathtext.sf": "IBM Plex Sans TC", "mathtext.fallback": "stixsans",
-                                    # math_to_image 存檔時預設白底；對話框是深色的，要透明（#288，使用者：「不應該有背景」）
-                                    "savefig.transparent": True})
+        # #304（使用者：「太過圓滑了……HackMD 的數學式 render 就很好看」）：HackMD 用 KaTeX，字型是 TeX 的 Computer Modern。
+        # mathtext 內建同一套（fontset cm）。Computer Modern 沒有中文：\text{中文} 的式子才用 #296 的 Plex（直立字 Plex Sans TC、變數 Plex Sans 斜體）
+        if _CJK_IN_TEXT.search(tex):
+            italic = "IBM Plex Sans:italic" if _has_font("IBM Plex Sans", "italic") else "IBM Plex Sans TC"
+            fonts = {"mathtext.fontset": "custom", "mathtext.rm": "IBM Plex Sans TC", "mathtext.it": italic,
+                     "mathtext.bf": "IBM Plex Sans TC:bold", "mathtext.sf": "IBM Plex Sans TC", "mathtext.fallback": "stixsans"}
+        else:
+            fonts = {"mathtext.fontset": "cm"}
+        # math_to_image 存檔時預設白底；對話框是深色的，要透明（#288，使用者：「不應該有背景」）
+        matplotlib.rcParams.update(fonts | {"savefig.transparent": True})
         from matplotlib import font_manager
         from matplotlib.mathtext import math_to_image
         DIR.mkdir(parents=True, exist_ok=True)
         tmp = path.with_suffix(".tmp.png")
-        px = DISPLAY_PX if display else TEXT_PX
+        px = DISPLAY_PX if display else MATH_PX
         with _lock:
             depth = math_to_image(f"${tex}$", str(tmp), prop=font_manager.FontProperties(size=px * 72 / DPI), dpi=DPI, format="png", color=INK)
         _center_baseline(tmp, depth * DPI / 72)
