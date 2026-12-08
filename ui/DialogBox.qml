@@ -50,12 +50,18 @@ Item {
         }
         border.color: Theme.frameSoft; border.width: 1
     }
-    Rectangle { x: 16; y: 12; width: 6; height: parent.height - 24; color: Theme.rail }
-    Rectangle { x: 28; y: 12; width: 2; height: parent.height - 24; color: Theme.rail }
+    Rectangle { x: 0; y: 0; width: parent.width; height: 2; color: Theme.accent; opacity: 0.7 }
+    Row {
+        x: 28; y: 14; spacing: 10
+        visible: !root.inputMode && root.statusLine === "" && !root.busy
+        Rectangle { width: 10; height: 10; anchors.verticalCenter: parent.verticalCenter; color: root.prefix === "警告" ? Theme.alert : Theme.accent }
+        Text { text: root.prefix; color: Theme.accent; font.family: Theme.face; font.pixelSize: 15; font.letterSpacing: 4 }
+        Text { text: root.sourceNote; color: Theme.muted; font.family: Theme.face; font.pixelSize: 13; anchors.verticalCenter: parent.verticalCenter }
+    }
 
     Item {
         id: body
-        anchors { fill: parent; leftMargin: 52; rightMargin: 36; topMargin: 18; bottomMargin: 16 }
+        anchors { fill: parent; leftMargin: 28; rightMargin: 32; topMargin: root.inputMode ? 18 : 44; bottomMargin: 16 }
 
         Text {
             id: line
@@ -66,27 +72,27 @@ Item {
             font.family: Theme.face; font.pixelSize: 20; lineHeight: 1.3
             color: Theme.ink
             text: root.statusLine !== "" ? root.esc(root.statusLine)
-                : (root.busy ? "…" : root.esc(root.prefix) + root.note() + root.esc("：") + root.styled(root.shownText))
+                : (root.busy ? "…" : root.styled(root.shownText))
         }
 
-        Column {
+        Row {
             id: choices
             visible: root.options.length > 0 && root.lineDone && !root.inputMode
-            anchors { top: line.bottom; topMargin: 12 }
-            spacing: 2
+            anchors { top: line.bottom; topMargin: 14; right: parent.right }
+            spacing: 8
             Repeater {
                 model: root.options
                 delegate: Rectangle {
                     required property var modelData
                     required property int index
                     readonly property bool current: index === root.optionIndex
-                    width: 260; height: 30
+                    width: Math.max(96, lbl.implicitWidth + 36); height: 32
                     color: current ? Theme.sel : "transparent"
-                    Rectangle { visible: parent.current; width: parent.width; height: 1; color: Theme.accent }
-                    Rectangle { visible: parent.current; width: parent.width; height: 1; color: Theme.accent; anchors.bottom: parent.bottom }
+                    border.color: current ? Theme.accent : Theme.frameSoft; border.width: 1
                     Text {
-                        x: 10; anchors.verticalCenter: parent.verticalCenter
-                        text: (parent.current ? "▸ " : "   ") + modelData.label
+                        id: lbl
+                        anchors.centerIn: parent
+                        text: (parent.current ? "▸ " : "") + modelData.label
                         font.family: Theme.face; font.pixelSize: 18
                         color: parent.current ? Theme.selInk : Theme.muted
                     }

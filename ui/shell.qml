@@ -361,6 +361,9 @@ Scope {
         }
         // Dev only: show an animation state until the daemon sends the next one.
         function debugState(state: string): void { root.setPodState(state); }
+        // Dev only: press Enter on the dialog (next segment), as if typed.
+        function debugAdvance(): void { if (root.phase !== "input" && root.phase !== "options") root.advance(); }
+        function phase(): string { return root.phase; }
         // Dev only: put a mode's spot (body centre, window px) through the same clamp and save as a drag.
         function debugMove(mode: string, x: real, y: real): void {
             if (mode !== "active" && mode !== "docked") return;
@@ -511,9 +514,9 @@ Scope {
                 if (k === Qt.Key_Return || k === Qt.Key_Enter) {
                     if (root.phase === "options") root.choose(); else root.advance();
                     event.accepted = true;
-                } else if (root.phase === "options" && k === Qt.Key_Up) {
+                } else if (root.phase === "options" && (k === Qt.Key_Up || k === Qt.Key_Left)) {
                     root.optionIndex = Math.max(0, root.optionIndex - 1); event.accepted = true;
-                } else if (root.phase === "options" && k === Qt.Key_Down) {
+                } else if (root.phase === "options" && (k === Qt.Key_Down || k === Qt.Key_Right || k === Qt.Key_Tab)) {
                     root.optionIndex = Math.min(root.options.length - 1, root.optionIndex + 1); event.accepted = true;
                 }
             }
