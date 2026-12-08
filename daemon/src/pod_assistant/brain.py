@@ -423,6 +423,9 @@ def _report_output(reply: Reply, stdout: str, read: bool) -> None:
         more = f"\n…（後面還有 {len(lines) - OUTPUT_LINES} 行）" if len(lines) > OUTPUT_LINES else ""
         reply.add("report", "\n".join(lines[:OUTPUT_LINES]) + more)
         return
+    if lines and len(lines) <= 2 and len(stdout.strip()) <= 120:
+        reply.add("report", stdout.strip())  # #136：短的結果（「打開 kitty 了。」）就是回報本身，不用前面兩段
+        return
     reply.add("report", "已執行完成。")
     if lines:
         reply.add("report", "輸出的最後幾行：\n" + "\n".join(lines[-OUTPUT_LINES:]))
