@@ -146,3 +146,5 @@
 {"id": "d346", "query": "我有幾個 git repo 沒 commit", "intent": "fact", "expect": "none", "note": "#179：模型在家目錄跑 git status，說沒有未提交的修改"}
 {"id": "d347", "query": "今天幾號是星期幾", "intent": "fact", "expect": "none", "note": "#179：交給模型（6 秒）；「現在幾點」是規則"}
 {"id": "d348", "query": "有沒有忘記 push 的專案", "intent": "fact", "expect": "dev/git-dirty-repos", "note": "#180"}
+{"id": "d349", "query": "那 swap 呢", "intent": "followup", "expect": "memory-status", "note": "#181：swap 4.0/4.0 GB 用滿，結論卻是「夠用」，沒解釋"}
+{"id": "d350", "query": "那 GPU 呢", "intent": "followup", "expect": "temperatures", "note": "#181：追問只問 GPU，仍列出全部溫度"}
