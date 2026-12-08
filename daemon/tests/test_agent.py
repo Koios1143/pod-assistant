@@ -826,3 +826,11 @@ async def test_chinese_what_is_questions_read_wikipedia_first():
     assert json.loads(agent.wants_wiki_lead("什麼是梯度下降")[1]) == {"topic": "梯度下降"}
     assert agent.wants_wiki_lead("量子糾纏是什麼")[0] == "wikipedia_summary"
     assert agent.wants_wiki_lead("這個是什麼") is None and agent.wants_wiki_lead("我的 IP 是什麼") is None
+
+
+async def test_more_ways_of_asking_what_something_is():
+    """#297：使用者實際問「KL Divergence 的定義是什麼呢」，沒對到，走 web_search 12 秒。"""
+    assert agent.wants_wiki_lead("KL Divergence 的定義是什麼呢")[0] == "read_section"
+    assert json.loads(agent.wants_wiki_lead("熵的定義")[1]) == {"topic": "熵"}
+    assert agent.wants_wiki_lead("梯度下降是什麼意思")[0] == "wikipedia_summary"
+    assert agent.wants_wiki_lead("這是什麼意思") is None and agent.wants_wiki_lead("你是什麼") is None

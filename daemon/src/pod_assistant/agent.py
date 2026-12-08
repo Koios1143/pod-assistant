@@ -297,11 +297,13 @@ def wants_clip(query: str) -> tuple[str, str] | None:
 
 # 「什麼是 systemd」：英文名詞有自己的 Arch Wiki 頁時，程式先讀那一頁的導言（#285：模型讀了「See also」「Troubleshooting」，
 # systemd 還多查了 6 秒網路，15.5 秒）。沒有那一頁時 read_section 回失敗，照常交給模型挑工具
-WHAT_IS = re.compile(r"^(?:請問)?\s*(?:什麼是|何謂)\s*(?P<a>[A-Za-z][A-Za-z0-9 .+_-]{1,30}?)\s*[？?]?$|^(?:請問)?\s*(?P<b>[A-Za-z][A-Za-z0-9 .+_-]{1,30}?)\s*是(?:什麼|啥)(?:東西)?[？?]?$")
+# 問法（#297：「KL Divergence 的定義是什麼呢」沒對到，走 web_search 12 秒）：什麼是 X／X 是什麼（東西、意思）／X 的定義（是什麼）／X 是指什麼
+_ASK_TAIL = r"\s*(?:的?定義\s*(?:是什麼|為何)?|是(?:什麼|啥)(?:東西|意思)?|是指什麼|指的是什麼)\s*(?:呢|啊|呀)?\s*[？?]?$"
+WHAT_IS = re.compile(r"^(?:請問)?\s*(?:什麼是|何謂)\s*(?P<a>[A-Za-z][A-Za-z0-9 .+_-]{1,30}?)\s*(?:呢|啊)?\s*[？?]?$|^(?:請問)?\s*(?P<b>[A-Za-z][A-Za-z0-9 .+_-]{1,30}?)" + _ASK_TAIL)
 
 
 # 中文名詞的「什麼是梯度下降」：Arch Wiki 不會有，直接查維基百科的導言（#292）
-WHAT_IS_CJK = re.compile(r"^(?:請問)?\s*(?:什麼是|何謂)\s*(?P<a>[^\s，,。？?]{2,16}?)\s*[？?]?$|^(?:請問)?\s*(?P<b>[^\s，,。？?]{2,16}?)\s*是(?:什麼|啥)(?:東西)?[？?]?$")
+WHAT_IS_CJK = re.compile(r"^(?:請問)?\s*(?:什麼是|何謂)\s*(?P<a>[^\s，,。？?]{1,16}?)\s*(?:呢|啊)?\s*[？?]?$|^(?:請問)?\s*(?P<b>[^\s，,。？?]{1,16}?)" + _ASK_TAIL)
 
 
 def wants_wiki_lead(query: str) -> tuple[str, str] | None:
