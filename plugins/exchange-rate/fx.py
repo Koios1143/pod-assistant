@@ -30,9 +30,11 @@ NAMES = {
     "thb": ("泰銖", "thb"),
     "vnd": ("越南盾", "vnd"),
     "twd": ("台幣", "臺幣", "新台幣", "新臺幣", "twd", "ntd"),
+    "btc": ("比特幣", "bitcoin", "btc"),
+    "eth": ("以太幣", "ethereum", "eth"),
 }
 ZH = {"jpy": "日圓", "usd": "美元", "eur": "歐元", "cny": "人民幣", "hkd": "港幣", "krw": "韓元", "gbp": "英鎊", "aud": "澳幣",
-      "cad": "加幣", "sgd": "新加坡幣", "chf": "瑞士法郎", "thb": "泰銖", "vnd": "越南盾", "twd": "新台幣"}
+      "cad": "加幣", "sgd": "新加坡幣", "chf": "瑞士法郎", "thb": "泰銖", "vnd": "越南盾", "twd": "新台幣", "btc": "比特幣", "eth": "以太幣"}
 CN_NUM = {"一": 1, "兩": 2, "二": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9, "十": 10, "半": 0.5}
 MAX_POINTS = 45
 
@@ -46,6 +48,16 @@ def currencies(text: str) -> list[str]:
             found.append((min(hits), code))
     found.sort()
     return [c for _, c in found]
+
+
+def amount(text: str) -> float | None:
+    """「10 萬日幣」「5000 円」「三千美金」裡的金額（#274：使用者問的金額要直接算好，模型會乘錯）。"""
+    m = re.search(r"([0-9][0-9,.]*|[一兩二三四五六七八九十])\s*(萬|千|百)?\s*(?:塊|元)?\s*(?:" + "|".join(n for ns in NAMES.values() for n in ns) + ")",
+                  text, re.IGNORECASE)
+    if not m:
+        return None
+    n = float(m[1].replace(",", "")) if m[1][0].isdigit() else CN_NUM[m[1]]
+    return n * {"萬": 10000, "千": 1000, "百": 100, None: 1}[m[2]]
 
 
 def period_days(text: str) -> int:
@@ -101,14 +113,15 @@ def main(argv: list[str]) -> int:
     hi = max(points, key=lambda p: p[1])
     lo = min(points, key=lambda p: p[1])
     change = (last[1] - first[1]) / first[1] * 100
-    digits = 4 if last[1] < 10 else 2
+    digits = 4 if last[1] < 10 else 0 if last[1] >= 1000 else 2
 
     def f(v: float) -> str:
-        return f"{v:.{digits}f}"
+        return f"{v:,.0f}" if v >= 1000 else f"{v:.{digits}f}"
 
     def md(s: str) -> str:
         d = dt.date.fromisoformat(s)
-        return f"{d.month} 月 {d.day} 日"
+        # 跨年時寫出年份（#274：「最近一年」寫成「12 月 7 日 到 12 月 7 日」）
+        return (f"{d.year} 年 " if dt.date.fromisoformat(points[0][0]).year != end.year else "") + f"{d.month} 月 {d.day} 日"
 
     name, qname = ZH[base], ZH[quote]
     trend = "上漲" if change > 0.5 else "下跌" if change < -0.5 else "大致持平"
@@ -121,6 +134,13 @@ def main(argv: list[str]) -> int:
     ]
     if quote == "twd" and last[1] < 1:
         lines.insert(1, f"換算：1 新台幣 ≈ {1 / last[1]:.2f} {name}；10000 {name} ≈ {last[1] * 10000:.0f} 新台幣")
+    if (n := amount(text)) is not None and n > 1:
+        # 金額寫在哪個幣別前面，就是從那個幣別換：「10 萬日幣換台幣」、「台幣 3000 換美金」
+        asked = next((c for c in codes if re.search(r"(?:[0-9][0-9,.]*|[一兩二三四五六七八九十])\s*(?:萬|千|百)?\s*(?:塊|元)?\s*(?:"
+                                                 + "|".join(NAMES[c]) + ")", text, re.IGNORECASE)), base)
+        got = n * last[1] if asked == base else n / last[1]
+        src, dst = (name, qname) if asked == base else (qname, name)
+        lines.insert(1, f"使用者問的金額：{n:,.0f} {src} ≈ {got:,.{2 if got < 100 else 0}f} {dst}（照 {md(last[0])} 的市場中價算，銀行換匯會再差一點）")
     figure = {
         "title": f"{name} → {qname}　最近 {days} 天",
         "unit": qname,

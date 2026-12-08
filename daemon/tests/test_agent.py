@@ -730,7 +730,7 @@ async def test_exchange_rate_questions_call_the_plugin_first_and_carry_its_chart
 
 
 async def test_what_counts_as_an_exchange_rate_question():
-    for q in ("日幣匯率走勢", "美金現在多少", "最近三個月歐元的走勢", "台幣換日幣划算嗎"):
+    for q in ("日幣匯率走勢", "美金現在多少", "最近三個月歐元的走勢", "台幣換日幣划算嗎", "比特幣現在多少", "10 萬日幣換台幣多少"):
         assert agent.asks_fx(q), q
     for q in ("這一週 0050 的走勢", "CPU 現在多少度", "日本現在幾點"):
         assert not agent.asks_fx(q), q
