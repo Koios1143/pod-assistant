@@ -1,0 +1,58 @@
+schema  = 1
+id      = "desktop/mouse-speed-step"
+kind    = "command"
+title   = "滑鼠速度調快／調慢一點"
+summary = "把 Hyprland 的滑鼠靈敏度調快或調慢一格（0.2），重新載入設定或重開機就恢復"
+tags    = ["hyprland", "mouse", "input"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+# 2026-12-08 #240：「滑鼠速度調快一點」走 mouse-speed（唯讀說明），只列狀態和暫時改的指令，沒有直接調
+[match]
+examples = ["滑鼠速度調快一點", "滑鼠調慢一點", "游標移動快一點", "觸控板速度慢一點", "make the mouse faster"]
+keywords = ["滑鼠", "游標", "觸控板", "快一點", "慢一點", "調快", "調慢"]
+
+[slots.way]
+type     = "enum"
+choices  = ["快", "慢"]
+required = true
+ask      = "要調快還是調慢？"
+
+[requires]
+cmd = ["hyprctl", "python3"]
+pkg = ["hyprland", "python"]
+
+[run]
+argv = ["python3", "-c", '''
+import json, subprocess, sys
+out = subprocess.run(["hyprctl", "getoption", "input:sensitivity", "-j"], capture_output=True, text=True).stdout
+try:
+    now = float(json.loads(out).get("float", 0.0))
+except ValueError:
+    now = 0.0
+step = 0.2 if sys.argv[1] == "快" else -0.2
+new = round(max(-1.0, min(1.0, now + step)), 2)
+if new == round(now, 2):
+    print("已經是最%s了（靈敏度 %g，範圍 -1～1）。" % (sys.argv[1], now))
+    sys.exit(0)
+r = subprocess.run(["hyprctl", "eval", "hl.config({input = {sensitivity = %g}})" % new], capture_output=True, text=True)
+if r.returncode == 0 and "ok" in r.stdout:
+    print("滑鼠靈敏度 %g → %g（調%s）。重新載入 Hyprland 設定就恢復；要一直這樣，把 hyprland.lua 的 input 區塊 sensitivity 改成 %g。" % (now, new, sys.argv[1], new))
+else:
+    print("沒調成：%s" % (r.stdout + r.stderr).strip())
+''', "{way}"]
+
+[risk]
+level   = "write"
+confirm = "never"   # 和亮度、音量一樣：暫時的、可逆，再說一次就調回來
+
+[explain]
+concept = """
+Hyprland 的 input.sensitivity 從 -1（最慢）到 1（最快），0 是不調整；這裡一次調 0.2。
+hyprctl eval 改的是執行中的設定，Hyprland 重新載入設定檔（或重開機）就回到 hyprland.lua 裡寫的值。"""
+alternatives = [
+  { tool = "hyprctl getoption input:sensitivity", when = "看現在的值" },
+]
+see_also = ["archwiki:Hyprland"]
