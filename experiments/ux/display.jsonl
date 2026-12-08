@@ -1,0 +1,3 @@
+{"id": "d01", "query": "幫我查 hyprland 怎麼設定螢幕縮放", "intent": "do", "expect": "display/monitor-scale-set", "note": "#318 前：display/monitors 只回「縮放 1」"}
+{"id": "d02", "query": "螢幕縮放改成 1.25", "intent": "do", "expect": "display/monitor-scale-set", "note": "#318：enum 選項 1 包含在 1.25 裡，原本兩個都算、不猜"}
+{"id": "d03", "query": "螢幕縮放是多少", "intent": "fact", "expect": "display/monitors"}
