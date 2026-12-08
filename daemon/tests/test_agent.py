@@ -653,6 +653,9 @@ async def test_numbers_about_this_machine_must_come_from_what_the_model_saw():
     assert [s.text for s in out.say] == ["健康度 68%。", "偏熱。"]
     none = agent.drop_ungrounded_numbers(fb.Advice(kind="answer", say=(fb.Segment(tag="report", text="CPU 48°C。"),)), "")
     assert "沒有查到" in none.say[0].text
+    # #315：每一項的數字都是編的，剩下的只是在評論它們
+    made_up = fb.Segment(tag="report", text="CPU 溫度 52°C，屬於正常範圍；GPU 61°C，略偏熱；硬碟 40°C，正常。")
+    assert "沒有查到" in agent.drop_ungrounded_numbers(fb.Advice(kind="answer", say=(made_up,)), "").say[0].text
     ok = fb.Advice(kind="answer", say=(fb.Segment(tag="report", text="負載 2.22，記憶體 31.1 GB。"),))
     assert agent.drop_ungrounded_numbers(ok, "load 2.22 2.39\n共 31.1 GB") == ok
 

@@ -43,7 +43,7 @@ async def test_the_rule_runs_the_recipe_with_the_port(tmp_path):
 
 
 @pytest.mark.parametrize("text, recipe", [
-    ("電腦好卡", "top-processes"), ("電腦變慢了怎麼辦", "top-processes"), ("筆電現在很燙嗎", "temperatures"), ("CPU 好熱", "temperatures"),
+    ("電腦好卡", "top-processes"), ("電腦變慢了怎麼辦", "top-processes"), ("筆電現在很燙嗎", "temperatures"), ("CPU 好熱", "temperatures"), ("筆電現在多熱", "temperatures"), ("我的電腦會不會太熱", "temperatures"),
     ("wifi 訊號強嗎", "network/connection-status"), ("聲音開到 80", "volume-set"), ("聲音調到五十", "volume-set"), ("聲音好大", None),
     ("清一下垃圾", "cache-usage"), ("系統要更新嗎", "pacman-pending"), ("更新系統", None), ("怎麼更新 firefox", None),
     ("WiFi 密碼給我", "wifi-show-password"), ("wifi 密碼是多少", "wifi-show-password"), ("怎麼改 wifi 密碼", None),
