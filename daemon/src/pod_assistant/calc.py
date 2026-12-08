@@ -5,6 +5,7 @@
 """
 
 import ast
+import math
 import operator
 import re
 from fractions import Fraction
@@ -133,3 +134,57 @@ def percent(text: str) -> str | None:
     if any(w in t for w in EXTRA):
         return f"{_show(n)} 的 {shown} = {_show(part)}，加起來 {_show(n + part)}"
     return f"{_show(n)} 的 {shown} = {_show(part)}"
+
+
+# ── 常用函數（#287）：「log2 1024 是多少」交給模型去 web_search，5.6 秒 ────────────────────
+_ASK = r"\s*(?:是|等於|=)?\s*(?:多少|幾)?\s*[？?]?$"
+_N = r"(?P<n>\d+(?:\.\d+)?)"
+_PRE = r"^(?:幫我算|算一下)?\s*"
+
+
+def _rx(body: str) -> re.Pattern[str]:
+    return re.compile(_PRE + body + _ASK, re.I)
+
+
+# (樣式, 顯示, 計算)；計算是 None 的在 functions() 裡特別處理
+FUNCS = [
+    # 底數要黏著 log 寫（log2、log_2、log₂）；「log 1000」是常用對數，不是 log 10 的 00
+    (_rx(rf"log(?:_?2|₂)\s*\(?\s*{_N}\s*\)?"), "log₂({n})", math.log2),
+    (_rx(rf"(?:log(?:_?10|₁₀)|log)\s*\(?\s*{_N}\s*\)?"), "log₁₀({n})", math.log10),
+    (_rx(rf"ln\s*\(?\s*{_N}\s*\)?"), "ln({n})", math.log),
+    (_rx(rf"(?:根號|sqrt|√)\s*\(?\s*{_N}\s*\)?"), "√{n}", math.sqrt),
+    (_rx(rf"{_N}\s*的\s*平方根"), "√{n}", math.sqrt),
+    (_rx(rf"(?P<f>sin|cos|tan)\s*\(?\s*{_N}\s*(?:度|°)\s*\)?"), "{f}({n}°)", None),
+    (_rx(rf"{_N}\s*(?:的\s*階乘|!)"), "{n}!", None),
+]
+
+
+def functions(text: str) -> str | None:
+    t = text.strip()
+    for rx, label, fn in FUNCS:
+        if not (m := rx.match(t)):
+            continue
+        groups = m.groupdict()
+        n = groups["n"]
+        x = float(n)
+        if label == "{n}!":
+            if not n.isdigit() or int(n) > 170:
+                return None
+            v = math.factorial(int(n))
+            return f"{n}! = {v:,}" if v < 10**15 else f"{n}! ≈ {v:.6e}"
+        if label.startswith("{f}"):
+            f = groups["f"].lower()
+            v = getattr(math, f)(math.radians(x))
+            if f == "tan" and abs(math.cos(math.radians(x))) < 1e-12:
+                return f"tan({n}°) 沒有定義（cos = 0）。"
+            shown = label.format(f=f, n=n)
+        else:
+            if x <= 0 and label.startswith(("log", "ln")):
+                return "對數只對正數有定義。"
+            v = fn(x)
+            shown = label.format(n=n)
+        r = round(v, 10)
+        if r == int(r):
+            return f"{shown} = {int(r)}"
+        return f"{shown} = {r:g}" if abs(r - round(r, 6)) < 1e-12 else f"{shown} ≈ {v:.6g}"
+    return None

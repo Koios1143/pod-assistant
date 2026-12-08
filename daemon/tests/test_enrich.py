@@ -232,3 +232,8 @@ def test_only_text_with_simplified_characters_is_converted():
     """#286：送出前的最後一關。繁體原樣不動（s2twp 會把「項目」換成「專案」），有簡體字才轉。"""
     assert enrich.no_simplified("這個項目的設定") == "這個項目的設定"
     assert enrich.no_simplified(simp("這個程序的設置")) == "這個程式的設定"
+
+
+def test_math_function_words_are_taiwanese():
+    """#287：數學裡台灣說「損失函數」「局部極小值」，不是程式的「函式」、s2twp 的「區域性」。"""
+    assert enrich.to_taiwan(simp("最小化損失函數，逼近局部極小值")) == "最小化損失函數，逼近局部極小值"

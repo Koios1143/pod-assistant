@@ -47,3 +47,14 @@ def test_percent_and_discount(text, out):
 @pytest.mark.parametrize("text", ["電池 80% 了", "螢幕亮度 70%", "音量調到 50%", "3 個 50%"])
 def test_status_sentences_with_a_percent_are_not_calculations(text):
     assert calc.percent(text) is None
+
+
+def test_common_math_functions_are_answered_by_the_rule():
+    """#287：「log2 1024 是多少」交給模型查網路 5.6 秒。"""
+    assert calc.functions("log2 1024 是多少") == "log₂(1024) = 10"
+    assert calc.functions("log 1000") == "log₁₀(1000) = 3"
+    assert calc.functions("根號 2 是多少") == "√2 ≈ 1.41421"
+    assert calc.functions("sin 30 度") == "sin(30°) = 0.5"
+    assert calc.functions("10 的階乘") == "10! = 3,628,800"
+    assert calc.functions("log2 0") == "對數只對正數有定義。"
+    assert calc.functions("我的 log 在哪") is None
