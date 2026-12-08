@@ -5,3 +5,5 @@
 {"id": "t05", "query": "有哪些提醒", "intent": "fact", "expect": "none", "note": "#67 規則層：列出 pod-remind-* timer"}
 {"id": "t06", "query": "取消開會的提醒", "intent": "do", "expect": "none", "note": "#67 規則層：提案 systemctl --user stop"}
 {"id": "t07", "query": "怎麼取消提醒", "intent": "howto", "expect": "none", "note": "#67 前：模型說沒有通知服務、建議 dunstctl；現在規則層說明用法"}
+{"id": "t20", "query": "幫我設一個 25 分鐘的番茄鐘", "intent": "do", "expect": "none", "note": "#323 前：模型 sleep 25m && notify-send（5.7 秒）；現在規則層提案 systemd-run 提醒"}
+{"id": "t21", "query": "倒數三分鐘", "intent": "do", "expect": "none", "note": "#323：計時器說法"}

@@ -70,10 +70,35 @@ def _clean_message(text: str, spans: list[tuple[int, int]]) -> str:
     return msg[:80] or "時間到了"
 
 
+# 計時器、番茄鐘（#323：「幫我設一個 25 分鐘的番茄鐘」沒有「提醒我」，交給模型寫 sleep 25m && notify-send，5.7 秒）
+TIMER = re.compile(rf"(?:(?P<n>{NUM}|半)\s*(?:個)?\s*(?P<unit>秒鐘?|分鐘?|小時|鐘頭)\s*(?:的)?\s*)?(?P<what>番茄鐘|計時器?|倒數計時|倒數|timer)", re.I)
+TIMER_AFTER = re.compile(rf"(?P<what>計時|倒數)\s*(?P<n>{NUM}|半)\s*(?:個)?\s*(?P<unit>秒鐘?|分鐘?|小時|鐘頭)")
+TIMER_VERB = re.compile(r"設|開|來|啟動|幫我|開始|計時|倒數|一個|個|timer", re.I)
+
+
+def parse_timer(text: str, now: datetime) -> Reminder | None:
+    m = TIMER_AFTER.search(text) or TIMER.search(text)
+    if m is None or not TIMER_VERB.search(text) or re.search(r"怎麼|如何|是什麼|取消|關掉|停", text):
+        return None
+    tomato = m["what"] == "番茄鐘"
+    if m["n"] is None:
+        if not tomato:
+            return None
+        n, unit = 25.0, "分鐘"  # 番茄鐘的標準長度
+    else:
+        n, unit = (0.5 if m["n"] == "半" else number(m["n"])), m["unit"]
+    if n is None or n <= 0:
+        return None
+    delta = timedelta(seconds=n) if unit.startswith("秒") else timedelta(hours=n) if unit in ("小時", "鐘頭") else timedelta(minutes=n)
+    label = f"{n:g} {'秒' if unit.startswith('秒') else '小時' if unit in ('小時', '鐘頭') else '分鐘'}"
+    message = f"番茄鐘 {label}到了，起來休息一下" if tomato else f"{label}的計時到了"
+    return Reminder((now + delta).replace(microsecond=0), message)
+
+
 def parse(text: str, now: datetime) -> Reminder | None:
     trig = TRIGGER.search(text)
     if trig is None:
-        return None
+        return parse_timer(text, now)
     if m := RELATIVE.search(text):
         n = 0.5 if m["n"] == "半" else number(m["n"])
         if n is None or n <= 0:

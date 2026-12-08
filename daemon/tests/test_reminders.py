@@ -186,3 +186,16 @@ def test_week_agenda_questions_list_pods_reminders():
     for q in ("這週有什麼行程", "下禮拜有什麼事", "週末要做什麼"):
         assert rm.wants_agenda(q), q
     assert not rm.wants_agenda("這週天氣")
+
+
+def test_timers_and_pomodoros_are_reminders():
+    """#323：「幫我設一個 25 分鐘的番茄鐘」沒有「提醒我」，原本交給模型寫 sleep 25m && notify-send。"""
+    from datetime import datetime
+    from pod_assistant import reminders
+    now = datetime(2026, 12, 9, 10, 0)
+    tomato = reminders.parse("幫我設一個 25 分鐘的番茄鐘", now)
+    assert tomato.when == datetime(2026, 12, 9, 10, 25) and "番茄鐘" in tomato.message
+    assert reminders.parse("開番茄鐘", now).when == datetime(2026, 12, 9, 10, 25)   # 沒說多久：25 分鐘
+    assert reminders.parse("倒數三分鐘", now).when == datetime(2026, 12, 9, 10, 3)
+    assert reminders.parse("設一個 30 秒的計時器", now).when == datetime(2026, 12, 9, 10, 0, 30)
+    assert reminders.parse("番茄鐘怎麼用", now) is None and reminders.parse("番茄鐘是什麼", now) is None
