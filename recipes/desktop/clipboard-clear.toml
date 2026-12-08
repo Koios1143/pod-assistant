@@ -1,0 +1,40 @@
+schema  = 1
+id      = "desktop/clipboard-clear"
+kind    = "command"
+title   = "清除剪貼簿"
+summary = "把剪貼簿清空（剪貼簿歷史裡的紀錄不會一起刪）"
+tags    = ["desktop", "clipboard"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "清除剪貼簿",
+  "把剪貼簿清空",
+  "剪貼簿裡的密碼清掉",
+  "clear the clipboard",
+]
+keywords = ["清除", "清空", "剪貼簿", "clipboard"]
+negative = ["剪貼簿裡是什麼", "開啟剪貼簿歷史"]
+
+[requires]
+cmd = ["wl-copy"]
+pkg = ["wl-clipboard"]
+
+# 2026-12-08 #162：「清除剪貼簿」接到 hyprland 的「開啟剪貼簿歷史」
+[run]
+argv = ["wl-copy", "--clear"]
+
+[risk]
+level   = "write"
+confirm = "never"
+
+[after]
+say = [{ tag = "report", text = "剪貼簿清空了。剪貼簿歷史（Super + Shift + V）裡的紀錄要在那裡另外刪。" }]
+
+[explain]
+concept = """
+wl-copy --clear 清掉目前的剪貼簿內容。剪貼簿管理員（這台的 nier-clipboard）會另外存一份歷史，複製過密碼的話記得到歷史裡刪掉那一筆。"""
+see_also = ["man:wl-copy(1)"]
