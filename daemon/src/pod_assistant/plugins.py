@@ -217,7 +217,7 @@ def figure_result(t: PluginTool, stdout: str, note: str = "") -> tools.ToolResul
     raw = data.get("figure")
     if isinstance(raw, dict):
         try:
-            figure = ImageFigure.model_validate(raw) if raw.get("kind") == "image" else Chart.model_validate(raw)
+            figure = ImageFigure.model_validate(raw) if raw.get("kind") in ("image", "video") else Chart.model_validate(raw)
         except ValidationError as e:
             log.warning("plugin tool %s: figure ignored: %s", t.name, e)
     if isinstance(figure, ImageFigure) and not image_ok(figure.path):

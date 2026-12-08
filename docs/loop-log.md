@@ -148,6 +148,17 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #268 manim 說明短片（範本）＋影片卡片
+
+- 使用者（19:30）要 manim 短片。manim 裝在獨立的 venv（~/.local/share/pod-assistant/manim-venv，408 MB，不需要系統套件）。
+- 做了：`plugins/explain-clips`（三個範本：單位圓與 sin、泡泡排序、二分搜尋；720p 2–3 秒算完）；只跑範本、不跑模型寫的程式（design.md）；
+  `ImageFigure.kind = video`、panel kind video；`Advice.pod_said`：範本與截圖的句子不標「本地模型」（#266 的截圖說明原本也被標了）；
+  UI 的影片卡片（QtMultimedia Video，靜音循環，點一下暫停；第二支影片在同一張卡片要自己 play，autoPlay 只管第一次）。
+- 情境（測試 daemon 19:58–20:06）：三句都有動畫＋寫好的兩句說明（rubric/clip-1、clip-二分、clip-泡泡.png）。
+- 評分：概念說明 3.0（文字）→ 4.4。
+- 驗證：pytest 1627；eval 7；ux 0；磁碟剩 30 GB。
+- 下一步：更多範本（TCP 三次握手、行程與執行緒、git 分支）；回答裡的大陸用語。
+
 ### 2026-12-08 #267 句子裡的網址直接讀
 
 - 情境（測試 daemon 19:53–19:56）：「讀一下 https://archlinux.org」「幫我整理 https://wiki.hyprland.org/Configuring/Binds/ 的重點」。

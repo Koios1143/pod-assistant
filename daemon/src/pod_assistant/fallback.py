@@ -263,6 +263,7 @@ class Advice:
     route: "Route | None" = None
     tools: tuple["ToolCall", ...] = ()
     needs: bool = False  # Pod 問了使用者一個工具缺的值（tools.ToolResult.ask）；下一句短回答會併回這一句（brain）
+    pod_said: bool = False  # say 是程式寫好的（plugin 的範本、截圖的說明），不是模型寫的
     figures: tuple[Any, ...] = ()  # 工具給的圖表（protocol.Chart）：brain 開圖表面板，對話框只說一兩句
 
 

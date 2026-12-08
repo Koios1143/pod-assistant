@@ -944,10 +944,11 @@ class RouterBrain:
         said = [s for s in advice.say if advice.command is None or advice.command not in s.text]
         for i, fig in enumerate(advice.figures):
             if isinstance(fig, ImageFigure):
-                reply.panels.append(Panel(id=f"{turn}-image{i}", kind="image", title=fig.caption, content=fig.model_dump_json()))
+                reply.panels.append(Panel(id=f"{turn}-{fig.kind}{i}", kind=fig.kind, title=fig.caption, content=fig.model_dump_json()))
             else:
                 reply.panels.append(Panel(id=f"{turn}-chart{i}", kind="chart", title=fig.title, content=fig.model_dump_json()))
-        reply.segments.extend(s if advice.kind == "chat" else s.model_copy(update={"source": source}) for s in said)
+        # pod_said：Pod 自己的句子（截圖、說明短片的範本），不標「本地模型・未經確認」
+        reply.segments.extend(s if advice.kind == "chat" or advice.pod_said else s.model_copy(update={"source": source}) for s in said)
         explain = Explain(concept=MODEL_EXPLAIN + advice.explain) if advice.explain else None
         if vetted is None:
             return AwaitingChoice(turn, AnswerNote(explain)) if explain else Idle()

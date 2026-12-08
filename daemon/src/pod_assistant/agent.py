@@ -280,6 +280,17 @@ IMAGE_QUESTION = re.compile(r"長什麼樣子?|長怎樣|長相|的(?:照片|圖
 _THIS_MACHINE = re.compile(r"我的|這台|桌面|桌布|螢幕|視窗|檔案|資料夾|終端機|設定|介面|Pod", re.IGNORECASE)
 
 
+# 說明短片（explain-clips，#268）：要動畫，或問範本裡的概念怎麼運作。範本的說明是寫好的，Pod 直接說，模型不改寫
+CLIP_TOPIC = re.compile(r"sin|cos|正弦|餘弦|三角函數|單位圓|泡泡排序|氣泡排序|bubble ?sort|排序演算法|二分搜尋|二元搜尋|binary ?search|二分法", re.IGNORECASE)
+CLIP_ASK = re.compile(r"動畫|短片|影片|演示|示範|圖解|原理|怎麼運作|怎麼跑|如何運作|運作方式|怎麼做到")
+
+
+def wants_clip(query: str) -> tuple[str, str] | None:
+    if CLIP_TOPIC.search(query) and CLIP_ASK.search(query):
+        return "explain_clip", json.dumps({"topic": query}, ensure_ascii=False)
+    return None
+
+
 # 句子裡有網址、要讀內容（#267：「讀一下 https://archlinux.org」去 search_wiki＋web_search，沒有讀那一頁）
 READ_PAGE = re.compile(r"讀|整理|摘要|重點|在說什麼|講什麼|寫什麼|內容|翻譯|看看這|看一下這")
 
@@ -345,7 +356,7 @@ def drop_ungrounded_numbers(advice: Advice, evidence: str) -> Advice:
 
 def _found_nothing(trace: Sequence["ToolCall"]) -> bool:
     """沒有讀到任何內容：沒成功讀過 Wiki 章節、沒查過網路、沒讀過網頁、沒讀過 tldr（只做了搜尋清單或什麼都沒查）。"""
-    return not any(c.ok and c.name in ("read_section", "tldr", "weather", "exchange_rate", "tw_stock", "plot_function", "wiki_image", "page_screenshot", *WEB_TOOLS) for c in trace)
+    return not any(c.ok and c.name in ("read_section", "tldr", "weather", "exchange_rate", "tw_stock", "plot_function", "wiki_image", "page_screenshot", "explain_clip", *WEB_TOOLS) for c in trace)
 
 
 # 問人、出處、時間的事實（作者、誰開發的、哪家公司、什麼時候發布）：Arch Wiki 幾乎不寫，讀了 Wiki 也要查網路
@@ -699,6 +710,8 @@ class Agent:
             return "weather", json.dumps({"place": "未指定"}, ensure_ascii=False)
         if "exchange_rate" in have and asks_fx(query):
             return "exchange_rate", json.dumps({"request": query}, ensure_ascii=False)
+        if (clip := wants_clip(query)) is not None and clip[0] in have:
+            return clip
         if "plot_function" in have and asks_plot(query):
             return "plot_function", json.dumps({"request": query}, ensure_ascii=False)
         if "tw_stock" in have and asks_stock(query):
@@ -749,7 +762,12 @@ class Agent:
                 # 截圖只是圖片，模型讀不到畫面：不讓它描述（#266：「以藍色為主調，包含安裝指南…」是編的）
                 url = json.loads(args)["url"]
                 return Advice(kind="answer", say=(Segment(tag="report", text=f"{url} 的第一個畫面在旁邊的卡片。要整理網頁的內容，說「讀一下 {url}」。"),),
-                              latency_ms=(self.clock() - start) * 1000, model=self.spec.name, route=route, tools=tuple(trace))
+                              latency_ms=(self.clock() - start) * 1000, model=self.spec.name, route=route, tools=tuple(trace), pod_said=True)
+            if result.ok and name == "explain_clip":
+                # 範本寫好的說明（或「還沒有範本」「沒裝 manim」）：Pod 直接說
+                say = tuple(Segment(tag="report", text=line) for line in result.text.splitlines() if line.strip())
+                return Advice(kind="answer", say=say, latency_ms=(self.clock() - start) * 1000, model=self.spec.name, route=route,
+                              tools=tuple(trace), pod_said=True)
             if result.ok and name == "weather" and (note := beyond_forecast(query, result.text)):
                 return Advice(kind="answer", say=(Segment(tag="report", text=note),), latency_ms=(self.clock() - start) * 1000,
                               model=self.spec.name, route=route, tools=tuple(trace))

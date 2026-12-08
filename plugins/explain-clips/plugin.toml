@@ -1,0 +1,14 @@
+schema  = 1
+name    = "explain-clips"
+title   = "說明短片"
+summary = "用 manim 在本機算出幾秒的說明動畫（固定的範本：單位圓與 sin、泡泡排序、二分搜尋），顯示在 Pod 旁邊的卡片。只跑 plugin 自己的範本，不執行模型寫的程式。manim 裝在獨立的 venv（private_data/config.toml 的 [explain-clips] manim 可改位置）；沒裝時照實說。不連網"
+capabilities = []
+
+[[tools]]
+name              = "explain_clip"
+description       = "用幾秒的動畫說明一個概念（目前有：sin／cos 與單位圓、泡泡排序、二分搜尋）。使用者要動畫、短片、圖解，或問這幾個概念怎麼運作時用這個。"
+param             = "topic"
+param_description = "要說明的概念，照使用者說的寫"
+argv              = ["python3", "-I", "{plugin}/clip.py", "{topic}"]
+timeout           = 60
+figure            = true

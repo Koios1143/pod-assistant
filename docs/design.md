@@ -519,6 +519,15 @@ active 或 away 時按 **Ctrl+L**（或 `qs -p ui ipc call pod log`）開關一�
 - 模型看不到圖片：截圖由 Pod 自己說一句（要內容就說「讀一下 網址」），維基百科的圖只根據摘要說這是什麼，不描述圖片。
 - 匯率、股價、函數圖、圖片的預先呼叫在分類判成 local 時也做（常被判成 local）；天氣仍然不做（「CPU 幾度」）。
 
+### 說明短片（manim，2026-12-08 #268）
+
+- 使用者（19:30）：「也可以使用 manim 去做一些說明的簡單短片並展示」。
+- `plugins/explain-clips`：**只跑 plugin 自己的範本**（`scenes.py`：單位圓與 sin、泡泡排序、二分搜尋），不執行模型寫的 manim 程式——
+  任意 Python 等於讓模型在這台執行程式，安全模型不允許。範本附寫好的說明，Pod 直接說（`Advice.pod_said`，不標「本地模型」）；模型不改寫。
+- manim 裝在 `~/.local/share/pod-assistant/manim-venv`（408 MB，uv；系統的 cairo、pango、ffmpeg 已經有，不用裝系統套件）；
+  `[explain-clips] manim` 可改位置，沒裝時照實說並給安裝指令。720p30，2–3 秒算完，mp4 在圖片目錄，卡片裡靜音循環、點一下暫停。
+- 觸發：範本的主題＋（動畫／短片／原理／怎麼運作…）。新範本：在 scenes.py 加 Scene、clip.py 的 TEMPLATES 加一列（regex、名稱、說明）。
+
 ### 先做哪些
 
 1. 對話紀錄（P4）＋ 文件面板：同一個浮動視窗元件，先證明「浮動、不全螢幕、可以切換焦點」在 Hyprland 上可行（2026-12-07 都做了：文件面板 #52——▸ 解說 超過 360 字時開在文件面板，對話框只說一句）

@@ -355,3 +355,12 @@ def test_images_plugin_refuses_non_web_urls(capsys):
     images = _load(lint.find_repo_root() / "plugins" / "images" / "images.py")
     images.screenshot("file:///etc/passwd")
     assert "不是 http" in json.loads(capsys.readouterr().out)["text"]
+
+
+def test_explain_clips_pick_a_template_or_say_there_is_none(capsys, monkeypatch):
+    clip = _load(lint.find_repo_root() / "plugins" / "explain-clips" / "clip.py")
+    clip.main(["clip.py", "量子力學的原理"])
+    assert "還沒有範本" in json.loads(capsys.readouterr().out)["text"]
+    monkeypatch.setattr(clip, "manim_path", lambda: None)
+    clip.main(["clip.py", "泡泡排序怎麼運作"])
+    assert "還沒有裝 manim" in json.loads(capsys.readouterr().out)["text"]

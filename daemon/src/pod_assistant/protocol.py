@@ -116,7 +116,7 @@ class Chart(_Message):
 class ImageFigure(_Message):
     """圖片卡片（kind image）的內容：本機的圖片檔（plugin 下載或截圖的，在 $XDG_RUNTIME_DIR/pod-assistant/images），說明與出處。"""
 
-    kind: Literal["image"] = "image"
+    kind: Literal["image", "video"] = "image"  # video：explain-clips 的說明動畫（mp4，靜音循環播放）
     path: str = Field(max_length=300)
     caption: str = Field(default="", max_length=80)
     source: str = Field(default="", max_length=300)
@@ -128,7 +128,7 @@ class Panel(_Message):
 
     type: Literal["panel"] = "panel"
     id: str
-    kind: Literal["editor", "document", "chart", "image"]
+    kind: Literal["editor", "document", "chart", "image", "video"]
     title: str
     content: str
 
