@@ -40,6 +40,9 @@
 14c. wifi-show-password：#29 試了三版都讓代價變差（7 → 14／14／12），不合併。原因：加了含「wifi／網路」的文件改變 FTS 的 IDF，r006 的 wifi-diagnose 掉到 T_abs 30 以下（29.6）；
     判斷對「wifi」選了它、對「WiFi 密碼是多少」反而選 none。r008 現在由 tldr 的 nmcli 頁（標記二接受）答對，不急。要再試得先處理門檻對語料變動太敏感的問題
 15. ✋ r003（追問）、r040（soffice 是否收進標記二）→ 動到 eval 標記
+17. ✋ （#146）r006「csie 的網路一直斷」的 FTS 分數 28.58，只比 `fused_t_min` 28.5 高 0.08：加任何 recipe（BM25 的文件數變了）它就掉到門檻下、階段一 NoMatch——
+    #135、#145 的 network-speed-diagnose、可能還有 #29、#138 都是這樣失敗的。#32 量過 `fused_t_min` 27–30 代價都是 7（25 以下 10），
+    建議改成 27：代價不變、r006 多 1.5 分的餘裕，network-speed-diagnose（r007）就能加進來。門檻是使用者確認過的（P8），所以等使用者決定。
 16. ✋ （#121）這台關了螢幕之後按鍵不會亮回來（`misc.key_press_enables_dpms`、`mouse_move_enables_dpms` 都是 false、沒有 hypridle）。
     要不要寫進 hyprland.lua 的 misc？Pod 的 display/screen-off 只在執行時暫時打開（到重新載入設定為止）；Pod 不改 repo 外的設定
 
@@ -137,6 +140,13 @@ answer 不會這樣（原理只在 ▸ 解說）。
 
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
+
+### 2026-12-08 #146 r006 為什麼一碰就掉（只有量測）
+
+量 r006 在基準下的路由紀錄：FTS 第一名 wifi-diagnose **28.58**，`fused_t_min` 是 **28.5**；cosine 0.67（遠低於 C_abs 0.825，語意那一路本來就不 Direct）。
+所以 #145 拿掉「網路」字也沒用：加任何文件 BM25 的 IDF 都會變（文件數 N 變了），0.08 的餘裕一下就沒了——不是語意那一路（#145 的推測錯了）。
+`eval route --t-min／--fused-t-min` 在 hybrid 模式下不生效（標頭一直是 28.5），沒能重掃；#32 的數字是改程式預設值量的。
+結論與建議記在待辦 ✋ 17（門檻改 27，等使用者）。
 
 ### 2026-12-08 #145 用 StableJudge 重試 network-speed-diagnose（再次放棄）
 
