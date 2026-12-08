@@ -243,3 +243,9 @@ def test_function_is_hanshu_in_math_and_hanshi_in_code():
     """#293：「sin 函式」——數學裡台灣說函數；程式裡說函式。"""
     assert enrich.to_taiwan(simp("sin 函數是一條週期性的波形")) == "sin 函數是一條週期性的波形"
     assert enrich.to_taiwan(simp("Python 的 len 函數回傳長度")) == "Python 的 len 函式回傳長度"
+
+
+def test_cycle_is_loop_only_in_code():
+    """#309：s2twp 把「惡性循環」「循環播放」也換成程式的「迴圈」。"""
+    assert enrich.to_taiwan(simp("惡性循環、血液循環、循環播放")) == "惡性循環、血液循環、循環播放"
+    assert enrich.to_taiwan(simp("for 循環")) == "for 迴圈"
