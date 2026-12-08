@@ -163,7 +163,7 @@ def _semantic_for_eval(root: Path, recipes: list, url: str) -> route_eval.Semant
     return search
 
 
-def _judge_for_eval(cache_path: Path, url: str, fresh_ms: list[float]) -> judge.HttpJudge:
+def _judge_for_eval(cache_path: Path, url: str, fresh_ms: list[float]) -> judge.StableJudge:
     """回應以請求內容的雜湊快取在 cache_path：掃門檻、重跑都不會再呼叫模型。錯誤不快取。"""
     import time
 
@@ -182,7 +182,7 @@ def _judge_for_eval(cache_path: Path, url: str, fresh_ms: list[float]) -> judge.
             cache_path.write_text(json.dumps(cache, ensure_ascii=False))
         return cache[key]
 
-    return judge.HttpJudge(url, transport=transport)
+    return judge.StableJudge(judge.HttpJudge(url, transport=transport))  # 和 daemon 一樣（#144）
 
 
 def cmd_eval_route(args: argparse.Namespace) -> int:

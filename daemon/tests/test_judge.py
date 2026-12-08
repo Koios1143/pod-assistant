@@ -435,3 +435,21 @@ def test_a_user_answer_that_misses_the_pattern_is_asked_again(tmp_path):
     slot = parse_recipe(PKG).slots["package"]
     assert isinstance(slots.parse_value(slot, "核心版本", tmp_path), slots.Invalid)
     assert slots.parse_value(slot, "linux-zen", tmp_path) == "linux-zen"
+
+
+def test_a_stable_judge_breaks_order_disagreements_by_rank():
+    # #144：同一組候選換順序，4B 的選擇會變（#135 [speed, activity, status] → none、反過來 → speed）
+    from pod_assistant.judge import StableJudge, Verdict
+
+    class Fickle:
+        def __init__(self, picks):
+            self.picks = picks
+
+        def judge(self, query, context, candidates, allow_none=True):
+            return Verdict(self.picks[candidates[0].id])
+
+    rs = [type("R", (), {"id": i})() for i in ("a", "b", "c")]
+    assert StableJudge(Fickle({"a": None, "c": "a"})).judge("q", {}, rs).choice == "a"  # none 不算選擇
+    assert StableJudge(Fickle({"a": "b", "c": "a"})).judge("q", {}, rs).choice == "a"  # 取排名前的
+    assert StableJudge(Fickle({"a": None, "c": None})).judge("q", {}, rs).choice is None
+    assert StableJudge(Fickle({"a": "c", "c": "c"})).judge("q", {}, rs).choice == "c"

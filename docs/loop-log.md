@@ -138,6 +138,16 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #144 判斷換順序再問一次（feat/stable-judge）
+
+**問題**：#29、#135、#138、#143 四件都卡在同一處：新的 recipe 和既有的很像時，4B 判斷的選擇跟候選順序有關（#135：[它, activity, status] → none、反過來 → 它）。
+**量測**：`judge.StableJudge` 把候選反過來再問一次。(1) 兩次不一致就當判斷失敗（留給使用者選）：60 句裡 **9 句不一致**，eval 7 → 9
+（wifi-diagnose、svg-to-png 各一句從 Direct 正確變成 Clarify）——不採用。(2) 不一致時取兩個答案裡**階段一排名較前**的（none 不算選擇）：eval 7、情境回歸 0。
+**做了什麼**：採用 (2)：daemon（`JudgeLeg(StableJudge(HttpJudge))`，總時限改成兩倍）與 `eval route --judge` 都用它，測試（none 不算、取排名前、都 none、一致）。
+代價：Clarify 的句子多一次 4B 呼叫（warm 約 0.3 秒）。
+**驗證**：pytest 1487；`--max-cost 7` 過；情境回歸 0。
+**下一步**：用它重試 #135 network-speed-diagnose 與 #143 monitor-not-detected。
+
 ### 2026-12-08 #143 外接螢幕沒畫面（monitor-not-detected 放棄；hdmi 解說補充）
 
 **目標**：r019「外接螢幕沒有畫面」（預期 monitor-not-detected，沒寫）。

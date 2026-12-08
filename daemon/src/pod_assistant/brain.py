@@ -1419,7 +1419,7 @@ def build(
     spec = fallback_model or fb.DEFAULT
     brain = RouterBrain(
         recipes, ProcessExecutor(), JsonlLog(history / "actions.jsonl"), thresholds, leg,
-        judging.JudgeLeg(http_judge, deadline=http_judge.timeout), JsonlLog(history / "routing.jsonl"),
+        judging.JudgeLeg(judging.StableJudge(http_judge), deadline=2 * http_judge.timeout), JsonlLog(history / "routing.jsonl"),
     )
     # 工具的 search_recipes 用 brain 自己的召回，所以 fallback 在 brain 建好之後才接上。
     # thinking 模型不開工具模式：思考段落放不進工具輪的 step_tokens，時限也是照 instruct 定的
