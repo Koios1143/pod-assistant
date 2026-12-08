@@ -195,6 +195,8 @@ def test_taiwan_text_keeps_line_breaks_and_taiwanese_words():
     ("處理程序", "處理程序"),
     ("安裝程序", "安裝程式"),
     ("殭屍進程未被父進程回收", "殭屍行程未被父行程回收"),
+    ("檢查當前流量與連線程式", "檢查當前流量與連線程式"),
+    ("多线程程序", "多執行緒程式"),
 ])
 def test_mainland_terms_s2twp_misses(text, taiwan):
     assert enrich.taiwan_text(text) == taiwan

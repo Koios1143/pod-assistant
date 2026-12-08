@@ -138,6 +138,17 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #134 誰在用網路、現在網速（feat/network-activity）
+
+**情境**（dry-run 08:37–08:55）：開機多久、關 discord、哪個程式在用網路、家目錄用量、亮度 70、可更新的套件、開機自動啟動、現在網速多少。
+「哪個程式在用網路」9.3 秒講概念（「Linux 沒有單一的網路使用程式」），沒查；「現在網速多少」11 秒講路由表，還寫出閘道位址。
+另外「網路好慢」的回答裡出現「連執行緒式」：s2twp 把「連線程式／连线程序」的「線程」當成 thread。
+**做了什麼**：(1) curated read `network/activity`：/proc/net/dev 隔一秒讀兩次算每張網卡的上傳／下載速度（不算 lo、docker、veth…），
+`ss -tunpH state established` 依程式數連線（不算連到本機的，像 llama-server）；說明這是「現在用了多少」不是測速。
+(2) `enrich._TAIWAN` 加「連執行緒式／連執行緒序 → 連線程式」，測試。
+**驗證**：pytest 1467；`index build` 後 eval 7（r006、r007、r008 照舊）、情境回歸 0；dry-run 兩句 1.1 秒（量一秒）。
+**還沒做**：r007「網路好慢」預期的 network-speed-diagnose（連得上但慢的診斷）。
+
 ### 2026-12-08 #133 範例檔名當成真的檔案（feat/sample-file-placeholder）
 
 **情境**：#131 的「怎麼把 mp4 轉成 gif」：模型提 `ffmpeg -i input.mp4 … output.gif`，Pod 給「執行…」——input.mp4 不存在，執行只會失敗。

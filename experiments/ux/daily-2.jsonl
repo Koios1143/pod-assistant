@@ -52,3 +52,6 @@
 {"id": "d252", "query": "換到工作區五", "intent": "do", "expect": "desktop/workspace-switch", "note": "#132 中文數字在名詞後面"}
 {"id": "d253", "query": "現在開了哪些視窗", "intent": "fact", "expect": "desktop/workspaces", "note": "#132"}
 {"id": "d254", "query": "怎麼切換工作區", "intent": "howto", "expect": "none", "note": "#132 照舊回快捷鍵（hyprland bind），對"}
+{"id": "d255", "query": "哪個程式在用網路", "intent": "fact", "expect": "network/activity", "note": "#134 之前模型 9.3 秒講概念、沒查"}
+{"id": "d256", "query": "現在網速多少", "intent": "fact", "expect": "network/activity", "note": "#134 之前模型 11 秒講路由（還寫出閘道 IP）"}
+{"id": "d257", "query": "網路好慢", "intent": "diagnose", "expect": "none", "note": "#134 r007 的句子；network-speed-diagnose 還沒寫；回答裡「連執行緒式」是 s2twp 的錯，已修"}
