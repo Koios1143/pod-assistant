@@ -143,6 +143,18 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #179 判斷的數字要是使用者說的；列出在聽的 port（feat/judged-numbers-from-sentence）
+
+- 情境（13:31–13:34 測試 daemon）：「哪個 port 有在聽」→ port-owner，判斷抽了 port=3000（recipe 例句裡的數字），提案一整段 shell 要確認；
+  「我有幾個 git repo 沒 commit」模型在家目錄跑 git status（不是 repo），說沒有未提交的修改；「今天幾號是星期幾」交給模型（6 秒）；
+  播放中、下一首、docker、縮圖、開機次數正常。
+- 做了什麼：`slots.accept`：判斷給的 int 要出現在句子或情境裡（阿拉伯數字或中文數字），否則丟掉（記在 dropped）；schema/recipe.md 的 slot 規則同步。
+  三個測試原本寫死「句子裡沒有 512 也接受 width=512」，改成句子裡有那個數字，並加上沒有時丟掉的斷言。
+  新增 curated `network/listening-ports`（`ss -tulnp`：port、協定、只有本機／對外、程式；root 的程式看不到名稱時照實說；對外的排前面）。
+  TOML `'''` 字串不處理跳脫：awk 的 `\\.` 會原樣進去變成「反斜線＋任意字元」，要寫 `\.`。
+- 驗證：pytest 1534 過；eval 代價 7；ux 回歸 0；dry-run：列出 17 個 port、「誰在用 8080 port」「音量調到三十」照舊。
+- 下一步：「我有幾個 git repo 沒 commit」（curated：找家目錄底下的 repo、列出有未提交修改的）；日期的規則。
+
 ### 2026-12-08 #178 硬碟健康（SMART）不用 root（feat/disk-health）
 
 - 情境（13:28 測試 daemon）：#176 的「我的硬碟健康嗎」答成磁碟用量；smartctl 要 root。
