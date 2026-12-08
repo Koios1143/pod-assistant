@@ -327,3 +327,29 @@ async def test_a_destructive_trial_in_the_sandbox_says_nothing_was_changed(tmp_p
     assert ex.calls and "試跑" in r.text and "沒有被動到" in r.text
     r = await call(box(tmp_path, ex, sandbox=Sandbox(FAKE_BWRAP, tmp_path)), "run_readonly", command="lscpu | grep -i model")
     assert "試跑" not in r.text
+
+
+async def test_similar_units_match_other_distros_names():
+    units = ["NetworkManager.service", "NetworkManager-dispatcher.service", "sshd.service", "bluetooth.service"]
+    assert tools.similar_units("network-manager", units)[0] == "NetworkManager.service"
+    assert tools.similar_units("ssh", units) == []  # 太短不猜
+    assert tools.similar_units("openssh-server", units) == []
+
+
+async def test_a_missing_unit_is_not_a_stopped_service(tmp_path):
+    """2026-12-08 #177：「ssh 連不上」→ systemctl status network-manager → 「NetworkManager 服務未啟動」。"""
+    def systemctl(argv):
+        if "list-unit-files" in argv:
+            return Result(0, "" if "--user" in argv else "NetworkManager.service enabled enabled\nsshd.service disabled disabled\n", "")
+        return Result(4, "", "Unit network-manager.service could not be found.")
+    r = await call(box(tmp_path, FakeExecutor(outputs={"systemctl": systemctl})), "run_readonly", command="systemctl status network-manager")
+    assert "NetworkManager.service" in r.text and "不代表服務沒啟動" in r.text, r.text
+
+
+async def test_a_system_unit_asked_with_user_scope_says_so(tmp_path):
+    def systemctl(argv):
+        if "list-unit-files" in argv:
+            return Result(0, "" if "--user" in argv else "sshd.service disabled disabled\n", "")
+        return Result(4, "", "Unit sshd.service could not be found.")
+    r = await call(box(tmp_path, FakeExecutor(outputs={"systemctl": systemctl})), "run_readonly", command="systemctl status sshd --user")
+    assert "sshd.service（系統服務，查的時候不要加 --user）" in r.text, r.text

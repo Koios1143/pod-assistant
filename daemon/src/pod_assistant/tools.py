@@ -16,7 +16,7 @@ import glob
 import json
 import re
 import shutil
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
@@ -337,6 +337,8 @@ async def _run_readonly(box: Toolbox, command: str, asked: Asked) -> ToolResult:
             return ToolResult(f"{NOT_ALLOWED}（{reason}）。", False)
     if result.timed_out:
         return ToolResult(f"超過 {box.timeout:g} 秒，已中止。", False)
+    if missing := await _missing_unit_note(box, result.stdout + result.stderr):
+        note = "\n".join(n for n in (note, missing) if n)
     parts = [result.stdout.strip() or "（沒有輸出）"]
     if result.ok and note:
         parts.append(note)
@@ -347,6 +349,38 @@ async def _run_readonly(box: Toolbox, command: str, asked: Asked) -> ToolResult:
         if note:
             parts.append(note)
     return ToolResult("\n".join(parts), result.ok)
+
+
+# #177：「ssh 連不上」→ 模型查 `systemctl status network-manager`（Debian 的名稱），得到「could not be found」，就說「NetworkManager 服務未啟動」、
+# 提案 sudo systemctl start。找不到 unit 時附上這台名字相近的 unit，並說明找不到不等於沒啟動
+MISSING_UNIT = re.compile(r"Unit (\S+?)(?:\.service)? could not be found")
+
+
+def _unit_key(name: str) -> str:
+    return re.sub(r"[-_.@]", "", name.removesuffix(".service").lower())
+
+
+def similar_units(name: str, units: Iterable[str]) -> list[str]:
+    key = _unit_key(name)
+    if not key:
+        return []
+    hits = [u for u in units if (k := _unit_key(u)) == key or (len(key) >= 4 and (key in k or k in key))]
+    return sorted(dict.fromkeys(hits), key=lambda u: (_unit_key(u) != key, len(u)))[:3]
+
+
+async def _missing_unit_note(box: "Toolbox", text: str) -> str:
+    m = MISSING_UNIT.search(text)
+    if m is None:
+        return ""
+    scope_of: dict[str, str] = {}
+    for scope, label in (((), "系統服務，查的時候不要加 --user"), (("--user",), "使用者服務，查的時候要加 --user")):
+        listed = await box._run(("systemctl", *scope, "list-unit-files", "--type=service", "--no-legend", "--plain"))
+        for line in listed.stdout.splitlines():
+            if line.strip():
+                scope_of.setdefault(line.split()[0], label)
+    near = similar_units(m[1], scope_of)
+    hint = ("這台有：" + "、".join(f"{u}（{scope_of[u]}）" for u in near) + "，用這個名稱再查一次") if near else "這台沒有名字相近的服務"
+    return f"（「{m[1]}」只是這台沒有這個名稱的服務，不代表服務沒啟動；{hint}。不要說成服務沒啟動）"
 
 
 # 2026-12-07：「wifi 現在連到哪個網路」，模型讀 `nmcli -f SSID,SIGNAL dev wifi` 的掃描列表，把訊號最強的說成連上的（3 次裡 2 次）

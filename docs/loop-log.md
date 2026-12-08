@@ -143,6 +143,16 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #177 systemctl 找不到 unit ≠ 服務沒啟動（feat/missing-unit-note）
+
+- 情境（13:21–13:22 測試 daemon）：「ssh 連不上」→ 模型查 `systemctl status network-manager`（Debian 的名稱），得到「could not be found」，
+  說「NetworkManager 服務未啟動」、提案 `sudo systemctl start NetworkManager`（實際是 active）；也會查 `systemctl status sshd --user`（sshd 是系統服務）。
+- 做了什麼：`tools._missing_unit_note`：run_readonly 的輸出有「Unit X could not be found」時，列出系統與使用者兩邊的 service，
+  附上名字相近的（`similar_units`：忽略大小寫與 -_.@；短於 4 個字不猜）與它屬於哪一邊（「系統服務，查的時候不要加 --user」），並說找不到不代表沒啟動。
+- 驗證：pytest 1534 過；eval 代價 7；ux 回歸 0；dry-run 6 次：「NetworkManager 沒啟動」0 次（之前 2/2）。
+- 仍然：6 次裡 1 次模型照樣說「系統中無 sshd.service」（4B 不一定照工具的提示走，CLAUDE.md 3a）；
+  「ssh 連不上」通常是連出去連不上，模型卻建議在這台 `systemctl enable sshd`（那是讓別人連進來）。可以考慮寫 curated 的 ssh 連線診斷 playbook（ssh -v 的常見錯誤對照）。
+
 ### 2026-12-08 #176 SSH 金鑰；閒聊不編天氣（feat/round-176）
 
 - 情境（13:17–13:19 測試 daemon）：「我的 ssh key 在哪」交給模型：~/.ssh 在沙箱裡被遮住，模型說「實際內容需由使用者自行檢查」，再反問要不要看私鑰檔；
