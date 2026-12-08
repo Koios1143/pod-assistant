@@ -285,6 +285,18 @@ def without_trailing_offer(advice: Advice) -> Advice:
     return replace(advice, say=advice.say[:-1])
 
 
+# 知識類的回答裡，4B 常把補充說明標成 proposal（#174：「swap 可以是一個獨立的磁碟分割區或一個檔案…」「Wayland 提供更佳的效能…」），
+# UI 就在事實前面寫「提案」。沒有附指令、段落裡也沒有建議的語氣時改成 report。
+SUGGESTION = re.compile(r"建議|可以(?!是)|可(?:用|試|在|改|透過|先)|試(?:試|著|一下)|請|記得|不妨|最好|應該|若要|如果要|要的話|`")
+
+
+def facts_as_reports(advice: Advice) -> Advice:
+    if advice.command is not None or advice.kind == "chat":
+        return advice
+    say = tuple(s.model_copy(update={"tag": "report"}) if s.tag == "proposal" and not SUGGESTION.search(s.text) else s for s in advice.say)
+    return advice if say == advice.say else replace(advice, say=say)
+
+
 def parse_reply(content: str) -> Advice:
     """grammar 應該已經保證格式；這裡仍然檢查，因為模型輸出跨過了系統邊界。"""
     try:
@@ -307,7 +319,7 @@ def parse_reply(content: str) -> Advice:
     if kind == "propose" and not (isinstance(command, str) and command.strip()):
         raise FallbackError(f"propose 沒有 command：{content[:120]!r}")
     explain = _text(data.get("explain"), EXPLAIN_CHARS) if kind != "chat" else None
-    return without_chat_claims(without_trailing_offer(Advice(kind, tuple(say), command.strip()[:COMMAND_CHARS] if command else None, explain)))
+    return facts_as_reports(without_chat_claims(without_trailing_offer(Advice(kind, tuple(say), command.strip()[:COMMAND_CHARS] if command else None, explain))))
 
 
 class Model(Protocol):

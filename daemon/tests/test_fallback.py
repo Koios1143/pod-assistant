@@ -721,3 +721,16 @@ def test_a_release_dated_after_today_is_dropped():
     assert fb.drop_future_events(fb.Advice(kind="answer", say=kept), today).say == kept
     only = (fb.Segment(tag="report", text="於 2026/12/30 推出。"),)
     assert fb.drop_future_events(fb.Advice(kind="answer", say=only), today).say == only  # 全部都是就留著
+
+
+def test_a_proposal_without_any_suggestion_is_a_report():
+    # #174：補充說明被標成 proposal，UI 在事實前面寫「提案」
+    say = (
+        fb.Segment(tag="report", text="Linux 用 swap 是為了在 RAM 不足時把不常用的頁面移到硬碟。"),
+        fb.Segment(tag="proposal", text="swap 可以是一個獨立的磁碟分割區或一個檔案。"),
+        fb.Segment(tag="proposal", text="建議在 12 月 17 日前確認 Steam 客戶端的設定。"),
+    )
+    out = fb.facts_as_reports(fb.Advice(kind="answer", say=say))
+    assert [s.tag for s in out.say] == ["report", "report", "proposal"]
+    with_command = fb.Advice(kind="propose", say=(fb.Segment(tag="proposal", text="列出這台的 swap。"),), command="swapon --show")
+    assert fb.facts_as_reports(with_command) == with_command
