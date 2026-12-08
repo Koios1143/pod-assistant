@@ -4,3 +4,5 @@
 {"id": "h04", "query": "今晚會冷嗎", "intent": "fact", "expect": "none", "note": "#317 前：沒走天氣，web_search 11 秒說「全台明顯轉冷」；現在天氣的晚上時段直接回答"}
 {"id": "h05", "query": "明天會下雨嗎", "intent": "fact", "expect": "none", "note": "#317 前：4B 7.6 秒，「55%……整體降雨機率較低」"}
 {"id": "h06", "query": "後天幾度", "intent": "fact", "expect": "none", "note": "#317：第三天以後沒有時段，用整天的範圍"}
+{"id": "h07", "query": "為什麼我的筆電電池掉很快", "intent": "diagnose", "expect": "power/battery-drain", "note": "#320 前：模型說沒啟動 TLP（oneshot 服務，其實有）、叫人裝電源管理，沒看獨顯"}
+{"id": "h08", "query": "這台有開電源管理嗎", "intent": "fact", "expect": "none", "note": "#320：facts 以 /run/tlp 認 TLP"}

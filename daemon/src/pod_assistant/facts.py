@@ -257,6 +257,15 @@ def _disks(root: Path) -> tuple[str, ...]:
     return tuple(out)
 
 
+def _power(procs: set[str], root: Path) -> tuple[str, ...]:
+    """在跑的電源管理。TLP 是 oneshot 服務：開機時套用設定就結束，沒有行程（#320：模型說「沒有啟動 TLP」，其實有）；
+    它在 /run/tlp/ 留下這次開機的狀態，以那個為準。"""
+    found = [name for comm, name in POWER.items() if comm in procs]
+    if "TLP" not in found and (root / "run" / "tlp").is_dir():
+        found.insert(0, "TLP")
+    return tuple(found)
+
+
 class Collector:
     def __init__(self, db: PackageDb | None = None, proc: Path = PROC, pci: Path = PCI, root: Path = Path("/")) -> None:
         self.db = db or PackageDb()
@@ -279,7 +288,7 @@ class Collector:
             cpu=_cpu(self.proc),
             gpus=_gpus(self.pci),
             input_method=next((name for comm, name in INPUT_METHODS.items() if comm in procs), None),
-            power=tuple(name for comm, name in POWER.items() if comm in procs),
+            power=_power(procs, self.root),
             bluetooth="bluetoothd" in procs,
             batteries=_batteries(self.root),
             disks=_disks(self.root),
