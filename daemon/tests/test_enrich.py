@@ -201,6 +201,7 @@ def test_taiwan_text_keeps_line_breaks_and_taiwanese_words():
     ("全局快捷键", "全域快捷鍵"),
     ("安装浏览器扩展", "安裝瀏覽器擴充套件"),
     ("从眷村饮食扩展为日常早餐", "從眷村飲食擴充為日常早餐"),  # #199
+    ("闲置后会自动卸载", "閒置後會自動卸載"), ("卸载模型", "卸載模型"), ("卸载软件", "解除安裝軟體"),  # #209
 ])
 def test_mainland_terms_s2twp_misses(text, taiwan):
     assert enrich.taiwan_text(text) == taiwan
