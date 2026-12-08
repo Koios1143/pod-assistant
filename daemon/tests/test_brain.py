@@ -903,3 +903,13 @@ async def test_a_conversion_the_other_way_is_not_this_recipe(tmp_path):
     assert not _reversed_conversion(gif, "mp4 轉 gif") and not _reversed_conversion(gif, "把這段影片轉成 gif")
     svg = r.model_copy(update={"title": "SVG 轉 PNG"})
     assert _reversed_conversion(svg, "png 轉 svg") and not _reversed_conversion(svg, "svg 轉 png")
+
+
+@pytest.mark.parametrize("text, wrong", [
+    ("不對", True), ("我要問的不是這個", True), ("不是這個，答非所問", True), ("你說的不對啦", True),
+    ("不對稱加密是什麼", False), ("這個不是我要找的檔案嗎", False),
+])
+async def test_ways_of_saying_the_answer_was_wrong(text, wrong):
+    """2026-12-08 #198：使用者實際說「我要問的不是這個」，被當成新問題交給模型。"""
+    from pod_assistant.feedback import is_wrong
+    assert is_wrong(text) is wrong
