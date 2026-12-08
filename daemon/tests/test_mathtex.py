@@ -1,0 +1,36 @@
+"""LaTeX 數學式（2026-12-08 使用者要求）：哪些算公式、畫成圖、標在 Segment.math。"""
+
+from pod_assistant import fallback as fb
+from pod_assistant import mathtex
+from pod_assistant.protocol import Segment
+
+
+def test_formulas_are_found_in_all_four_delimiters_but_money_is_not():
+    text = r"解為 $$x=\frac{-b}{2a}$$，面積 $\pi r^2$，還有 \(e^{i\pi}\) 和 \[a^2+b^2=c^2\]"
+    found = mathtex.formulas(text)
+    assert [(tex, display) for _, tex, display in found] == [
+        (r"x=\frac{-b}{2a}", True), (r"\pi r^2", False), (r"e^{i\pi}", False), ("a^2+b^2=c^2", True)]
+    assert mathtex.formulas("午餐 $120 和 $80") == []
+    assert mathtex.formulas("總共 $5$ 元") == []  # 只有數字不算公式
+
+
+def test_annotate_renders_each_formula_once(tmp_path, monkeypatch):
+    monkeypatch.setattr(mathtex, "DIR", tmp_path)
+    seg = mathtex.annotate(Segment(tag="report", text=r"圓面積 $A = \pi r^2$"))
+    assert list(seg.math) == [r"$A = \pi r^2$"]
+    path = seg.math[r"$A = \pi r^2$"]
+    assert path.startswith(str(tmp_path)) and path.endswith(".png")
+    again = mathtex.annotate(Segment(tag="report", text=r"再一次 $A = \pi r^2$"))
+    assert again.math[r"$A = \pi r^2$"] == path
+    plain = Segment(tag="report", text="沒有公式")
+    assert mathtex.annotate(plain) is plain
+
+
+def test_unrenderable_tex_stays_as_text(tmp_path, monkeypatch):
+    monkeypatch.setattr(mathtex, "DIR", tmp_path)
+    seg = Segment(tag="report", text=r"矩陣 $\begin{pmatrix}1\end{pmatrix}$")
+    assert mathtex.annotate(seg).math is None
+
+
+def test_the_model_is_told_it_may_write_latex():
+    assert "LaTeX" in fb.ANSWER_FORMAT and "$$" in fb.ANSWER_FORMAT

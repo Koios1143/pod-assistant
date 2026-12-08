@@ -23,6 +23,8 @@ class Segment(_Message):
     source: Literal["model", "bunker"] | None = None
     # 前綴旁的小字附註（〔判斷：…〕）：這一段怎麼來的，不另外佔一段
     note: str | None = None
+    # 這一段裡的 LaTeX 式子：原文（含 $ 等符號）→ 畫好的 PNG（mathtex.py）；UI 把原文換成圖片
+    math: dict[str, str] | None = None
 
 
 class Option(_Message):

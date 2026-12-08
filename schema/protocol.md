@@ -26,7 +26,7 @@ pod-daemon 是 server；Quickshell UI、`pod` CLI 都是 client。
 
 | type | 欄位 | 意義 |
 |---|---|---|
-| `say` | `turn`、`segments`、選填 `options` | Pod 要說的話。`segments` 是 `[{tag, text, source?, note?}]`（`source`：`model` 本地模型、`bunker` 地堡寫的；沒有就是 Pod 自己；`note`：前綴旁的小字附註，例如「判斷：…」；design.md §4.5），tag 同 recipe 的 `say`（report／proposal／alert／query）。有 `options` 時，UI 在最後一段之後顯示選項並等待 `choose` |
+| `say` | `turn`、`segments`、選填 `options` | Pod 要說的話。`segments` 是 `[{tag, text, source?, note?, math?}]`（`source`：`model` 本地模型、`bunker` 地堡寫的；沒有就是 Pod 自己；`note`：前綴旁的小字附註，例如「判斷：…」；design.md §4.5；`math`：這一段的 LaTeX 式子，原文 → 畫好的 PNG 路徑，UI 把原文換成圖片，#281），tag 同 recipe 的 `say`（report／proposal／alert／query）。有 `options` 時，UI 在最後一段之後顯示選項並等待 `choose` |
 | `state` | `pod` | Pod 的狀態，決定動畫：`idle`、`thinking`、`working`、`report`、`alert` |
 | `error` | `message` | daemon 端的錯誤（不是 Pod 的台詞） |
 | `panel` | `id`、`kind`（`editor` \| `document` \| `chart` \| `image` \| `video`）、`title`、`content` | 開一個浮動面板（design.md §4.8）。`document`：唯讀的純文字（長的 ▸ 解說），看完關掉，不回訊息。`chart`：`content` 是 `Chart` 的 JSON（`title`、`unit`、`series`：最多 3 條 `{label, points: [[x, y], …]}`、`source`、`digits`），UI 畫成折線圖，和同一輪的 `say` 一起出現（`panel` 先送），不回訊息。`image`：`content` 是 `ImageFigure` 的 JSON（`path`：`$XDG_RUNTIME_DIR/pod-assistant/images` 底下的檔案、`caption`、`source`），用法同 `chart`。`video`：同 `image`，`kind` 是 `video`，`path` 是 mp4（說明動畫），UI 靜音循環播放。`editor`：`content` 是可以修改的純文字，使用者回 `panel_submit` 或 `panel_cancel`。同時送的 `say` 選項只有 `cancel`（對話框裡也能取消）；`id` 不是 daemon 正在等的面板時，daemon 只回 `state: idle` |

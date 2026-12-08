@@ -244,6 +244,17 @@ Scope {
         return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
                 .replace(/ {2,}/g, m => "&nbsp;".repeat(m.length)).replace(/\n/g, "<br>");
     }
+    // Formulas in the log, as in the dialog box (DialogBox.withMath): the rendered picture in place of the TeX source.
+    function withMath(text, math, render) {
+        const keys = Object.keys(math || {}).filter(k => text.indexOf(k) >= 0);
+        keys.forEach((k, i) => { text = text.split(k).join("\u0001" + i + "\u0002"); });
+        let html = render(text);
+        keys.forEach((k, i) => {
+            const img = '<img src="file://' + math[k] + '" style="vertical-align: middle">';
+            html = html.split("\u0001" + i + "\u0002").join(k.startsWith("$$") || k.startsWith("\\[") ? "<br>" + img + "<br>" : img);
+        });
+        return html;
+    }
     readonly property string logText: {
         if (log.length === 0) return '<p><font color="' + Theme.muted + '">這次叫出 Pod 之後還沒有對話。</font></p>';
         // Same language as the dialog box (#222, docs/ui-rubric.md): each turn starts with what the user said, set apart by a rule;
@@ -262,7 +273,7 @@ Scope {
                 const c = g.tag === "alert" ? Theme.alert : Theme.accent;
                 const note = sourceNames[g.source] || g.note;
                 const table = /\n {2,}/.test(g.text);
-                const body = table ? '<span style="font-family:' + Theme.mono + '; font-size:15px">' + esc(g.text) + "</span>" : esc(g.text);
+                const body = withMath(g.text, g.math, t => table ? '<span style="font-family:' + Theme.mono + '; font-size:15px">' + esc(t) + "</span>" : esc(t));
                 // The label stays on the text's line (one line per short segment); a note from the model goes after the text
                 rows.push('<p style="margin-left:18px; margin-bottom:6px">' + label(tagNames[g.tag] || g.tag, c) + "&nbsp;&nbsp;" + body
                     + (note ? "&nbsp;&nbsp;" + label(esc(note), Theme.muted) : "") + "</p>");
@@ -621,6 +632,7 @@ Scope {
                 sourceNote: root.current ? (root.sourceNames[root.current.source] || root.current.note || "") : ""
                 step: root.segments.length > 1 && root.current ? (root.segIndex + 1) + "／" + root.segments.length : ""
                 shownText: root.current ? root.current.text.substring(0, root.shown) : ""
+                math: root.current && root.current.math ? root.current.math : ({})
                 lineDone: root.lineDone
                 options: root.phase === "options" ? root.options : []
                 optionIndex: root.optionIndex

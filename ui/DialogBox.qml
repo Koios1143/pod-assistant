@@ -8,6 +8,7 @@ Item {
     property string step: ""            // "2／3" when the answer has several segments (#224): how far along the reader is
     property string sourceNote: ""      // who wrote the segment when it is not Pod itself, e.g. "本地模型・未經確認"
     property string shownText: ""
+    property var math: ({})             // LaTeX source as written → rendered PNG (Segment.math, daemon/mathtex.py)
     property bool lineDone: false       // whole segment visible
     property bool inputMode: false
     property bool busy: false
@@ -37,7 +38,22 @@ Item {
         return html.replace(/(\d+(?:\.\d+)?(?:&nbsp;| )?(?:%|％|°C|GB|MB|KB|TB|GiB|MiB|W|RPM|小時|分鐘|秒|天))/g,
                             '<span style="color:' + Theme.selInk + '; font-weight:600">$1</span>');
     }
-    function styled(s) {
+    // Formulas the daemon rendered: each source ($…$, $$…$$) becomes its picture once it is fully typed; until then the
+    // TeX shows as typed. Placeholders keep the escaping and the figure styling away from the formula text.
+    function withMath(s, render) {
+        const keys = Object.keys(math || {}).filter(k => s.indexOf(k) >= 0);
+        if (keys.length === 0) return render(s);
+        keys.forEach((k, i) => { s = s.split(k).join("\u0001" + i + "\u0002"); });
+        let html = render(s);
+        keys.forEach((k, i) => {
+            const display = k.startsWith("$$") || k.startsWith("\\[");
+            const img = '<img src="file://' + math[k] + '" style="vertical-align: middle">';
+            html = html.split("\u0001" + i + "\u0002").join(display ? "<br>" + img + "<br>" : img);
+        });
+        return html;
+    }
+    function styled(s) { return withMath(s, styledText); }
+    function styledText(s) {
         // Several lines (a status report, command output): the summary line in the text face with its figures stressed,
         // the rest in the mono face so the columns stay aligned.
         if (s.indexOf("\n") >= 0 && /\n {2,}/.test(s)) {
