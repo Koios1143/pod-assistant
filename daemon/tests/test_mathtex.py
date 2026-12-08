@@ -71,3 +71,15 @@ def test_formulas_match_the_text_and_sit_on_its_baseline(tmp_path, monkeypatch):
 
 def test_a_spaced_single_letter_is_a_formula():
     assert [tex for _, tex, _ in mathtex.formulas("其中 $ r $ 是圓的半徑")] == ["r"]
+
+
+def test_old_formula_images_are_pruned(tmp_path, monkeypatch):
+    """#302：math 目錄（tmpfs）沒人清。"""
+    import os
+    monkeypatch.setattr(mathtex, "DIR", tmp_path)
+    monkeypatch.setattr(mathtex, "_last_prune", 0.0)
+    old, new = tmp_path / "old.png", tmp_path / "new.png"
+    old.write_bytes(b"x"); new.write_bytes(b"x")
+    os.utime(old, (1000, 1000)); os.utime(new, (100000, 100000))
+    mathtex.prune(now=100000 + 10)
+    assert not old.exists() and new.exists()

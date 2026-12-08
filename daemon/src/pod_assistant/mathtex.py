@@ -74,7 +74,27 @@ def _center_baseline(png: Path, depth_px: float) -> None:
     image.imsave(str(png), img)
 
 
+_last_prune = 0.0
+
+
+def prune(now: float | None = None, max_age: float = 86400) -> None:
+    """一天以上的公式圖刪掉（#302：images 目錄有清，math 目錄沒有；tmpfs，開機開久了會一直長）。每小時最多掃一次。"""
+    global _last_prune
+    import time
+    now = time.time() if now is None else now
+    if now - _last_prune < 3600 or not DIR.is_dir():
+        return
+    _last_prune = now
+    for f in DIR.glob("*.png"):
+        try:
+            if now - f.stat().st_mtime > max_age:
+                f.unlink()
+        except OSError:
+            pass
+
+
 def render(tex: str, display: bool) -> Path | None:
+    prune()
     key = hashlib.sha256(f"{STYLE}\0{display}\0{tex}".encode()).hexdigest()[:16]
     path = DIR / f"{key}.png"
     if path.exists():
