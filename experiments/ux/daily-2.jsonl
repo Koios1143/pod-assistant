@@ -108,3 +108,7 @@
 {"id": "d308", "query": "我的照片放哪", "intent": "fact", "expect": "files/home-overview", "note": "#166 之前模型答 VS Code 擴充套件的圖示"}
 {"id": "d309", "query": "家目錄有多少個檔案", "intent": "fact", "expect": "files/home-overview", "note": "#166 之前答 38（只數第一層）"}
 {"id": "d310", "query": "哪個副檔名的檔案最多", "intent": "fact", "expect": "files/home-overview", "note": "#166 之前講通論"}
+{"id": "d311", "query": "葬送的芙莉蓮是什麼", "intent": "knowledge", "expect": "none", "note": "#167 之前只查 Wiki、編成失憶少女；自動查網路後正確"}
+{"id": "d312", "query": "Hyprland 的作者是誰", "intent": "knowledge", "expect": "none", "note": "#167 之前編了「Koen van Zyl」；之後 Vaxry"}
+{"id": "d313", "query": "台灣的國花是什麼", "intent": "knowledge", "expect": "none", "note": "#167 之前山櫻花；之後梅花"}
+{"id": "d314", "query": "最近有什麼好看的動畫", "intent": "realtime", "expect": "none", "note": "#167 之前判 chat、沒有工具；之後查網路，但把舊作說成新作"}

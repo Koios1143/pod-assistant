@@ -601,3 +601,37 @@ async def test_a_sudo_rerun_suggested_after_a_failure_is_not_shown(tmp_path, svg
     proposal = say_of(await h.query(str(svg)))
     done = texts(say_of(await h.choose(proposal.turn, "run")))
     assert done[-1] == "report:權限不足。" and not any("sudo" in t for t in done)
+
+
+def web_box(tmp_path: Path, seen: list) -> tools.Toolbox:
+    async def search(query, k):
+        return []
+
+    async def fake_web(box, value, asked):
+        seen.append(value)
+        return tools.ToolResult("1. 葬送的芙莉蓮 - 維基百科：山田鐘人原作、アベツカサ作畫的奇幻漫畫，動畫由 Madhouse 製作", True)
+
+    web = tools.Tool("web_search", "查網路", "query", "查詢字串", fake_web)
+    return tools.Toolbox(search, FakeExecutor(), home=tmp_path, extra=[web])
+
+
+async def test_a_knowledge_question_the_tools_found_nothing_for_gets_one_web_search(tmp_path):
+    # #167：只查了 Arch Wiki、什麼都沒讀到，模型就照記憶編（芙莉蓮說成失憶少女）
+    seen: list = []
+    script = Script(route="knowledge", steps=[calls(("which", {"cmd": "frieren"}))], finals=[ANSWER, ANSWER])  # 第二個：回答提到 tar 的 tldr 對照
+    a = agent.Agent(web_box(tmp_path, seen), transport=script)
+    advice = await fb.FallbackLeg(fb.HttpModel(transport=script), tools=a).ask("葬送的芙莉蓮是什麼", {}, [])
+    assert seen == ["葬送的芙莉蓮是什麼"]
+    final = script.of("final")[0]["messages"]
+    assert any(m.get("role") == "tool" and "Madhouse" in m["content"] for m in final)
+    assert "web_search" in [t.name for t in advice.tools]
+
+
+async def test_no_extra_web_search_when_something_was_read(tmp_path):
+    seen: list = []
+    script = Script(route="knowledge", steps=[calls(("tldr", {"cmd": "envycontrol"}))], finals=[ANSWER, ANSWER])
+    a = agent.Agent(web_box(tmp_path, seen), transport=script)
+    make_box(tmp_path)  # 寫 envycontrol 的 tldr 頁
+    a.toolbox.tldr_roots = (tmp_path / "pages.zh_TW", tmp_path / "pages.en")
+    await fb.FallbackLeg(fb.HttpModel(transport=script), tools=a).ask("envycontrol 是什麼", {}, [])
+    assert seen == []
