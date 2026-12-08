@@ -136,3 +136,7 @@
 {"id": "d336", "query": "我的核心是幾版", "intent": "fact", "expect": "system/kernel-version", "note": "#175 之前 hardware-specs 答「共 14 個核心」"}
 {"id": "d337", "query": "更新完核心要重開機嗎", "intent": "fact", "expect": "system/kernel-version", "note": "#175：判斷選了 power/reboot（問句）"}
 {"id": "d338", "query": "現在最新的 iphone 是哪一支", "intent": "realtime", "expect": "none", "note": "#175"}
+{"id": "d339", "query": "我的 ssh key 在哪", "intent": "fact", "expect": "network/ssh-keys", "note": "#176 之前：~/.ssh 在沙箱裡被遮住，模型說要使用者自己檢查，又反問要不要看私鑰"}
+{"id": "d340", "query": "早安", "intent": "chat", "expect": "none", "note": "#176 之前：「天氣應該還不錯」（沒查）"}
+{"id": "d341", "query": "我的硬碟健康嗎", "intent": "fact", "expect": "none", "note": "#176：回了磁碟用量，不是 SMART 健康狀態（smartctl 要 root）"}
+{"id": "d342", "query": "ssh 連不上", "intent": "diagnose", "expect": "none", "note": "#176：說「已連上 WiFi」又說「NetworkManager 服務未啟動」"}

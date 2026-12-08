@@ -1,0 +1,64 @@
+schema  = 1
+id      = "network/ssh-keys"
+kind    = "command"
+title   = "我的 SSH 金鑰"
+summary = "列出 ~/.ssh 裡的金鑰：類型、長度、指紋與註解，以及 ssh-agent 有沒有載入；只讀公鑰，不讀私鑰內容"
+tags    = ["ssh", "key", "security"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "我的 ssh key 在哪",
+  "我有幾把 ssh 金鑰",
+  "ssh 公鑰是哪個檔案",
+  "要貼到 GitHub 的 ssh key 是哪一個",
+  "ssh-agent 有載入金鑰嗎",
+  "where is my ssh key",
+]
+keywords = ["ssh", "金鑰", "公鑰", "key", "ssh-agent"]
+negative = ["怎麼產生新的 ssh key", "ssh 連不上"]
+
+# 2026-12-08 #176：「我的 ssh key 在哪」交給模型：~/.ssh 在沙箱裡被遮住，模型說「實際內容需由使用者自行檢查」，再反問要不要看私鑰。
+# 只用 ssh-keygen -l 讀 .pub（指紋、註解），私鑰檔只列檔名；不輸出任何金鑰本體
+[run]
+argv = ["sh", "-c", '''
+d="$HOME/.ssh"
+[ -d "$d" ] || { echo "~/.ssh 不存在：這台還沒有 SSH 金鑰。要建立說「怎麼產生新的 ssh key」。"; exit 0; }
+n=0
+for pub in "$d"/*.pub; do
+  [ -e "$pub" ] || continue
+  n=$((n+1)); priv=${pub%.pub}
+  info=$(ssh-keygen -l -f "$pub" 2>/dev/null) || continue
+  set -- $info; bits=$1; fp=$2; shift 2; rest="$*"; type=${rest##*(}; type=${type%)}; comment=${rest% (*}
+  echo "• ~/.ssh/${pub##*/}（$type $bits 位元）"
+  echo "    指紋：$fp"
+  [ -n "$comment" ] && [ "$comment" != "no comment" ] && echo "    註解：$comment"
+  if [ -e "$priv" ]; then echo "    私鑰：~/.ssh/${priv##*/}"; else echo "    私鑰：不在這台（只有公鑰）"; fi
+done
+[ "$n" -eq 0 ] && echo "~/.ssh 裡沒有公鑰（*.pub）。"
+if [ -n "$SSH_AUTH_SOCK" ]; then
+  loaded=$(ssh-add -l 2>/dev/null | grep -c SHA256)
+  echo "ssh-agent：載入了 $loaded 把金鑰。"
+else
+  echo "ssh-agent：這個工作階段沒有在跑（每次連線可能要輸入金鑰的密碼）。"
+fi
+echo "要貼到 GitHub／伺服器的是 .pub 檔的內容；私鑰（沒有 .pub 的那個）不要給任何人。"
+'''
+]
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+SSH 金鑰是一對檔案：id_ed25519（私鑰，留在這台）與 id_ed25519.pub（公鑰，給 GitHub、伺服器）。
+指紋（SHA256:…）是公鑰的摘要，用來核對你貼出去的是不是同一把；ssh-agent 記住解鎖過的私鑰，連線時才不用每次輸入密碼。
+ed25519 比 rsa 新、短、快，新建的金鑰建議用 ed25519。"""
+alternatives = [
+  { tool = "cat ~/.ssh/id_ed25519.pub", when = "要複製公鑰內容貼到 GitHub" },
+  { tool = "ssh-keygen -t ed25519 -C '備註'", when = "要產生新的金鑰" },
+]
+see_also = ["man:ssh-keygen(1)", "archwiki:SSH_keys"]

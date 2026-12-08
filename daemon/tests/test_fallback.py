@@ -734,3 +734,22 @@ def test_a_proposal_without_any_suggestion_is_a_report():
     assert [s.tag for s in out.say] == ["report", "report", "proposal"]
     with_command = fb.Advice(kind="propose", say=(fb.Segment(tag="proposal", text="列出這台的 swap。"),), command="swapon --show")
     assert fb.facts_as_reports(with_command) == with_command
+
+
+@pytest.mark.parametrize("text, out_there", [
+    ("nvidia 最新的顯卡是哪張", True), ("現在最新的 iphone 是哪一支", True), ("最新的 linux 核心是幾版", True),
+    ("hyprland 最新版是哪一版", True), ("最近出的手機", True),
+    ("打開最新的截圖", False), ("最新下載的檔案", False), ("我的核心是幾版", False),
+])
+def test_latest_products_are_asked_about_the_world(text, out_there):
+    # #175：「nvidia 最新的顯卡」判斷選了本機的 fact/gpu
+    assert fb.asks_latest_out_there(text) is out_there
+
+
+@pytest.mark.parametrize("text, claim", [
+    ("早安，今天是星期二，天氣應該還不錯。", True), ("外面天氣很熱，記得喝水。", True),
+    ("天氣冷要多穿一點喔。", True), ("想知道天氣的話可以問我某個城市。", False),
+])
+def test_made_up_weather_in_chat_is_a_claim(text, claim):
+    # #176：閒聊沒有查天氣
+    assert (fb.CHAT_CLAIM.search(text) is not None) is claim
