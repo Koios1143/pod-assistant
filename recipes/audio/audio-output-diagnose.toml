@@ -1,0 +1,86 @@
+schema  = 1
+id      = "audio-output-diagnose"
+kind    = "command"
+title   = "沒有聲音：聲音送到哪裡、哪裡擋住了"
+summary = "檢查預設的輸出裝置、音量、靜音、耳機有沒有被偵測到、藍牙耳機是不是預設，說出最可能的原因"
+tags    = ["audio", "diagnose", "headphones"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "耳機沒有聲音",
+  "喇叭突然沒聲音了",
+  "插了耳機還是從喇叭出聲",
+  "藍牙耳機連上了但沒聲音",
+  "no sound from headphones",
+]
+keywords = ["沒聲音", "沒有聲音", "耳機", "喇叭", "出聲"]
+negative = ["音量多少", "靜音", "麥克風是不是靜音"]
+
+[requires]
+cmd = ["pactl", "python3"]
+pkg = ["libpulse", "python"]
+
+# pactl 經過 pipewire-pulse，只讀；不改預設裝置（要改的話給指令）
+[run]
+shell = '''python3 -c '
+import re, subprocess
+def run(*a):
+    return subprocess.run(a, capture_output=True, text=True, timeout=10).stdout
+default = run("pactl", "get-default-sink").strip()
+sinks = run("pactl", "list", "sinks").split("Sink #")[1:]
+cards = run("pactl", "list", "cards")
+info = dict()
+for s in sinks:
+    name = re.search(r"Name: (\S+)", s).group(1)
+    desc = re.search(r"Description: (.*)", s).group(1)
+    vol = re.search(r"Volume: .*?(\d+)%", s)
+    port = re.search(r"Active Port: \[Out\] (\S+)", s)
+    info[name] = (desc, int(vol.group(1)) if vol else None, "Mute: yes" in s, port.group(1) if port else "")
+causes = []
+if default in info:
+    desc, vol, muted, port = info[default]
+    print("聲音現在送到：%s%s" % (desc, "（%s）" % port if port else ""))
+    print("音量 %s%%%s" % (vol, "，靜音中" if muted else ""))
+    if muted:
+        causes.append("輸出是靜音：說「取消靜音」")
+    if vol == 0:
+        causes.append("音量是 0%：說「音量調到 50」")
+else:
+    print("找不到預設的輸出裝置（PipeWire 可能沒在跑）")
+hp = re.search(r"\[Out\] Headphones:.*?(not available|available)\)", cards)
+if hp:
+    plugged = hp.group(1) == "available"
+    print("有線耳機孔：" + ("偵測到耳機" if plugged else "沒偵測到耳機"))
+    if plugged and default in info and "Headphone" not in info[default][3]:
+        causes.append("耳機插著，但聲音送到別的地方：用 pavucontrol 的「輸出裝置」選耳機")
+    if not plugged and not causes:
+        causes.append("系統沒偵測到有線耳機：插緊一點或換個孔（用藍牙耳機的話，先確認它連上了）")
+bt = [n for n in info if n.startswith("bluez_output")]
+if bt:
+    print("藍牙輸出：" + "、".join(info[n][0] for n in bt))
+    if default not in bt:
+        causes.append("藍牙耳機連著，但不是預設輸出：pactl set-default-sink %s" % bt[0])
+streams = run("pactl", "list", "short", "sink-inputs").strip().splitlines()
+print("正在出聲的程式：%d 個" % len(streams))
+if not streams:
+    causes.append("目前沒有程式在播放：先放一段聲音再試")
+print("判斷：" + ("；".join(causes) if causes else "設定看起來都正常——試試換一個播放程式，或重新插拔耳機"))
+' '''
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+聲音要經過：播放的程式 → PipeWire 的預設輸出（sink）→ 輸出的接口（喇叭、耳機孔、HDMI、藍牙）。
+常見的原因：音量 0 或靜音、預設輸出不是你在用的那個（例如接了 HDMI 螢幕之後聲音跑去螢幕）、耳機孔沒偵測到耳機、藍牙耳機連著但沒設成預設。
+pavucontrol 的「輸出裝置」與「播放」分頁可以直接選每個程式要送到哪裡。"""
+alternatives = [
+  { tool = "pavucontrol", when = "想用圖形介面選輸出裝置、看音量條" },
+  { tool = "wpctl status", when = "想看所有裝置與預設的是哪個（有 * 的）" },
+]
+see_also = ["archwiki:PipeWire", "archwiki:PulseAudio/Troubleshooting"]
