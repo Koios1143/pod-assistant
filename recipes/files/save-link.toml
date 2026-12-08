@@ -1,0 +1,47 @@
+schema  = 1
+id      = "files/save-link"
+kind    = "command"
+title   = "把網址記到連結清單"
+summary = "把一個網址（和今天的日期）加到文件資料夾的「連結.md」最後面，之後打開那個檔案就看得到"
+tags    = ["files", "notes", "url"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+# 2026-12-08 #238／#240：「幫我把這個網址存起來 https://…」交給模型，兩次都說「沒有能儲存網址的工具」，建議用瀏覽器書籤或 curl 下載
+[match]
+examples = ["幫我把這個網址存起來 https://example.com", "記一下這個連結", "把這個 link 存下來", "這個網址幫我記著", "save this link"]
+keywords = ["網址", "連結", "link", "url", "存起來", "記"]
+
+[slots.url]
+type     = "string"
+required = true
+from     = ["clipboard.text"]
+ask      = "要記哪個網址？（貼上 https:// 開頭的網址）"
+pattern  = "https?://[^\\s]+"
+pattern_hint = "http:// 或 https:// 開頭的網址"
+
+[run]
+argv = ["sh", "-c", '''
+d=$(xdg-user-dir DOCUMENTS 2>/dev/null); [ -n "$d" ] && [ "$d" != "$HOME" ] || d="$HOME/Documents"
+mkdir -p "$d" || exit 1
+f="$d/連結.md"
+[ -e "$f" ] || printf '# 連結\n\n' > "$f"
+printf -- '- %s  %s\n' "$(date +%F)" "$1" >> "$f"
+n=$(grep -c '^- ' "$f")
+echo "記好了：$1 → ${f#"$HOME"/}（共 $n 個連結）。"
+''', "sh", "{url}"]
+
+[risk]
+level   = "write"
+confirm = "never"   # 只在使用者自己的連結清單最後面加一行
+
+[explain]
+concept = """
+連結記在文件資料夾的「連結.md」（Markdown 清單，一行一個：日期＋網址），用任何文字編輯器或 Obsidian 都能打開。
+Pod 只在最後面加一行，不改原本的內容；要刪就直接編輯那個檔案。"""
+alternatives = [
+  { tool = "瀏覽器的書籤（Ctrl+D）", when = "只在同一個瀏覽器裡用時" },
+]
+see_also = []
