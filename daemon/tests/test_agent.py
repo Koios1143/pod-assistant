@@ -780,7 +780,7 @@ async def test_a_url_to_read_goes_straight_to_read_webpage():
 
 async def test_clip_questions_need_a_known_topic_and_an_ask_for_how_it_works():
     """#268 說明短片：範本裡的概念＋要動畫或問原理才算；「sin 長什麼樣子」仍然是函數圖。"""
-    for q in ("用動畫說明 sin", "泡泡排序怎麼運作", "二分搜尋的原理", "用動畫解釋 TCP 三次握手", "git 分支和合併的原理"):
+    for q in ("用動畫說明 sin", "泡泡排序怎麼運作", "二分搜尋的原理", "用動畫解釋 TCP 三次握手", "git 分支和合併的原理", "行程和執行緒差在哪"):
         assert agent.wants_clip(q) is not None, q
     for q in ("一個 sin 函數的形狀會長什麼樣子呢", "幫我排序這個資料夾的檔案", "ls 怎麼排序"):
         assert agent.wants_clip(q) is None, q

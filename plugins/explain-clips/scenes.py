@@ -118,3 +118,32 @@ class GitBranch(Scene):
                   FadeIn(merge), run_time=0.9)
         self.play(FadeIn(Text("merge commit：兩邊的改動都在", font=FACE, font_size=22, color=INK).next_to(merge, UP)), run_time=0.5)
         self.wait(1.0)
+
+
+class ProcessThread(Scene):
+    def construct(self):
+        self.camera.background_color = BG
+        self.add(title("行程有自己的記憶體；執行緒在行程裡，共用那份記憶體"))
+        def process(x, label, n_threads):
+            box = Rectangle(width=4.6, height=3.6, color=MUTED, stroke_width=2).move_to([x, -0.4, 0])
+            name = Text(label, font=FACE, font_size=24, color=INK).next_to(box, UP, buff=0.12)
+            mem = VGroup(Rectangle(width=3.8, height=0.8, color=ACCENT, fill_color=ACCENT, fill_opacity=0.18, stroke_width=2),
+                         Text("記憶體（變數、堆積）", font=FACE, font_size=20, color=INK)).move_to([x, 0.6, 0])
+            threads = VGroup(*[Line([x - 1.4 + i * 1.4, -0.4, 0], [x - 1.4 + i * 1.4, -1.9, 0], color=INK, stroke_width=4) for i in range(n_threads)])
+            labels = VGroup(*[Text(f"執行緒 {i + 1}", font=FACE, font_size=16, color=MUTED).next_to(t, DOWN, buff=0.08) for i, t in enumerate(threads)])
+            return box, name, mem, threads, labels
+        a = process(-3.0, "行程 A", 3)
+        b = process(3.0, "行程 B", 1)
+        for box, name, mem, threads, labels in (a, b):
+            self.play(Create(box), FadeIn(name), run_time=0.5)
+            self.play(FadeIn(mem), run_time=0.4)
+            self.play(*[Create(t) for t in threads], FadeIn(labels), run_time=0.6)
+        # 同一個行程的執行緒都碰得到同一份記憶體
+        links = VGroup(*[DashedLine(t.get_top(), [t.get_top()[0], 0.2, 0], color=ACCENT, stroke_width=2) for t in a[3]])
+        self.play(Create(links), run_time=0.6)
+        wall = Text("✕ 不能直接讀", font=FACE, font_size=20, color=ALERT).move_to([0, 0.6, 0])
+        self.play(FadeIn(wall), run_time=0.5)
+        note = Text("執行緒切換便宜、要小心同時改同一個變數；行程彼此隔離，要用管線、socket 才能交換資料",
+                    font=FACE, font_size=18, color=MUTED).to_edge(DOWN)
+        self.play(FadeIn(note), run_time=0.6)
+        self.wait(1.2)
