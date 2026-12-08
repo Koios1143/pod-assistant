@@ -82,3 +82,7 @@
 {"id": "d282", "query": "垃圾桶有多大", "intent": "fact", "expect": "files/trash-status", "note": "#153 之前模型 10 秒答成家目錄用量"}
 {"id": "d283", "query": "幫我清理垃圾桶", "intent": "do", "expect": "files/trash-empty", "note": "#153 之前被規則層的「清理垃圾」接到 cache-usage"}
 {"id": "d284", "query": "鍵盤背光調亮", "intent": "do", "expect": "display/keyboard-backlight", "note": "#153 模型提 brightnessctl set 10%+（螢幕亮度）；#154 curated，照實說這台 Linux 調不到"}
+{"id": "d285", "query": "時區是哪裡", "intent": "fact", "expect": "system/system-info", "note": "#155 之前模型說「無法讀取時區」"}
+{"id": "d286", "query": "我的電腦叫什麼名字", "intent": "fact", "expect": "system/system-info", "note": "#155 之前答成產品型號"}
+{"id": "d287", "query": "系統是哪個版本的 Arch", "intent": "fact", "expect": "system/system-info", "note": "#155 之前答成核心版本；Arch 是滾動更新"}
+{"id": "d288", "query": "語系設定是什麼", "intent": "fact", "expect": "system/system-info", "note": "#155 之前說 Hyprland 設定檔沒記錄"}

@@ -143,6 +143,15 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #155 這台的基本資料（feat/system-info）
+
+**情境**（dry-run 11:55–12:00）：nvim 設定檔、有沒有 swap、幾個人登入、上次開機、電腦名稱、時區、語系、Arch 版本。
+模型答：時區「無法讀取」、語系「Hyprland 設定檔沒記錄」、電腦名稱答成產品型號、登入「0 users」（沙箱裡看不到）、Arch 版本答成核心版本——都 4–6 秒。
+**做了什麼**：curated read `system/system-info`：hostnamectl 的主機名稱、使用者與 loginctl 的工作階段數、timedatectl 的時區與現在時間、
+localectl 的系統語系與 $LANG（兩個可以不同：這台系統是 en_US、桌面是 zh_TW）、uname -r、Arch 是滾動更新＋pacman 紀錄第一筆的日期。
+**驗證**：`index build` 後 eval 7、情境回歸 0；dry-run 四句 0.1–0.2 秒（「核心版本」也接到這裡，輸出有核心），「上次開機」「規格」照舊；pytest 全過。紀錄不寫主機名稱。
+**看到但沒做**：「這台有沒有 swap」走 tldr 的 swapon 範例（要確認）——memory-status 其實有 swap 那一行。
+
 ### 2026-12-08 #154 鍵盤背光（feat/keyboard-backlight）
 
 **情境**：#153 的「鍵盤背光調亮」：模型提 `brightnessctl set 10%+`——沒有 `-d` 時調的是螢幕。這台 /sys/class/leds 沒有 kbd_backlight（Predator 的 RGB 鍵盤走廠商的 WMI）。
