@@ -148,6 +148,15 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-09 #322 tldr 的 git 子指令頁要這台真的有
+
+- 情境（00:22–00:24）：git 怎麼取消上一個 commit、我的 IP、記憶體、docker 有在跑嗎、25 分鐘的番茄鐘、好累喔。
+- **問題**：「git 怎麼取消上一個 commit」Direct 到 tldr 的 git-undo，提案 `git undo`——那是 git-extras 的子指令，這台沒有。
+  匯入只看範例的第一個字（git）有沒有裝，git-extras、git-annex、git-flow…的頁全都進來了。
+- **做了什麼**：`importers/tldr.page_command`：git 的子指令頁要在 `git --list-cmds=main,others,alias` 裡；重跑 `pod-dev import tldr`（git 頁 199 → 117，共 8980 份）。
+- **驗證**：pytest 全過；eval 代價 7；「取消上一個 commit」改由模型答 `git reset --soft HEAD~1`（對，但 12.9 秒）。
+- **下一步**：「25 分鐘的番茄鐘」交給模型（sleep 25m && notify-send，5.7 秒）——提醒的規則層沒認得「番茄鐘」。
+
 ### 2026-12-09 #321 下載資料夾最新的圖片轉檔
 
 - 情境（00:19–00:21）：把下載資料夾裡最新的圖片轉成 jpg、剛下載的圖片轉成 png、把這個轉成 jpg（剪貼簿）、把剪貼簿的圖片存成檔案。

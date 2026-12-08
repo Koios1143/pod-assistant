@@ -562,3 +562,16 @@ def test_tldr_key_examples_become_answers_not_commands(tmp_path):
     keys = recipes["tldr/vim/save-and-quit-the-current-buffer"]
     assert keys.kind == "answer" and "<Esc><:>wq<Enter> 或 <Esc><Z><Z>" in keys.answer.say[0].text
     assert recipes["tldr/vim/open-a-file"].kind == "command"
+
+
+def test_a_git_subcommand_page_needs_that_subcommand():
+    """#322：tldr 的 git-undo 是 git-extras 的；這台的 git 沒有 undo，原本照樣匯入、提案 git undo。"""
+    from pathlib import Path
+    from pod_assistant.importers import tldr
+    def page(name, cmd):
+        return tldr.Page("common", name, Path(name), (tldr.Example(1, "d", cmd),))
+    which = lambda c: "/usr/bin/git" if c == "git" else None
+    subs = lambda: frozenset({"commit", "reset"})
+    assert tldr.page_command(page("git-undo", "git undo"), which, subs) is None
+    assert tldr.page_command(page("git-commit", "git commit -m {{message}}"), which, subs) == "git"
+    assert tldr.page_command(page("git-commit", "git commit"), which, lambda: None) == "git"   # 查不到就照舊

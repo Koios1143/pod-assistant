@@ -1,0 +1,2 @@
+{"id": "g01", "query": "git 怎麼取消上一個 commit", "intent": "howto", "expect": "none", "note": "#322 前：tldr git-undo（git-extras，沒裝）直接提案 git undo；現在模型答 git reset --soft HEAD~1（12.9 秒）"}
+{"id": "g02", "query": "git 怎麼看某一行是誰改的", "intent": "howto", "expect": "none"}

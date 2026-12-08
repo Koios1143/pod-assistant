@@ -6,6 +6,7 @@
 
 import re
 import shutil
+import subprocess
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import datetime
@@ -192,12 +193,26 @@ def _make_slot(raw: str) -> Slot:
 # ---------------------------------------------------------------- 映射
 
 
-def page_command(page: Page, which: Callable[[str], str | None]) -> str | None:
-    """頁面對應的指令：頁名本身，或（git-commit 這類子指令頁）所有範例共同的第一個字。"""
+def git_subcommands() -> frozenset[str] | None:
+    """這台的 git 有的子指令（內建、PATH 上的 git-*、alias）；git 不在時是 None。"""
+    try:
+        out = subprocess.run(["git", "--list-cmds=main,others,alias"], capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return frozenset(out.split()) or None
+
+
+def page_command(
+    page: Page, which: Callable[[str], str | None], subcommands: Callable[[], frozenset[str] | None] = git_subcommands,
+) -> str | None:
+    """頁面對應的指令：頁名本身，或（git-commit 這類子指令頁）所有範例共同的第一個字。
+    git 的子指令頁要這台的 git 真的有那個子指令（#322：「git 怎麼取消上一個 commit」提案 git undo，那是 git-extras 的，沒裝）。"""
     if is_installed(page.name, which):
         return page.name
     firsts = {ex.command.split()[0] for ex in page.examples if ex.command.split()}
     if len(firsts) == 1 and (only := next(iter(firsts))) and is_installed(only, which):
+        if only == "git" and page.name.startswith("git-") and (subs := subcommands()) is not None and page.name[4:] not in subs:
+            return None
         return only
     return None
 
@@ -289,8 +304,9 @@ def import_tldr(
     page_ids = SlugPool()
     variadic = 0
     zh_pages = zh_unpaired = 0
+    subs = git_subcommands()  # 只查一次
     for page in pages:
-        command = page_command(page, which)
+        command = page_command(page, which, lambda: subs)
         if command is None:
             skipped_pages += 1
             continue
