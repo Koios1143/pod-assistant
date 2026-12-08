@@ -676,6 +676,8 @@ class RouterBrain:
             # 規則層：提醒（reminders.py）。照常走 command 的提案與確認
             recipe = RECIPE_ADAPTER.validate_python(reminders.recipe_dict(rem, at))
             reply.add("report", f"要在 {reminders.describe(rem.when, at)} 提醒你：{rem.message}。")
+            if rem.guessed:
+                reply.add("report", "你沒說幾點，Pod 先定這個時間；要別的時間就說「明天下午三點提醒我…」。")
             nxt, kind = await self._command(turn, reply, Task(recipe, q.text, q.context or {}, {})), "command"
         elif not isinstance(st, AwaitingSlot) and (parts := self._compound(q.text)):
             nxt, kind = await self._run_parts(turn, reply, parts, q)  # 要放在規則層之前：「音量調到 30 然後亮度調到 50」整句會被音量規則接走（#214）

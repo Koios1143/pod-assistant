@@ -14,7 +14,8 @@ from datetime import datetime, timedelta
 
 CN = {"零": 0, "〇": 0, "一": 1, "二": 2, "兩": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9, "十": 10}
 NUM = r"[0-9０-９]+|[零〇一二兩三四五六七八九十]+"
-TRIGGER = re.compile(r"(?:提醒我|提醒一下|叫我|記得提醒我|通知我)")
+# 「幫我記一下明天要繳電費」（#248：模型回「已記錄」，什麼都沒記）也是提醒
+TRIGGER = re.compile(r"(?:提醒我|提醒一下|叫我|記得提醒我|通知我|幫我記(?:一下|著|住)?|記一下|別忘了|不要忘記)")
 RELATIVE = re.compile(rf"(?P<n>{NUM}|半)\s*(?:個)?\s*(?P<unit>秒鐘?|分鐘?|小時|鐘頭)\s*(?:之)?後")
 ABSOLUTE = re.compile(
     rf"(?P<day>今天|明天|後天)?\s*(?P<part>早上|上午|中午|下午|傍晚|晚上)?\s*(?P<h>{NUM})\s*(?:點|時|:|：)\s*(?:(?P<m>{NUM})\s*分?|(?P<half>半))?"
@@ -37,10 +38,16 @@ def number(text: str) -> int | None:
     return CN[text] if len(text) == 1 else None
 
 
+# 只說了哪天、沒說幾點（「明天要繳電費」）：照時段給一個時間，提案時說是自己定的
+DAY_ONLY = re.compile(r"(?P<day>明天|後天)\s*(?P<part>早上|上午|中午|下午|傍晚|晚上)?")
+DEFAULT_HOUR = {None: 9, "早上": 9, "上午": 9, "中午": 12, "下午": 14, "傍晚": 18, "晚上": 20}
+
+
 @dataclass(frozen=True)
 class Reminder:
     when: datetime
     message: str
+    guessed: bool = False  # 時間是 Pod 依「明天」「明天晚上」定的
 
     def unit(self) -> str:
         return f"pod-remind-{self.when:%Y%m%d-%H%M%S}"
@@ -93,6 +100,10 @@ def parse(text: str, now: datetime) -> Reminder | None:
         if when <= now:
             return None
         return Reminder(when, _clean_message(text, [m.span(), trig.span()]))
+    if m := DAY_ONLY.search(text):
+        day = {"明天": 1, "後天": 2}[m["day"]]
+        when = (now + timedelta(days=day)).replace(hour=DEFAULT_HOUR[m["part"]], minute=0, second=0, microsecond=0)
+        return Reminder(when, _clean_message(text, [m.span(), trig.span()]), guessed=True)
     return None
 
 
