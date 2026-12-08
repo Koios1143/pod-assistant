@@ -644,3 +644,14 @@ async def test_the_top_wiki_hit_is_parsed_for_the_auto_read():
     assert top["page"] == "Btrfs" and agent._section_arg(top["section"]) == ""
     assert agent.TOP_WIKI_HIT.search("Arch Wiki 裡沒有找到相關的章節") is None
     assert agent._about(top, "什麼是 btrfs") and not agent._about(top, "葬送的芙莉蓮是什麼")
+
+
+async def test_numbers_about_this_machine_must_come_from_what_the_model_saw():
+    """2026-12-08 #215：local 路線零工具呼叫，卻寫出「電池 82%、CPU 48°C」。"""
+    say = (fb.Segment(tag="report", text="電池 82%，健康度 68%。"), fb.Segment(tag="report", text="CPU 48°C，偏熱。"))
+    out = agent.drop_ungrounded_numbers(fb.Advice(kind="answer", say=say), "電池 BAT1：100%\n健康度：設計值的 68%")
+    assert [s.text for s in out.say] == ["健康度 68%。", "偏熱。"]
+    none = agent.drop_ungrounded_numbers(fb.Advice(kind="answer", say=(fb.Segment(tag="report", text="CPU 48°C。"),)), "")
+    assert "沒有查到" in none.say[0].text
+    ok = fb.Advice(kind="answer", say=(fb.Segment(tag="report", text="負載 2.22，記憶體 31.1 GB。"),))
+    assert agent.drop_ungrounded_numbers(ok, "load 2.22 2.39\n共 31.1 GB") == ok
