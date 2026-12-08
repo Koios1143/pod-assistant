@@ -53,11 +53,13 @@ PanelWindow {
     function reset() { px = -1; py = -1; pw = defaultW(); ph = defaultH(); }
     onVisibleChanged: if (visible) place()
 
+    // Full screen and transparent; only the card takes input (mask). Moving or resizing the card moves an item inside a
+    // window that never moves, like the Pod's own window. Before (#272), the card was its own small layer window and a
+    // drag changed its margins on every mouse event: Hyprland re-placed the window each time and the card lagged and
+    // jittered (user, 2026-12-08: 「額外開啟的介面在拖拉上很不順暢」).
     color: "transparent"
-    anchors { top: true; left: true }
-    margins { left: px; top: py }
-    implicitWidth: pw
-    implicitHeight: ph
+    anchors { top: true; left: true; right: true; bottom: true }
+    mask: Region { item: frame }
     exclusionMode: ExclusionMode.Ignore
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: takesKeys ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
@@ -65,7 +67,8 @@ PanelWindow {
 
     Rectangle {
         id: frame
-        anchors.fill: parent
+        x: root.px; y: root.py
+        width: root.pw; height: root.ph
         // Quieter while the user is elsewhere: readable, not shouting.
         opacity: root.presence * (root.focused || hover.hovered ? 1 : 0.94)
         Behavior on opacity { NumberAnimation { duration: 150 } }
@@ -106,9 +109,9 @@ PanelWindow {
                 cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
                 property point start
                 property point origin
-                onPressed: mouse => { start = mapToGlobal(mouse.x, mouse.y); origin = Qt.point(root.px, root.py); }
+                onPressed: mouse => { start = mapToItem(null, mouse.x, mouse.y); origin = Qt.point(root.px, root.py); }
                 onPositionChanged: mouse => {
-                    const p = mapToGlobal(mouse.x, mouse.y);
+                    const p = mapToItem(null, mouse.x, mouse.y);
                     root.px = origin.x + p.x - start.x; root.py = origin.y + p.y - start.y;
                     root.place();
                 }
@@ -263,9 +266,9 @@ PanelWindow {
                 cursorShape: Qt.SizeFDiagCursor
                 property point start
                 property size origin
-                onPressed: mouse => { start = mapToGlobal(mouse.x, mouse.y); origin = Qt.size(root.pw, root.ph); }
+                onPressed: mouse => { start = mapToItem(null, mouse.x, mouse.y); origin = Qt.size(root.pw, root.ph); }
                 onPositionChanged: mouse => {
-                    const p = mapToGlobal(mouse.x, mouse.y);
+                    const p = mapToItem(null, mouse.x, mouse.y);
                     root.pw = Math.max(360, Math.min(root.screen.width - root.px, origin.width + p.x - start.x));
                     root.ph = Math.max(220, Math.min(root.screen.height - root.py, origin.height + p.y - start.y));
                 }
