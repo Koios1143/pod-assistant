@@ -687,8 +687,10 @@ def test_no_labelled_chat_sentence_is_taken_as_realtime():
 def test_the_model_is_told_the_current_time():
     # #126：「早安」回「系統時間是 06:42」（其實 05:34）
     from datetime import datetime
-    msgs = fb.messages(fb.INSTRUCT, "早安", {}, [], now=datetime(2026, 12, 8, 5, 34))
+    msgs = fb.messages(fb.INSTRUCT, "明天下午我有空嗎", {}, [], now=datetime(2026, 12, 8, 5, 34))
     assert "現在：2026 年 12 月 8 日（星期二）05:34" in msgs[-1]["content"]  # 前面有「（背景…）」
+    # #260：短短的招呼不附時間（附了，4B 就只報時間）；模型自己編的時間由 without_chat_clock 拿掉
+    assert "現在：" not in fb.messages(fb.INSTRUCT, "早安", {}, [], now=datetime(2026, 12, 8, 5, 34))[-1]["content"]
 
 
 def test_claims_of_done_work_are_dropped_from_tool_answers():
@@ -835,3 +837,24 @@ def test_an_offer_starting_with_please_confirm_is_dropped():
     from pod_assistant.fallback import Advice, Segment, without_trailing_offer
     say = (Segment(tag="report", text="查不到序號。"), Segment(tag="query", text="請確認是否需要我協助查詢其他硬體資訊？"))
     assert without_trailing_offer(Advice("answer", say)).say == say[:1]
+
+
+def test_a_chat_reply_that_only_tells_the_time_is_asked_again():
+    from pod_assistant.fallback import Advice, Segment, _retry_chat, CLOCK_NOTE
+    clock = Advice("chat", (Segment(tag="report", text="時間是 2026 年 12 月 8 日，星期二，19:08。"),))
+    asked = []
+    better = Advice("chat", (Segment(tag="report", text="辛苦了，今天還順利嗎？"),))
+    out = _retry_chat(clock, False, lambda note: asked.append(note) or better)
+    assert asked == [CLOCK_NOTE] and out == better
+
+
+def test_chat_saying_the_system_is_still_running_is_a_claim():
+    from pod_assistant.fallback import CHAT_CLAIM
+    assert CHAT_CLAIM.search("夜已深，螢幕已暗，系統仍運行中。") and CHAT_CLAIM.search("晚餐時間到，機器人已準備就緒。")
+    assert not CHAT_CLAIM.search("晚安，好好休息。")
+
+
+def test_a_purpose_fragment_left_after_cutting_the_clock_is_dropped():
+    from pod_assistant.fallback import Advice, Segment, without_chat_clock
+    a = Advice("chat", (Segment(tag="report", text="現在是 19:08，以確保有足夠時間抵達並安坐。"), Segment(tag="query", text="想吃什麼？")))
+    assert [s.text for s in without_chat_clock(a).say] == ["想吃什麼？"]
