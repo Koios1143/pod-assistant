@@ -181,3 +181,69 @@ def test_a_bare_format_name_is_not_a_file_name(tmp_path):
     (tmp_path / "backup.tar.gz").write_text("")
     ok, _ = accept(slots, {"targz_file": "backup.tar.gz"}, tmp_path, ["解壓縮 backup.tar.gz"])
     assert ok == {"targz_file": "backup.tar.gz"}
+
+
+@pytest.mark.asyncio
+async def test_a_new_request_while_waiting_for_a_free_text_value(tmp_path):
+    """2026-12-08 #201：wifi-diagnose 問「是哪一個 WiFi？」，下一句「螢幕一直閃」被當成 SSID。
+    沒有格式可驗的值：這句話單獨就直接對到別的 recipe 時，放下問題、當成新的要求。"""
+    from test_brain import ALL, DIRECT, FakeExecutor, Harness, say_of, texts
+    ask = """schema = 1
+id = "demo-wifi"
+kind = "command"
+title = "wifi 診斷"
+summary = "wifi"
+trust = "curated"
+[source]
+type = "manual"
+[match]
+examples = ["wifi 連不上"]
+keywords = ["wifi"]
+[slots.ssid]
+type = "string"
+required = true
+ask = "是哪一個 WiFi？"
+[run]
+argv = ["nmcli", "{ssid}"]
+[risk]
+level = "read"
+"""
+    h = Harness(tmp_path, FakeExecutor({"statuser": "ok\\n"}), DIRECT, texts=[*ALL, ask])
+    asked = say_of(await h.query("wifi 連不上"))
+    assert texts(asked)[-1] == "query:是哪一個 WiFi？"
+    again = say_of(await h.query("看一下狀態"))
+    assert any("放下那個問題" in t for t in texts(again)) and texts(again)[-1].startswith("report:ok")
+
+
+@pytest.mark.asyncio
+async def test_a_complaint_while_waiting_for_a_free_text_value_is_a_new_request(tmp_path):
+    """#201：「螢幕一直閃」沒有對應的 recipe（NoMatch），但「一直」「閃」不會是 WiFi 名稱。"""
+    from test_brain import DIRECT, FakeExecutor, Harness, say_of, texts
+    ask = """schema = 1
+id = "demo-wifi"
+kind = "command"
+title = "wifi 診斷"
+summary = "wifi"
+trust = "curated"
+[source]
+type = "manual"
+[match]
+examples = ["wifi 連不上"]
+keywords = ["wifi"]
+[slots.ssid]
+type = "string"
+required = true
+ask = "是哪一個 WiFi？"
+[run]
+argv = ["nmcli", "{ssid}"]
+[risk]
+level = "read"
+"""
+    h = Harness(tmp_path, FakeExecutor(), DIRECT, texts=[ask])
+    await h.query("wifi 連不上")
+    again = say_of(await h.query("螢幕一直閃"))
+    assert any("放下那個問題" in t for t in texts(again))
+    h2 = Harness(tmp_path / "b", FakeExecutor(), DIRECT, texts=[ask])
+    await h2.query("wifi 連不上")
+    named = say_of(await h2.query("csie-5G"))
+    assert not any("放下那個問題" in t for t in texts(named))

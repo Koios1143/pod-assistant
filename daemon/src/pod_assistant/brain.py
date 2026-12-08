@@ -52,6 +52,7 @@ from .recipe import (
     RuleStep,
     RunStep,
     Slot,
+    StringSlot,
 )
 from .recipe import Say as RecipeSay
 from .router import Clarify, Decision, Direct, NoMatch, Ranked, Recall, Thresholds, decide, rrf
@@ -324,6 +325,8 @@ def _offer_note(turn: str, state: TaskState, explain: Explain | None, commands: 
 
 
 COPY = Option(id="copy", label="複製")
+# 描述問題或提出要求的詞：幾乎不會出現在 WiFi 名稱、帳號、檔名這類值裡（#201：「螢幕一直閃」被當成 SSID）
+REQUEST_WORDS = re.compile(r"幫我|怎麼|為什麼|一直|不能|無法|不見|壞了|卡住|好慢|變慢|沒反應|沒聲音|閃|連不上|打不開")
 CONFIRM_QUESTION = "確定執行嗎？"
 NEW_WARNINGS_SINCE_PROPOSAL = "提案之後檢查的結果變了，多了新的警告，請再確認一次。"
 COMMAND_CHANGED_SINCE_PROPOSAL = "提案之後要執行的指令變了，請看過現在的指令再確認一次。"
@@ -897,9 +900,27 @@ class RouterBrain:
         # 問句不是參數的值（2026-12-08 #97：tldr 的 gs 問「output.pdf」，接著的「1 美元等於幾台幣」被當成檔名吃掉）
         if SLOT_QUESTION.search(text.strip()) and not (isinstance(slot, EnumSlot) and slot.choices and text.strip() in slot.choices):
             return False
+        # 沒有固定格式可驗的值（沒有 pattern 的字串、選項要執行時才查的 enum）：這句話單獨就直接對到另一份 recipe 時是新的要求
+        # （#201：wifi-diagnose 問「是哪一個 WiFi？」，下一句「螢幕一直閃」被當成 SSID，回「掃描結果中沒有『螢幕一直閃』」）
+        if self._free_value(slot) and (REQUEST_WORDS.search(text) or self._routes_elsewhere(text, st.task.recipe.id)):
+            return False
         if not isinstance(parse_value(slot, text, base_dir(st.task.context)), Invalid):
             return True
         return could_be_answer(slot, text, base_dir(st.task.context))
+
+    @staticmethod
+    def _free_value(slot: Slot) -> bool:
+        return (isinstance(slot, StringSlot) and not slot.pattern) or (isinstance(slot, EnumSlot) and not slot.choices)
+
+    def _routes_elsewhere(self, text: str, current: str) -> bool:
+        if len(text.strip()) < 4:
+            return False
+        fts = self.index.search(text, self.th.recall_k, self.th.prior)
+        sem = self.semantic.search(text, self.th.recall_k) if self.semantic else None
+        if sem is not None:
+            sem = [(i, s) for i, s in sem if i in self.recipes]
+        stage1 = decide(Recall(fts, sem), self.th)
+        return isinstance(stage1, Direct) and stage1.recipe_id != current
 
     async def _fill(self, turn: str, reply: Reply, st: AwaitingSlot, text: str) -> TaskState:
         if text.strip().lower() in CANCEL_WORDS:
