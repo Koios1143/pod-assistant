@@ -300,9 +300,15 @@ def wants_clip(query: str) -> tuple[str, str] | None:
 WHAT_IS = re.compile(r"^(?:請問)?\s*(?:什麼是|何謂)\s*(?P<a>[A-Za-z][A-Za-z0-9 .+_-]{1,30}?)\s*[？?]?$|^(?:請問)?\s*(?P<b>[A-Za-z][A-Za-z0-9 .+_-]{1,30}?)\s*是(?:什麼|啥)(?:東西)?[？?]?$")
 
 
+# 中文名詞的「什麼是梯度下降」：Arch Wiki 不會有，直接查維基百科的導言（#292）
+WHAT_IS_CJK = re.compile(r"^(?:請問)?\s*(?:什麼是|何謂)\s*(?P<a>[^\s，,。？?]{2,16}?)\s*[？?]?$|^(?:請問)?\s*(?P<b>[^\s，,。？?]{2,16}?)\s*是(?:什麼|啥)(?:東西)?[？?]?$")
+
+
 def wants_wiki_lead(query: str) -> tuple[str, str] | None:
     if (m := WHAT_IS.match(query.strip())):
         return "read_section", json.dumps({"page": (m["a"] or m["b"]).strip(), "section": ""}, ensure_ascii=False)
+    if (m := WHAT_IS_CJK.match(query.strip())) and not re.search(r"這|那|我的|這台|你", m["a"] or m["b"]):
+        return "wikipedia_summary", json.dumps({"topic": (m["a"] or m["b"]).strip()}, ensure_ascii=False)
     return None
 
 
@@ -371,7 +377,7 @@ def drop_ungrounded_numbers(advice: Advice, evidence: str) -> Advice:
 
 def _found_nothing(trace: Sequence["ToolCall"]) -> bool:
     """沒有讀到任何內容：沒成功讀過 Wiki 章節、沒查過網路、沒讀過網頁、沒讀過 tldr（只做了搜尋清單或什麼都沒查）。"""
-    return not any(c.ok and c.name in ("read_section", "tldr", "weather", "exchange_rate", "tw_stock", "plot_function", "wiki_image", "page_screenshot", "explain_clip", *WEB_TOOLS) for c in trace)
+    return not any(c.ok and c.name in ("read_section", "tldr", "weather", "exchange_rate", "tw_stock", "plot_function", "wiki_image", "page_screenshot", "explain_clip", "wikipedia_summary", *WEB_TOOLS) for c in trace)
 
 
 # 問人、出處、時間的事實（作者、誰開發的、哪家公司、什麼時候發布）：Arch Wiki 幾乎不寫，讀了 Wiki 也要查網路
@@ -772,6 +778,12 @@ class Agent:
             if result.ask:
                 return Advice(kind="answer", say=(Segment(tag="query", text=result.ask),), latency_ms=(self.clock() - start) * 1000,
                               model=self.spec.name, route=route, tools=tuple(trace), needs=True)
+            if name == "read_section" and not result.ok and "wikipedia_summary" in self.toolbox.tools:
+                # Arch Wiki 沒有那一頁（「KL-Divergence 是什麼」）：改查維基百科的導言
+                name, args = "wikipedia_summary", json.dumps({"topic": json.loads(args)["page"]}, ensure_ascii=False)
+                t0 = self.clock()
+                result = await self._call(name, args, asked)
+                trace.append(ToolCall(name, args[:200], len(result.text), (self.clock() - t0) * 1000, result.ok))
             call = {"id": f"auto_{name}", "type": "function", "function": {"name": name, "arguments": args}}
             msgs += [{"role": "assistant", "content": "", "tool_calls": [call]},
                      {"role": "tool", "tool_call_id": f"auto_{name}", "content": _data(name, result.text)}]

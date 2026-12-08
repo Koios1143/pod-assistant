@@ -818,3 +818,10 @@ async def test_what_is_questions_read_the_wiki_page_lead_first():
     assert json.loads(agent.wants_wiki_lead("什麼是 systemd")[1]) == {"page": "systemd", "section": ""}
     assert json.loads(agent.wants_wiki_lead("btrfs 是什麼")[1]) == {"page": "btrfs", "section": ""}
     assert agent.wants_wiki_lead("什麼是快照") is None and agent.wants_wiki_lead("systemd 怎麼用") is None
+
+
+async def test_chinese_what_is_questions_read_wikipedia_first():
+    """#292：「什麼是梯度下降」走 web_search 9.5 秒；英文名詞先 Arch Wiki，沒有再維基百科。"""
+    assert json.loads(agent.wants_wiki_lead("什麼是梯度下降")[1]) == {"topic": "梯度下降"}
+    assert agent.wants_wiki_lead("量子糾纏是什麼")[0] == "wikipedia_summary"
+    assert agent.wants_wiki_lead("這個是什麼") is None and agent.wants_wiki_lead("我的 IP 是什麼") is None
