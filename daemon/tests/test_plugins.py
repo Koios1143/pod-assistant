@@ -364,3 +364,12 @@ def test_explain_clips_pick_a_template_or_say_there_is_none(capsys, monkeypatch)
     monkeypatch.setattr(clip, "manim_path", lambda: None)
     clip.main(["clip.py", "泡泡排序怎麼運作"])
     assert "還沒有裝 manim" in json.loads(capsys.readouterr().out)["text"]
+
+
+def test_exchange_rate_reads_the_amount_the_user_asked_about():
+    """#274：「10 萬日幣換台幣多少」要直接算好（模型會乘錯）；「三千美金」也算。"""
+    fx = _load(lint.find_repo_root() / "plugins" / "exchange-rate" / "fx.py")
+    assert fx.amount("10 萬日幣換台幣多少") == 100000
+    assert fx.amount("三千美金是多少台幣") == 3000
+    assert fx.amount("日幣匯率走勢") is None
+    assert fx.currencies("比特幣現在多少") == ["btc"]
