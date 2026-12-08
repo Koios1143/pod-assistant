@@ -34,8 +34,13 @@ PanelWindow {
     property real tall: 440
     property real presence: 1            // the owner's translucency while the user works elsewhere
     readonly property bool focused: frame.Window.active
-    readonly property bool hovered: visible && hover.hovered   // the pointer is on the card (shell: still on Pod, #313)
+    // A card that does not take keys itself (a chart, a picture, the weather) still takes the keyboard when the pointer is on it
+    // (Hyprland's focus follows the mouse, #313) and hands every key to the box.
+    signal strayKey(var event)
+    signal strayText(string text)
+    signal strayPreedit(string text)
     signal dismissed()
+    signal linkActivated(string link)      // a link in the rich text body (the log's 「▸ 再看一次」, #314)
 
     // Position and size in screen px, kept for this summon only like the Pod's spots (§4.7).
     property real px: -1
@@ -64,7 +69,7 @@ PanelWindow {
     mask: Region { item: frame }
     exclusionMode: ExclusionMode.Ignore
     WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: takesKeys ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
     WlrLayershell.namespace: "pod-assistant-panel"
 
     Rectangle {
@@ -95,7 +100,8 @@ PanelWindow {
                 Rectangle { width: 2; height: 12; color: Theme.accent; x: parent.atRight ? 10 : 0 }
             }
         }
-        focus: true
+        focus: root.takesKeys
+        KeySink { enabled: !root.takesKeys; focus: !root.takesKeys; onKey: event => root.strayKey(event); onTyped: t => root.strayText(t); onComposing: t => root.strayPreedit(t) }
         Keys.onEscapePressed: root.dismissed()
         Keys.onPressed: event => {
             if (root.editable && (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && (event.modifiers & Qt.ControlModifier)) {
@@ -241,6 +247,8 @@ PanelWindow {
                 color: Theme.ink; selectionColor: Theme.accent; selectedTextColor: Theme.bg
                 font.family: Theme.face; font.pixelSize: 16
                 text: root.body
+                onLinkActivated: link => root.linkActivated(link)
+                HoverHandler { cursorShape: text.hoveredLink ? Qt.PointingHandCursor : Qt.IBeamCursor }
                 Keys.onEscapePressed: root.dismissed()
             }
             TextEdit {

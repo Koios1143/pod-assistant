@@ -11,3 +11,4 @@ PodPanel 1.0 PodPanel.qml
 PodChart 1.0 PodChart.qml
 WeatherIcon 1.0 WeatherIcon.qml
 PodWeather 1.0 PodWeather.qml
+KeySink 1.0 KeySink.qml
