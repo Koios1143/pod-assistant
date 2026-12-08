@@ -1,0 +1,43 @@
+schema  = 1
+id      = "network/activity"
+kind    = "command"
+title   = "現在的流量與哪些程式有連線"
+summary = "量一秒內各網卡的上傳／下載速度，列出有連線的程式與連線數（只看得到自己帳號的程式）"
+tags    = ["network", "traffic", "status"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "哪個程式在用網路",
+  "現在網速多少",
+  "誰在偷跑流量",
+  "現在下載多快",
+  "which program is using the network",
+]
+keywords = ["流量", "網速", "連線", "上傳", "下載速度", "ss"]
+negative = ["網路好慢", "wifi 訊號強嗎", "誰在用 8080 port"]
+
+[requires]
+cmd = ["ss", "awk"]
+pkg = ["iproute2", "gawk"]
+
+# /proc/net/dev 的累計位元組，隔一秒讀兩次相減；lo 與虛擬網卡（docker、veth、br-）不算
+[run]
+shell = '''snap() { awk 'NR>2 {gsub(/:/, " "); if ($1 !~ /^(lo|docker|veth|br-|virbr|tailscale)/) print $1, $2, $10}' /proc/net/dev; }; a=$(snap); sleep 1; b=$(snap); echo "這一秒的流量："; printf '%s\n%s\n' "$a" "$b" | awk '{if ($1 in rx) {d=$2-rx[$1]; u=$3-tx[$1]; printf "  %s：下載 %s／秒、上傳 %s／秒\n", $1, h(d), h(u)} else {rx[$1]=$2; tx[$1]=$3}} function h(x) {return x>=1048576 ? sprintf("%.1f MB", x/1048576) : x>=1024 ? sprintf("%.0f KB", x/1024) : x " B"}'; c=$(ss -tunpH state established 2>/dev/null | awk '$5 !~ /^(127\.|\[::1\]|\[::ffff:127\.)/ && match($0, /users:\(\("[^"]+"/) {print substr($0, RSTART+9, RLENGTH-10)}' | sort | uniq -c | sort -rn); if [ -n "$c" ]; then echo "連到外面的程式（連線數）："; printf '%s\n' "$c" | head -8 | awk '{printf "  %s：%d 條\n", $2, $1}'; else echo "沒有看得到的連線（別的帳號、系統服務的連線要 root 才看得到）"; fi; echo "（這是現在用了多少，不是網路最快能多快；要測最高速度得連到測速網站）"'''
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+網卡的累計收發量在 /proc/net/dev，隔一秒讀兩次就是這一秒的速度；這是「現在用了多少」，不是網路最快能多快（那要用測速網站或 speedtest 實際下載一次）。
+ss -tunp 列出 TCP／UDP 連線與所屬的程式；一般帳號只看得到自己的程式，系統服務的要 sudo ss -tunp。
+瀏覽器的連線數多是正常的（每個分頁、每個網站都會開好幾條）。"""
+alternatives = [
+  { tool = "nethogs", when = "想即時看每個程式的速度（要 root、要另外安裝）" },
+  { tool = "ss -tunp", when = "想看每條連線連到哪裡" },
+]
+see_also = ["man:ss(8)", "archwiki:Network configuration"]
