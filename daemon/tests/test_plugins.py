@@ -399,3 +399,12 @@ def test_wiki_image_topic_drops_the_polite_question(monkeypatch, capsys):
     monkeypatch.setattr(images, "get_json", fake)
     images.wiki("水蓮長怎樣，可以給我看一下圖片嗎")
     assert asked and asked[0].split("/summary/")[1].startswith("%E6%B0%B4%E8%93%AE?")  # 「水蓮」
+
+
+def test_weather_speaks_chinese_city_and_condition_names():
+    """#300：「Taipei 現在小雨」「新竹現在Patchy rain nearby」。"""
+    weather = _load(lint.find_repo_root() / "plugins" / "weather" / "weather.py")
+    assert weather.ZH_CITY["taipei"] == "台北"
+    assert weather.desc({"weatherDesc": [{"value": "Patchy rain nearby"}]}) == "附近有零星降雨"
+    assert weather.desc({"lang_zh-tw": [{"value": "毛毛細雨"}], "weatherDesc": [{"value": "Light drizzle"}]}) == "毛毛細雨"
+    assert weather.desc({"weatherDesc": [{"value": "Blowing sand"}]}) == "Blowing sand"  # 不認得的照原文
