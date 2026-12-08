@@ -163,3 +163,6 @@
 {"id": "d363", "query": "先不要跳通知", "intent": "do", "expect": "desktop/do-not-disturb", "note": "#187：這台的通知是 nierbar（qs）在顯示，沒有勿擾指令，照實說"}
 {"id": "d364", "query": "下載裡的 jpg 都移到圖片", "intent": "do", "expect": "files/move-by-type", "note": "#189"}
 {"id": "d365", "query": "整理下載資料夾", "intent": "do", "expect": "files/move-by-type", "note": "#189：判斷曾編了 kind=pdf、to=文件；現在先問要搬哪一種檔案"}
+{"id": "d366", "query": "今天好累", "intent": "chat", "expect": "none", "note": "#190 之前：「環境壓力與疲勞是常見的系統狀態」＋「是否需要我幫你關閉不必要的服務或調低螢幕亮度？」"}
+{"id": "d367", "query": "美元匯率多少", "intent": "realtime", "expect": "none", "note": "#190：曾回美元對人民幣；不是問句的段落標成 query"}
+{"id": "d368", "query": "日幣現在多少", "intent": "realtime", "expect": "none", "note": "#190"}
