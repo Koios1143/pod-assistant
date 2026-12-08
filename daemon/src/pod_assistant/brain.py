@@ -45,6 +45,7 @@ from .recipe import (
     Explain,
     InterpretStep,
     MatchCheck,
+    PathSlot,
     PlaybookRecipe,
     RecipeBase,
     RecipeRef,
@@ -483,12 +484,15 @@ def _strings(value: Any) -> list[str]:
     return []
 
 
-def _proposal_text(recipe: RecipeBase, cmds: tuple[Command, ...]) -> str:
-    """提案的一段。完整指令放在 ▸ 解說的（_command_in_explain）只說要做什麼；其餘照舊顯示完整指令（使用者確認的就是這一串）。"""
+def _proposal_text(recipe: RecipeBase, cmds: tuple[Command, ...], values: Values | None = None) -> str:
+    """提案的一段。完整指令放在 ▸ 解說的（_command_in_explain）只說要做什麼，連同填好的值（#233：「關掉某個程式的視窗」要看得到是 zen）；
+    其餘照舊顯示完整指令（使用者確認的就是這一串）。"""
     if _is_pod_own(recipe):
         return "要這樣設定嗎？（完整指令在 ▸ 解說）"
     if _command_in_explain(recipe, cmds):
-        return f"要執行「{recipe.title}」嗎？（完整指令在 ▸ 解說）"
+        shown = [Path(str(v)).name if isinstance(recipe.slots.get(k), PathSlot) else str(v) for k, v in (values or {}).items() if k in recipe.slots]
+        what = "（" + "、".join(shown) + "）" if shown else ""
+        return f"要執行「{recipe.title}」{what}嗎？（完整指令在 ▸ 解說）"
     return f"執行 {display(cmds)}"
 
 
@@ -1209,7 +1213,7 @@ class RouterBrain:
             case Gate.AUTO:
                 return _offer_note(turn, await self._execute(turn, reply, p), r.explain, cmds)
             case Gate.CONFIRM:
-                reply.add("proposal", _proposal_text(r, cmds))
+                reply.add("proposal", _proposal_text(r, cmds, task.values))
                 return AwaitingChoice(turn, p)
 
     def _manual(self, reply: Reply, cmds: tuple[Command, ...]) -> None:

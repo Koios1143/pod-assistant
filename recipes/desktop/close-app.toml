@@ -1,0 +1,65 @@
+schema  = 1
+id      = "desktop/close-app"
+kind    = "command"
+title   = "關掉某個程式的視窗"
+summary = "把某個程式開著的視窗都關掉，和按視窗的 ✕ 一樣（程式會問要不要存檔）；不強制結束"
+tags    = ["hyprland", "window", "app"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+# 2026-12-08 #232：「幫我把 zen 關掉」交給模型，模型不知道 zen 是瀏覽器，講 Hyprland 的 zen 模式；另一次「zen 好慢」提案 pkill zen-bin
+[match]
+examples = ["幫我把 zen 關掉", "關掉 discord", "把 kitty 視窗都關了", "結束 vscode", "close discord"]
+keywords = ["關掉", "關閉", "結束", "視窗", "程式"]
+negative = ["關掉藍牙", "關掉 wifi"]
+
+[slots.app]
+type     = "string"
+required = true
+ask      = "要關掉哪個程式？（英文名稱，例如 discord、kitty）"
+pattern  = "[A-Za-z0-9][A-Za-z0-9 ._+-]*"
+pattern_hint = "程式的英文名稱"
+
+[requires]
+cmd = ["hyprctl", "python3"]
+pkg = ["hyprland", "python"]
+
+[run]
+argv = ["python3", "-c", '''
+import json, re, subprocess, sys
+want = sys.argv[1].strip().lower()
+clients = json.loads(subprocess.run(["hyprctl", "clients", "-j"], capture_output=True, text=True).stdout or "[]")
+def hit(c):
+    names = {c.get("class", "").lower(), c.get("initialClass", "").lower()}
+    return want in names or any(want in n.split(".")[-1] for n in names if n)
+wins = [c for c in clients if hit(c)]
+if not wins:
+    open_now = sorted({c.get("class") for c in clients if c.get("class")})
+    print("沒有開著叫「%s」的視窗。現在開著的：%s" % (sys.argv[1], "、".join(open_now) or "（沒有）"))
+    sys.exit(0)
+cls = wins[0]["class"]
+if not re.fullmatch(r"[A-Za-z0-9._+-]+", cls):
+    print("這個程式的名稱有特殊字元，Pod 不關：%s" % cls)
+    sys.exit(0)
+r = subprocess.run(["hyprctl", "dispatch", "hl.dsp.window.close({ window = 'class:^%s$' })" % re.escape(cls)], capture_output=True, text=True)
+n = len(wins)
+for _ in range(n - 1):  # 一次關一個；同一個程式開了好幾個視窗就重複
+    subprocess.run(["hyprctl", "dispatch", "hl.dsp.window.close({ window = 'class:^%s$' })" % re.escape(cls)], capture_output=True, text=True)
+print("已經請 %s 關掉 %d 個視窗（有沒存的東西，它會先問）。" % (cls, n) if r.returncode == 0 and "ok" in r.stdout else "沒關成：%s" % (r.stdout + r.stderr).strip())
+''', "{app}"]
+
+[risk]
+level   = "write"
+confirm = "always"   # 關掉使用者的程式：先問一次
+
+[explain]
+concept = """
+Hyprland 的 window.close 和按視窗右上角的 ✕（或 Super + C）一樣：請程式自己關，有沒存的檔案時程式會跳出詢問。
+它不是 kill——程式沒回應時不會被強制結束；真的卡死要強制結束，才用 kill（會丟掉沒存的東西）。"""
+alternatives = [
+  { tool = "hyprctl clients", when = "看現在開著哪些視窗、它們的 class" },
+  { tool = "pkill 程式名", when = "程式卡死、按 ✕ 沒反應時才用（沒存的東西會不見）" },
+]
+see_also = ["archwiki:Hyprland"]

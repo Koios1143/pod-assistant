@@ -944,3 +944,15 @@ async def test_each_part_of_a_compound_request_runs_its_recipe(tmp_path):
     h.brain._direct_target = lambda text: "demo-status" if "狀態" in text else ("demo-answer" if "說明" in text else None)
     assert h.brain._compound("看狀態然後看說明") == ["看狀態", "看說明"]
     assert h.brain._compound("看狀態然後看別的") is None  # 有一段對不到就不拆
+
+
+async def test_a_summarized_proposal_still_names_what_it_will_act_on():
+    from pod_assistant.brain import _proposal_text
+    from pod_assistant.recipe import RECIPE_ADAPTER
+    import tomllib
+    from pathlib import Path as P
+    root = P(__file__).resolve().parents[2]
+    close = RECIPE_ADAPTER.validate_python(tomllib.loads((root / "recipes/desktop/close-app.toml").read_text()))
+    assert _proposal_text(close, (), {"app": "zen"}) == "要執行「關掉某個程式的視窗」（zen）嗎？（完整指令在 ▸ 解說）"
+    pdf = RECIPE_ADAPTER.validate_python(tomllib.loads((root / "recipes/convert/pdf-to-images.toml").read_text()))
+    assert "a.pdf、png、150" in _proposal_text(pdf, (), {"file": "/x/y/a.pdf", "format": "png", "dpi": 150})
