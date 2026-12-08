@@ -1,0 +1,6 @@
+{"query": "wifi 一直斷線", "expect": "wifi-drops 問是哪一個 WiFi（3.2 秒）"}
+{"query": "我的硬碟還剩多少", "expect": "放下前一個問題、df（好）"}
+{"query": "怎麼把螢幕錄下來", "expect": "screen-record：Wayland 用 wf-recorder（#279；原本模型提 ffmpeg x11grab）"}
+{"query": "幫我把這張圖轉成 jpg", "expect": "clipboard-image-to-jpg 提案"}
+{"query": "Hyprland 的設定檔在哪", "expect": "hyprland.lua 與 bind 寫法（好）"}
+{"query": "推薦我一部電影", "expect": "閒聊；模型說《小丑》輕鬆幽默（不對，模型品質）"}

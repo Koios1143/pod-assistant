@@ -1,0 +1,39 @@
+schema  = 1
+id      = "screen-record"
+kind    = "answer"
+title   = "怎麼錄螢幕（Wayland／Hyprland）"
+summary = "這台是 Wayland（Hyprland），用 wf-recorder 錄；slurp 選範圍；Ctrl+C 停止。要剪輯、加麥克風用 OBS"
+tags    = ["screen", "record", "video", "wayland"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "怎麼把螢幕錄下來",
+  "我要錄螢幕",
+  "怎麼錄製畫面",
+  "錄一段螢幕的影片要用什麼",
+  "螢幕錄影的指令",
+]
+keywords = ["錄螢幕", "螢幕錄影", "錄製畫面", "錄影", "wf-recorder"]
+negative = ["怎麼截圖", "把影片轉成 gif"]
+
+# 2026-12-08 #279：模型提案 ffmpeg -f x11grab（X11 的做法，在 Hyprland 上錄不到）
+# Pod 不代為開始錄影：錄影要有看得見的指示（支柱 3），錄影 plugin 要不要做還在等使用者決定。這裡只教怎麼做
+[answer]
+say = [
+  { tag = "report", text = "這台是 Wayland（Hyprland），用 wf-recorder 錄：在終端機打 wf-recorder -f ~/Videos/錄影.mp4，按 Ctrl+C 停止。" },
+  { tag = "report", text = "只錄一塊區域：wf-recorder -g \"$(slurp)\" -f ~/Videos/錄影.mp4（先用滑鼠框選）；要剪輯、加麥克風或直播用 OBS（也有裝）。" },
+]
+
+[explain]
+concept = """
+X11 的 ffmpeg -f x11grab 在 Wayland 上錄不到畫面；Wayland 要透過合成器（Hyprland）提供的介面，wf-recorder 就是用這個。
+常用參數：-g 範圍（配 slurp 框選）、-a 同時錄系統聲音、-o 指定螢幕（多螢幕時，名稱看 hyprctl monitors）。
+錄好的影片要轉成 GIF 可以跟 Pod 說「把影片轉成 gif」。"""
+alternatives = [
+  { tool = "obs", when = "要剪輯、疊字幕、錄麥克風或直播" },
+  { tool = "wf-recorder -a -f ~/Videos/錄影.mp4", when = "連系統聲音一起錄" },
+]
