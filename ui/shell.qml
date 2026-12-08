@@ -366,15 +366,15 @@ Scope {
     property var chart: null
     property string chartKind: "chart"
     function panelTitle(f) {
-        return f.kind === "image" || f.kind === "video" ? (f.caption || "圖片") : f.kind === "weather" ? f.place + "　天氣" : f.title;
+        return f.kind === "image" || f.kind === "video" ? (f.caption || "圖片") : f.kind === "weather" ? f.place + "　天氣" : f.kind === "visual" ? f.block.title : f.title;
     }
     function openChart(content, again) {
         let next = null;
         try { next = JSON.parse(content); } catch (e) { next = null; }
         if (next && !again) logAdd({ who: "panel", content: content, title: panelTitle(next) });
         // A picture and a chart want different card sizes: switching kinds starts from the default size again.
-        const kindOf = f => f.kind === "image" || f.kind === "video" ? "image" : f.kind === "weather" ? "weather" : "chart";
-        if (next && chartKind !== kindOf(next)) { chartKind = kindOf(next); chartPanel.tall = chartKind === "image" ? 400 : chartKind === "weather" ? 330 : 320; chartPanel.reset(); }
+        const kindOf = f => f.kind === "image" || f.kind === "video" ? "image" : f.kind === "weather" || f.kind === "visual" ? f.kind : "chart";
+        if (next && chartKind !== kindOf(next)) { chartKind = kindOf(next); chartPanel.tall = chartKind === "image" ? 400 : chartKind === "weather" ? 330 : chartKind === "visual" ? 460 : 320; chartPanel.reset(); }
         chart = next;
     }
 
@@ -420,7 +420,7 @@ Scope {
         onPanel: (id, kind, title, content, math) => {
             if (kind === "editor") root.openDraft(id, title, content);
             else if (kind === "document") root.openDocument(title, content, math);
-            else if (kind === "chart" || kind === "image" || kind === "video" || kind === "weather") root.openChart(content);
+            else if (kind === "chart" || kind === "image" || kind === "video" || kind === "weather" || kind === "visual") root.openChart(content);
         }
     }
 
@@ -705,7 +705,8 @@ Scope {
         screen: win.screen
         visible: root.chart !== null && (root.mode === "active" || root.mode === "away")
         title: root.chart ? root.panelTitle(root.chart) : ""
-        chart: root.chart && root.chart.kind !== "image" && root.chart.kind !== "video" && root.chart.kind !== "weather" ? root.chart : null
+        chart: root.chart && ["image", "video", "weather", "visual"].indexOf(root.chart.kind) < 0 ? root.chart : null
+        visual: root.chart && root.chart.kind === "visual" ? root.chart : null
         weather: root.chart && root.chart.kind === "weather" ? root.chart : null
         image: root.chart && (root.chart.kind === "image" || root.chart.kind === "video") ? root.chart : null
         takesKeys: false
@@ -713,6 +714,8 @@ Scope {
         wide: 0.3; maxWidth: 560; tall: 320
         presence: root.presence
         onDismissed: root.chart = null
+        // A card the model chose (#327): as tall as its content, up to 560 px (taller scrolls)
+        onVisualHeightChanged: if (visualHeight > 0) { tall = Math.min(560, Math.max(160, visualHeight + 84)); reset(); place(); }
         onStrayKey: event => root.strayKey(event)
         onStrayText: t => root.strayText(t)
         onStrayPreedit: t => box.strayPreedit = t

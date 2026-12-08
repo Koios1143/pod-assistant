@@ -167,13 +167,115 @@ class WeatherFigure(_Message):
     source: str = Field(default="wttr.in", max_length=40)
 
 
+# ── 資訊卡（#327，design.md「模型選擇的呈現方式」）：模型決定要不要用、用哪一種、放什麼內容；版面由 UI 排（PodVisual.qml）。
+# 2026-12-09 實驗：4B 自己寫的 manim 跑得動但版面重疊、看不懂；小模型擅長填結構，不擅長排版。
+_Short = Annotated[str, Field(min_length=1, max_length=40)]
+_Line = Annotated[str, Field(min_length=1, max_length=90)]
+
+
+class VisualStep(_Message):
+    label: _Short
+    detail: Annotated[str, Field(max_length=90)] = ""
+
+
+class StepsVisual(_Message):
+    """依序的步驟、流程。"""
+
+    type: Literal["steps"] = "steps"
+    title: _Short
+    items: list[VisualStep] = Field(min_length=2, max_length=8)
+
+
+class SequenceMessage(_Message):
+    model_config = ConfigDict(extra="ignore", frozen=True, populate_by_name=True)
+    src: _Short = Field(alias="from")
+    dst: _Short = Field(alias="to")
+    label: _Short
+
+
+class SequenceVisual(_Message):
+    """兩到四方之間依序傳的訊息（TCP 握手、DNS 查詢、登入流程）。"""
+
+    type: Literal["sequence"] = "sequence"
+    title: _Short
+    actors: list[_Short] = Field(min_length=2, max_length=4)
+    messages: list[SequenceMessage] = Field(min_length=1, max_length=10)
+
+    def model_post_init(self, _: Any) -> None:
+        names = set(self.actors)
+        if any(m.src not in names or m.dst not in names for m in self.messages):
+            raise ValueError("messages 的 from／to 要是 actors 裡的名字")
+
+
+class CompareColumn(_Message):
+    name: _Short
+    points: list[_Line] = Field(min_length=1, max_length=6)
+
+
+class CompareVisual(_Message):
+    """兩三樣東西並排比較。"""
+
+    type: Literal["compare"] = "compare"
+    title: _Short
+    columns: list[CompareColumn] = Field(min_length=2, max_length=3)
+
+
+class TableVisual(_Message):
+    type: Literal["table"] = "table"
+    title: _Short
+    header: list[_Short] = Field(min_length=2, max_length=5)
+    rows: list[list[Annotated[str, Field(max_length=60)]]] = Field(min_length=1, max_length=12)
+
+    def model_post_init(self, _: Any) -> None:
+        if any(len(r) != len(self.header) for r in self.rows):
+            raise ValueError("每一列的欄數要和 header 一樣")
+
+
+class TimelineEvent(_Message):
+    when: _Short
+    what: _Line
+
+
+class TimelineVisual(_Message):
+    type: Literal["timeline"] = "timeline"
+    title: _Short
+    events: list[TimelineEvent] = Field(min_length=2, max_length=8)
+
+
+class TreeNode(_Message):
+    id: _Short
+    label: _Short
+    parent: Annotated[str, Field(max_length=40)] = ""   # 空的是根
+
+
+class TreeVisual(_Message):
+    """階層、樹狀結構（資料夾、二元樹、分類）。"""
+
+    type: Literal["tree"] = "tree"
+    title: _Short
+    nodes: list[TreeNode] = Field(min_length=2, max_length=15)
+
+    def model_post_init(self, _: Any) -> None:
+        ids = [n.id for n in self.nodes]
+        if len(set(ids)) != len(ids) or sum(1 for n in self.nodes if not n.parent) != 1 or any(n.parent and n.parent not in ids for n in self.nodes):
+            raise ValueError("tree 要剛好一個根（parent 空白），id 不重複，parent 要是存在的 id")
+
+
+VisualBlock = Annotated[StepsVisual | SequenceVisual | CompareVisual | TableVisual | TimelineVisual | TreeVisual, Field(discriminator="type")]
+
+
+class VisualFigure(_Message):
+    kind: Literal["visual"] = "visual"
+    block: VisualBlock
+
+
 class Panel(_Message):
     """開一個浮動面板（design.md §4.8）。kind editor：content 是可以修改的純文字，使用者送出 panel_submit 或 panel_cancel。
     kind document：唯讀的純文字（長的解說），使用者看完關掉，不回任何訊息。kind chart：content 是 Chart 的 JSON，UI 畫成折線圖，不回訊息。kind image：content 是 ImageFigure 的 JSON。"""
 
     type: Literal["panel"] = "panel"
     id: str
-    kind: Literal["editor", "document", "chart", "image", "video", "weather"]
+    kind: Literal["editor", "document", "chart", "image", "video", "weather", "visual"]
     title: str
     content: str
     # document：內容裡的 LaTeX 式子，原文 → PNG（同 Segment.math，#282）

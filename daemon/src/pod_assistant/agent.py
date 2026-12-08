@@ -28,10 +28,10 @@ from . import tools
 from .conversation import MESSAGE_OVERHEAD, Exchange, estimate_tokens, history_messages, user_content
 from .fallback import (
     ANSWER_FORMAT, CONTEXT_MARGIN, DEFAULT_URL, HABITS, INSTRUCT, INTRO, MACHINE, RISK_RULE, SITUATION, SITUATION_WEB, Advice, FallbackError, ModelSpec, Route,
-    ToolCall, parse_reply, reply_content, request_body, rules,
+    ToolCall, card_body, parse_card, parse_reply, reply_content, request_body, rules,
 )
 from .judge import JudgeError, Transport, http_transport
-from .protocol import Segment, WeatherFigure
+from .protocol import Segment, VisualFigure, WeatherFigure
 from .recipe import RecipeBase
 from .tools import Asked, Toolbox, ToolResult, page_name
 
@@ -57,6 +57,7 @@ class ToolConfig:
     check_pages: int = 2  # 對照步驟最多拿幾個 tldr 頁面；0 是不對照
     classify: bool = True
     first_round: Literal["auto", "required"] = "required"  # 第一輪一定要呼叫工具：auto 時模型常常不查就憑記憶回答
+    cards: bool = True  # 最後一步同時問一次要不要附資訊卡（#327）
 
 
 CLAIMS = (
@@ -576,6 +577,18 @@ def with_web_sources(advice: Advice, trace: Sequence["ToolCall"]) -> Advice:
     return replace(advice, explain=f"{advice.explain}\n{note}" if advice.explain else note)
 
 
+async def _card(task: "asyncio.Task[Any] | None") -> "VisualFigure | None":
+    """資訊卡的回覆；失敗、逾時、格式不合都當成沒有卡片（回答照用）。"""
+    if task is None:
+        return None
+    try:
+        resp = await asyncio.wait_for(task, timeout=15)
+        return parse_card(resp["choices"][0]["message"]["content"])
+    except Exception as e:  # noqa: BLE001 — 卡片是附加的，任何失敗都不影響回答
+        log.info("no card: %s: %s", type(e).__name__, e)
+        return None
+
+
 def _data(name: str, text: str) -> str:
     """結果裡的 <<< >>> 拿掉，資料不能自己結束這個框、在框外寫字。"""
     body = text.replace("<<<", "").replace(">>>", "")
@@ -822,7 +835,8 @@ class Agent:
         try:
             advice = await self._advise(query, context, references, history, route)
             figures = _FIGURES.get() or []
-            return with_weather_place(replace(advice, figures=tuple(figures)), figures) if figures and advice.kind != "chat" else advice
+            # 工具給的圖（圖表、天氣）在前，模型自己附的資訊卡在後（#327）
+            return with_weather_place(replace(advice, figures=(*figures, *advice.figures)), figures) if figures and advice.kind != "chat" else advice
         except FallbackError:
             raise
         except Exception as e:
@@ -978,9 +992,13 @@ class Agent:
         if route == "knowledge" and self.web and _needs_web(query, trace) and self.clock() - start < self.config.tools_deadline:
             msgs += await self._web_fallback(query, asked, trace)
         final = request_body(self.spec, query, context, references, ())
+        # 資訊卡（#327）：和最後的回答同時送出，看的是同樣的資料；llama-server 有空的 slot 時兩個一起算，不多等
+        card_task = (asyncio.create_task(asyncio.to_thread(_post_json, post, card_body(final, list(msgs))))
+                     if self.config.cards and route != "chat" else None)
         msgs.append({"role": "user", "content": self.final + ("\n" + WEB_FAILED if _only_failed_web(trace) else "")})
         content = reply_content(await asyncio.to_thread(_post_json, post, final | {"messages": msgs}), self.spec)
         advice = parse_reply(content)
+        card = await _card(card_task)
         if route == "local" and facts is not None:
             advice, content = await self._check_missing(advice, content, msgs, final, post, query, facts, used, trace)
         if route == "local":
@@ -1000,6 +1018,8 @@ class Agent:
             advice = parse_reply(reply_content(await asyncio.to_thread(_post_json, post, final | {"messages": msgs}), self.spec))
         latency = (self.clock() - start) * 1000
         advice = with_web_sources(without_rerun_proposal(advice, trace), trace)
+        if card is not None and advice.kind == "answer":
+            advice = replace(advice, figures=(*advice.figures, card))
         return replace(advice, latency_ms=latency, model=self.spec.name, route=route, tools=tuple(trace))
 
     async def _auto_call(self, name: str, arguments: dict[str, str], asked: Asked, trace: list[ToolCall]) -> list[dict[str, Any]]:
