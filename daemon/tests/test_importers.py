@@ -552,3 +552,13 @@ def test_the_config_answer_points_at_the_bind_lines_with_a_real_example(tmp_path
     assert (r.answer.data["first"], r.answer.data["last"], r.answer.data["example_line"]) == (3, 4, 3)
     assert r.answer.data["example"] == 'hl.bind(mainMod .. " + Q", hl.dsp.exec_cmd("kitty"))'
     assert "Lua" in r.answer.say[-1].text and r.answer.offer.run.risk == "read"
+
+
+def test_tldr_key_examples_become_answers_not_commands(tmp_path):
+    common = tmp_path / "common"
+    common.mkdir()
+    (common / "vim.md").write_text("# vim\n\n> Editor.\n\n- Save and quit the current buffer:\n\n`{{<Esc><:>wq<Enter>|<Esc><Z><Z>}}`\n\n- Open a file:\n\n`vim {{path/to/file}}`\n")
+    recipes = by_id(tldr.import_tldr(tmp_path, lambda c: "/usr/bin/" + c))
+    keys = recipes["tldr/vim/save-and-quit-the-current-buffer"]
+    assert keys.kind == "answer" and "<Esc><:>wq<Enter> 或 <Esc><Z><Z>" in keys.answer.say[0].text
+    assert recipes["tldr/vim/open-a-file"].kind == "command"

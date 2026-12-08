@@ -13,6 +13,8 @@ from pathlib import Path
 
 from ..template import REF
 from ..recipe import (
+    AnswerBlock,
+    AnswerRecipe,
     CommandRecipe,
     Exec,
     Explain,
@@ -22,6 +24,7 @@ from ..recipe import (
     PathSlot,
     Requires,
     Risk,
+    Say,
     Slot,
     Source,
     StringSlot,
@@ -209,12 +212,14 @@ def _keywords(command: str, ex: Example, template: str) -> list[str]:
 
 @dataclass(frozen=True)
 class Mapped:
-    recipe: CommandRecipe
+    recipe: CommandRecipe | AnswerRecipe
     variadic: bool
 
 
 def to_recipe(page: Page, command: str, ex: Example, slug: str, page_id: str, stamp: datetime) -> Mapped | str:
     """回傳 Mapped；不能轉的回傳原因字串。"""
+    if ex.command.lstrip().startswith("{{"):
+        return _keys_answer(page, command, ex, slug, page_id, stamp)
     converted = convert_placeholders(ex.command)
     if literal := REF.search(_strip_slots(converted.template, converted.slots)):
         return f"指令裡有字面的 {literal[0]}，會被當成模板引用"
@@ -239,6 +244,27 @@ def to_recipe(page: Page, command: str, ex: Example, slug: str, page_id: str, st
         explain=Explain(concept=note, see_also=[f"tldr:{page.name}", f"man:{command}"]),
     )
     return Mapped(recipe, bool(converted.variadic))
+
+
+def _keys_answer(page: Page, command: str, ex: Example, slug: str, page_id: str, stamp: datetime) -> Mapped:
+    """範例整個是佔位符（vim 的 `{{<Esc><:>wq<Enter>}}`、less 的按鍵）：在程式裡按的鍵，不是終端機指令。
+    #236：原本轉成 argv 只有一個 slot 的 command，「vim 怎麼存檔離開」被問「要填什麼？（範例是 <Esc><Z><Z>|…）」。改成 answer。"""
+    keys = " 或 ".join(k.strip() for k in ex.command.replace("{{", "").replace("}}", "").split("|") if k.strip())
+    what = ex.zh or ex.description
+    recipe = AnswerRecipe(
+        schema=1,
+        kind="answer",
+        id=f"{SOURCE_PREFIX}/{page_id}/{slug}",
+        title=f"{page.name}：{what}",
+        summary=what,
+        tags=list(dict.fromkeys([command, "tldr", "keys"])),
+        trust="imported",
+        source=Source(type="tldr", ref=f"tldr:{page.platform}/{page.name}.md#{ex.index}", generated_at=stamp),
+        match=Match(examples=[ex.zh, ex.description] if ex.zh else [ex.description], keywords=[command]),
+        answer=AnswerBlock(say=[Say(tag="report", text=f"{page.name}：{what}——在 {page.name} 裡按 {keys}（是按鍵，不是終端機指令）。")]),
+        explain=Explain(see_also=[f"tldr:{page.name}"]),
+    )
+    return Mapped(recipe, False)
 
 
 def _strip_slots(template: str, slots: dict[str, Slot]) -> str:
