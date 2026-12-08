@@ -82,6 +82,17 @@ def test_a_patterned_string_slot_takes_the_one_matching_word(text, value):
     assert from_sentence({"package": slot}, text, {}).get("package") == value
 
 
+@pytest.mark.parametrize("text, term, kind", [
+    ("幫我找一個叫 report 的 pdf", "report", "pdf"), ("找出所有 mp4", None, "mp4"), ("找檔名有 hw3 的檔案", "hw3", None),
+])
+def test_a_word_taken_by_an_enum_is_not_also_the_string_value(text, term, kind):
+    """2026-12-08 #168：「叫 report 的 pdf」兩個英文詞 → term 沒填；「所有 mp4」→ term 也是 mp4。"""
+    from pod_assistant.slots import from_sentence
+    slots = {"term": StringSlot(type="string", pattern="[A-Za-z0-9._-]+"), "kind": EnumSlot(type="enum", choices=["pdf", "mp4"])}
+    got = from_sentence(slots, text, {})
+    assert (got.get("term"), got.get("kind")) == (term, kind)
+
+
 @pytest.mark.asyncio
 async def test_a_question_while_waiting_for_a_value_is_a_new_request(tmp_path):
     """2026-12-08 #97：gs 問 output.pdf，下一句「1 美元等於幾台幣」被當成檔名。"""

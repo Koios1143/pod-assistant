@@ -208,19 +208,23 @@ def from_sentence(slots: Mapping[str, Slot], text: str, context: Context) -> Val
     elif len(int_slots) == 1 and not numbers and len(cjk := _CJK_AFTER_VERB.findall(text)) == 1 and (n := cjk_int(cjk[0])) is not None:
         out[int_slots[0]] = n
 
-    # 有 pattern 的 string slot：句子裡唯一符合的英文詞（「有沒有裝 ffmpeg」→ package=ffmpeg，#75）
-    for name, slot in slots.items():
-        if isinstance(slot, StringSlot) and slot.pattern and name not in out:
-            hits = list(dict.fromkeys(t for t in _LATIN_TOKEN.findall(text) if re.fullmatch(slot.pattern, t)))
-            if len(hits) == 1:
-                out[name] = hits[0]
-
     lowered = text.lower()
     for name, slot in slots.items():
         if isinstance(slot, EnumSlot) and slot.choices:
             mentioned = [c for c in slot.choices if c.lower() in lowered]
             if len(mentioned) == 1:
                 out[name] = mentioned[0]
+    taken = {str(v).lower() for n, v in out.items() if isinstance(slots[n], EnumSlot)}
+
+    # 有 pattern 的 string slot：句子裡唯一符合的英文詞（「有沒有裝 ffmpeg」→ package=ffmpeg，#75）；
+    # 已經是 enum 選項的詞不算（「幫我找叫 report 的 pdf」→ term=report、kind=pdf，#168）
+    for name, slot in slots.items():
+        if isinstance(slot, StringSlot) and slot.pattern and name not in out:
+            hits = list(dict.fromkeys(
+                t for t in _LATIN_TOKEN.findall(text) if re.fullmatch(slot.pattern, t) and t.lower() not in taken
+            ))
+            if len(hits) == 1:
+                out[name] = hits[0]
     return out
 
 
