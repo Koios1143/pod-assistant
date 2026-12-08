@@ -143,6 +143,17 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #151 這個指令什麼意思（feat/explain-command）
+
+**情境**：r047「這個指令什麼意思」（選取了 `find . -name '*.pyc' -delete`；預期 explain-command，沒寫）。評估資料註記「需要 LLM 拆解參數，但可以有 recipe 骨架」。
+**做了什麼**：curated playbook `explain-command`：ask（slot command，從選取或剪貼簿的文字）→ collect（Python：shlex 拆開、略過 sudo／env，
+這台的 tldr 頁 `-p linux`（zh_TW 優先；tlrc 沒有 linux 頁時會拿 windows 的 find，看 stderr 跳過）＋ man 裡**用到的那幾個選項**的段落：
+`-name`、`-delete` 這種單 dash 長字先找整個字，找不到才拆成 `-x -z -v -f`）→ interpret（instruct，只照說明解釋、會刪除或覆蓋的要點出來）。
+brain `_interpret`：沒有 rule 步驟的 playbook 不說「規則沒有找到已知的原因」，改說「以下是本地模型根據這台電腦上的說明（tldr、man）整理的」。
+**驗證**：`index build` 後 eval 7（r047 Direct 正確、r048 照舊 none、r049 照舊）；情境回歸 0；pytest 全過；dry-run find／tar 兩種都對（-delete 永久刪除、tar 會覆蓋同名檔案都有點出來），約 6–7 秒。
+**看到但沒做**：單獨貼一行 `find … -delete`（沒說要解釋）時交給工具模式，模型在唯讀沙箱裡真的跑了它（沙箱擋住、沒刪），回答變成「無法刪除…唯讀檔案系統」——
+破壞性的指令不該進沙箱「試跑」，下一輪看 run_readonly 對 vet 的 destructive 警告。
+
 ### 2026-12-08 #150 以前打過的指令（feat/shell-history-search）
 
 **情境**：r049「我之前怎麼設定 tailscale 的」（預期 shell-history-search，沒寫）：模型提 `tailscale up`，沒回答「以前怎麼做的」。
