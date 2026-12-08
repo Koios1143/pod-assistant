@@ -184,3 +184,4 @@
 {"id": "d384", "query": "wifi 一直斷線", "intent": "diagnose", "expect": "none", "note": "#201：wifi-diagnose 是「連不上」的診斷，問了 SSID；已連上卻一直斷是另一回事"}
 {"id": "d385", "query": "滑鼠游標不見了", "intent": "diagnose", "expect": "none", "note": "#201：被 mouse-speed 接走"}
 {"id": "d386", "query": "喇叭沒有聲音", "intent": "diagnose", "expect": "none", "note": "#201：只回輸出裝置與音量，沒有診斷（audio-output-diagnose 存在）"}
+{"id": "d387", "query": "wifi 一直斷線", "intent": "diagnose", "expect": "network/wifi-drops", "note": "#203"}

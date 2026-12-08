@@ -1,0 +1,64 @@
+schema  = 1
+id      = "network/wifi-drops"
+kind    = "command"
+title   = "Wi-Fi 已連上但常常斷線（不是連不上）"
+summary = "已連上的 Wi-Fi 常常斷線時的診斷：目前訊號與頻段、省電模式、過去 24 小時的斷線次數與原因，給一句最可能的方向（唯讀）"
+tags    = ["network", "wifi", "diagnose"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "wifi 常常斷線",
+  "Wi-Fi 斷斷續續又自己連回來",
+  "Wi-Fi 很不穩",
+  "wifi 每隔一陣子就斷",
+  "wifi keeps disconnecting",
+]
+keywords = ["斷線", "不穩", "掉線", "disconnect"]
+negative = ["wifi 連不上", "wifi 密碼是什麼", "我的 IP 是多少"]
+
+# 2026-12-08 #203：「wifi 一直斷線」被 wifi-diagnose（連不上的診斷）接走，先問「是哪一個 WiFi？」。
+# 斷線原因碼來自 wpa_supplicant 的 CTRL-EVENT-DISCONNECTED reason=…（IEEE 802.11）；不輸出 SSID、MAC
+[run]
+argv = ["sh", "-c", '''
+dev=$(nmcli -t -f DEVICE,TYPE,STATE dev 2>/dev/null | awk -F: '$2=="wifi" && $3=="connected" {print $1; exit}')
+if [ -z "$dev" ]; then echo "Wi-Fi 現在沒有連線。要找連不上的原因，說「wifi 連不上」。"; exit 0; fi
+line=$(nmcli -t -f IN-USE,SIGNAL,FREQ,RATE dev wifi list ifname "$dev" --rescan no 2>/dev/null | awk -F: '$1=="*" {print; exit}')
+sig=$(echo "$line" | cut -d: -f2); freq=$(echo "$line" | cut -d: -f3); rate=$(echo "$line" | cut -d: -f4)
+echo "目前訊號 ${sig:-?}%（${freq:-?}，${rate:-?}）"
+ps=$(iw dev "$dev" get power_save 2>/dev/null | awk '{print $3}')
+[ -n "$ps" ] && echo "Wi-Fi 省電模式：$ps"
+log=$(journalctl -u wpa_supplicant -u NetworkManager -u iwd --since "-24h" --no-pager -q -o short 2>/dev/null)
+n=$(printf '%s\n' "$log" | grep -c "CTRL-EVENT-DISCONNECTED")
+echo "過去 24 小時斷線 $n 次"
+if [ "$n" -gt 0 ]; then
+  printf '%s\n' "$log" | grep "CTRL-EVENT-DISCONNECTED" | sed -n 's/.*reason=\([0-9]*\).*/\1/p' | sort | uniq -c | sort -rn | head -3 | while read -r c r; do
+    case "$r" in 3) why="這台主動斷開（關機、切換網路、手動）";; 4) why="太久沒有流量，基地台把這台踢掉";; 6|7) why="基地台不認得這台的連線（常見於基地台重開或漫遊）";; 8) why="這台離開（漫遊到別的基地台）";; 15) why="交握逾時（訊號差或密碼／加密設定問題）";; *) why="原因碼 $r";; esac
+    echo "  $c 次：$why"
+  done
+  printf '%s\n' "$log" | grep "CTRL-EVENT-DISCONNECTED" | tail -3 | awk '{print "  最近："$1" "$2" "$3}'
+fi
+weak=; [ -n "$sig" ] && [ "$sig" -lt 45 ] && weak=1
+if [ "$n" -eq 0 ]; then echo "這 24 小時沒有斷線紀錄；下次斷的時候馬上再問一次，紀錄會比較清楚。${weak:+訊號偏弱（< 45%），也可能是原因之一。}"
+elif [ -n "$weak" ]; then echo "最可能：訊號偏弱（< 45%）。靠近基地台、或改連 2.4 GHz（穿牆較好）。"
+elif [ "$ps" = "on" ]; then echo "最可能：省電模式讓網卡打瞌睡；可以試著關掉（需要 root：iw dev $dev set power_save off）。"
+elif [ "$n" -ge 3 ]; then echo "訊號還可以但斷得頻繁：多半是基地台端（重開、頻道擁擠）或網卡驅動；看上面的原因碼。"
+else echo "斷線次數不多，訊號也還可以；下次斷的時候馬上再問一次，看那次的原因碼。"; fi
+'''
+]
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+已連上卻常斷，通常是三種原因：訊號不夠（距離、牆、5 GHz 穿透差）、網卡省電模式、基地台或驅動的問題。
+斷線時 wpa_supplicant 會記一行 CTRL-EVENT-DISCONNECTED reason=N，N 是 IEEE 802.11 的原因碼：3 是這台自己斷、4 是閒置太久被踢、6／7 是基地台不認得連線。"""
+alternatives = [
+  { tool = "journalctl -u wpa_supplicant -f", when = "邊用邊看即時的連線紀錄" },
+  { tool = "nmcli dev wifi list", when = "看附近的基地台與頻道是否擁擠" },
+]
+see_also = ["archwiki:Network_configuration/Wireless"]
