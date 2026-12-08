@@ -16,6 +16,7 @@ examples = [
   "我有獨立顯卡嗎",
   "GPU 是哪一張",
   "顯卡用的是哪個驅動",
+  "顯卡驅動版本",
   "what graphics card do i have",
 ]
 keywords = ["顯卡", "顯示卡", "GPU", "型號", "驅動", "nvidia", "intel", "amd"]
@@ -27,7 +28,7 @@ negative = [
 # 不用 lspci：它讀 PCI 設定空間，會把 runtime 休眠中的獨顯叫醒。vendor／device／class 這幾個 sysfs 檔案是核心存好的值，
 # 名稱用 hwdata 的 pci.ids 查。
 [run]
-shell = "ids=/usr/share/hwdata/pci.ids; n=0; for d in /sys/bus/pci/devices/*; do case \"$(cat \"$d/class\" 2>/dev/null)\" in 0x03*) ;; *) continue;; esac; n=$((n+1)); v=$(cut -c3- \"$d/vendor\"); p=$(cut -c3- \"$d/device\"); name=; [ -r \"$ids\" ] && name=$(awk -v v=\"$v\" -v p=\"$p\" '$0 ~ \"^\"v\" \" {vn=substr($0, 7); inv=1; next} inv && /^[0-9a-f]/ { exit } inv && $0 ~ \"^\\t\"p\" \" {print vn \" \" substr($0, 8); exit}' \"$ids\"); drv=$(basename \"$(readlink \"$d/driver\" 2>/dev/null)\" 2>/dev/null); echo \"${name:-未知的顯示卡（$v:$p）}\"; echo \"  PCI ${d##*/}，驅動程式：${drv:-沒有載入}\"; done; [ $n -gt 0 ] || echo '找不到顯示卡。'"
+shell = "ids=/usr/share/hwdata/pci.ids; n=0; for d in /sys/bus/pci/devices/*; do case \"$(cat \"$d/class\" 2>/dev/null)\" in 0x03*) ;; *) continue;; esac; n=$((n+1)); v=$(cut -c3- \"$d/vendor\"); p=$(cut -c3- \"$d/device\"); name=; [ -r \"$ids\" ] && name=$(awk -v v=\"$v\" -v p=\"$p\" '$0 ~ \"^\"v\" \" {vn=substr($0, 7); inv=1; next} inv && /^[0-9a-f]/ { exit } inv && $0 ~ \"^\\t\"p\" \" {print vn \" \" substr($0, 8); exit}' \"$ids\"); drv=$(basename \"$(readlink \"$d/driver\" 2>/dev/null)\" 2>/dev/null); echo \"${name:-未知的顯示卡（$v:$p）}\"; echo \"  PCI ${d##*/}，驅動程式：${drv:-沒有載入}\"; done; [ $n -gt 0 ] || echo '找不到顯示卡。'; nv=$(cat /sys/module/nvidia/version 2>/dev/null) && echo \"NVIDIA 驅動版本：$nv\"; m=$(pacman -Q mesa 2>/dev/null) && echo \"Mesa（Intel／AMD 的 OpenGL、Vulkan）：${m#mesa }；i915 等核心驅動跟著核心 $(uname -r)\""
 
 [risk]
 level = "read"
