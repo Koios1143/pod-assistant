@@ -72,3 +72,9 @@ def test_mute_is_set_explicitly_not_toggled(text, recipe):
     # #138：靜音鍵是切換，已經靜音時說「靜音」會打開聲音
     hit = rules.match(text)
     assert (hit.recipe if hit else None) == recipe
+
+
+def test_the_trash_is_not_the_cache():
+    # #153：「幫我清理垃圾桶」被「清理垃圾」接到 cache-usage
+    assert rules.match("幫我清理垃圾桶") is None
+    assert rules.match("清一下垃圾").recipe == "cache-usage"

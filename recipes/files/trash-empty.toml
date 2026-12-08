@@ -1,0 +1,43 @@
+schema  = 1
+id      = "files/trash-empty"
+kind    = "command"
+title   = "清空垃圾桶"
+summary = "永久刪除垃圾桶裡的所有東西（gio trash --empty）；一定先確認"
+tags    = ["files", "trash", "cleanup"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "幫我清理垃圾桶",
+  "清空資源回收桶",
+  "把垃圾桶倒掉",
+  "empty the trash",
+]
+keywords = ["清空", "清理", "倒掉", "垃圾桶", "資源回收桶", "trash"]
+negative = ["垃圾桶有多大", "清一下快取", "清 pacman 快取"]
+
+[requires]
+cmd = ["gio"]
+pkg = ["glib2"]
+
+[run]
+argv = ["gio", "trash", "--empty"]
+
+[risk]
+level   = "write"
+confirm = "always"   # 永久刪除，救不回來
+
+[after]
+say = [{ tag = "report", text = "垃圾桶清空了。" }]
+
+[explain]
+concept = """
+gio trash --empty 永久刪除 ~/.local/share/Trash 裡的所有東西（也會清外接硬碟上屬於你的 .Trash-1000），刪了就救不回來。
+只想刪舊的：gio trash 沒有「刪幾天前」的選項，可以用 trash-cli 的 trash-empty 30（要另外安裝）。"""
+alternatives = [
+  { tool = "gio trash --list", when = "清之前先看看裡面有什麼" },
+]
+see_also = ["archwiki:Trash"]
