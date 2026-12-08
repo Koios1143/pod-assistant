@@ -143,6 +143,13 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #158 今天改過的檔案（feat/recent-files）
+
+**情境**：#157 的「今天改過哪些檔案」模型 15 秒說找不到 Git 庫；「哪個資料夾最近有改過」接到 recent-downloads。
+**做了什麼**：curated read `files/recent-files`：`find ~ -xdev -newermt 今天` 略過隱藏資料夾、node_modules、__pycache__、.venv、target（約 0.2 秒），
+報總數、依前兩層資料夾分組的前 6 名、最近的 10 個（長路徑從前面截短）。改過的檔案一多（這台今天 9 千多個，大多是 Pod 自己的 private_data）分組比清單有用。
+**驗證**：`index build` 後 eval 7、情境回歸 0；dry-run 兩句 0.5 秒、「最近下載的檔案」照舊；pytest 全過。紀錄不寫檔名。
+
 ### 2026-12-08 #157 下載資料夾裡最大的（feat/downloads-biggest）
 
 **情境**（dry-run 11:59–12:10）：nvim 設定檔、找 report 的 pdf、Downloads 最大的檔案、最近改過的資料夾、今天改過的檔案、備份 Documents、掛載的磁碟、USB 隨身碟。
