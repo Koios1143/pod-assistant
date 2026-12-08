@@ -932,3 +932,11 @@ def test_an_unasked_echo_into_a_file_is_dropped():
     assert fb.without_unasked_save(advice, "把這些推薦存到筆記檔").command is not None
     ls = fb.Advice(kind="propose", say=(), command="ls -la")
     assert fb.without_unasked_save(ls, "推薦筆記軟體") is ls
+
+
+def test_chat_does_not_claim_to_remember_everything():
+    """#301：「晚安」→「機器人沒夢，但會記得你說過的每句話。」Pod 在 Esc 之後就忘了。"""
+    advice = fb.Advice(kind="chat", say=(fb.Segment(tag="report", text="晚安。機器人沒夢，但會記得你說過的每句話。"),))
+    assert [s.text for s in fb.without_chat_clock(advice).say] == ["晚安。機器人沒夢。"]
+    keep = fb.Advice(kind="chat", say=(fb.Segment(tag="report", text="記得早點睡。"),))
+    assert fb.without_chat_clock(keep) == keep
