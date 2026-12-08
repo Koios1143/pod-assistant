@@ -71,7 +71,8 @@ def parse_value(slot: Slot, raw: str, base: Path) -> Scalar | Invalid:
         return Invalid("沒有收到值")
     match slot:
         case PathSlot(glob=glob, default=default):
-            path = as_path(text, base)
+            word = text.strip(_QUOTES).removesuffix("資料夾").removesuffix("目錄").removesuffix("的")
+            path = xdg_dir(word) if word in _XDG_NAMES else as_path(text, base)
             if glob is None:
                 # 輸入檔（沒有 default 樣板；輸出檔才有）要存在：句子、使用者的回答、判斷抽出的值都一樣
                 # （2026-12-07 #51、#53：「這個」被當成檔名、打錯的檔名照收，到執行時才失敗）
@@ -126,6 +127,30 @@ _LATIN_TOKEN = re.compile(r"[A-Za-z0-9@._+-]*[A-Za-z][A-Za-z0-9@._+-]*")
 _BARE_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_-]{2,}")
 
 
+# 中文說的使用者資料夾（「下載資料夾」「文件的目錄」）→ XDG user dirs（~/.config/user-dirs.dirs，沒設就用英文預設）。
+# 要帶「資料夾／目錄」才算：「下載」「桌面」單獨出現常是動詞或 Hyprland 的工作區（2026-12-08 #216）
+_XDG_NAMES = {"下載": ("DOWNLOAD", "Downloads"), "文件": ("DOCUMENTS", "Documents"), "圖片": ("PICTURES", "Pictures"),
+              "照片": ("PICTURES", "Pictures"), "音樂": ("MUSIC", "Music"), "影片": ("VIDEOS", "Videos"),
+              "桌面": ("DESKTOP", "Desktop"), "範本": ("TEMPLATES", "Templates")}
+_XDG_WORD = re.compile(rf"({'|'.join(_XDG_NAMES)})的?(?:資料夾|目錄|檔案夾)")
+
+
+def xdg_dir(word: str) -> Path:
+    key, fallback = _XDG_NAMES[word]
+    try:
+        text = (Path.home() / ".config/user-dirs.dirs").read_text()
+    except OSError:
+        text = ""
+    m = re.search(rf'^XDG_{key}_DIR="([^"]+)"', text, re.MULTILINE)
+    raw = m.group(1).replace("$HOME", str(Path.home())) if m else str(Path.home() / fallback)
+    return Path(raw)
+
+
+def named_dirs(text: str) -> list[Path]:
+    """句子裡用中文說的使用者資料夾，存在的才算。"""
+    return list(dict.fromkeys(p for w in _XDG_WORD.findall(text) if (p := xdg_dir(w)).is_dir()))
+
+
 def _path_like(token: str) -> bool:
     return any(ch in token for ch in "/.~")
 
@@ -166,7 +191,7 @@ def could_be_answer(slot: Slot, text: str, base: Path) -> bool:
     tokens = [t.strip(_QUOTES) for t in _SPLIT.split(text) if t.strip(_QUOTES)]
     match slot:
         case PathSlot():
-            return any(_path_like(t) or _exists_under(t, (base, Path.home())) for t in tokens)
+            return bool(named_dirs(text)) or any(_path_like(t) or _exists_under(t, (base, Path.home())) for t in tokens)
         case IntSlot() | FloatSlot():
             return _DIGIT.search(text) is not None or _CJK_NUMBER.fullmatch(text.strip()) is not None
         case _:
@@ -185,6 +210,8 @@ def from_sentence(slots: Mapping[str, Slot], text: str, context: Context) -> Val
     tokens = [t.strip(_QUOTES) for t in _SPLIT.split(text) if t.strip(_QUOTES)]
     # 像路徑的詞（有 / . ~），或在目前的資料夾底下真的存在的英文名稱（「幫我把 Downloads 資料夾壓縮起來」，2026-12-07 #53）
     found = {str(as_path(t, base)): t for t in tokens if (_path_like(t) or _BARE_NAME.fullmatch(t)) and _exists(str(as_path(t, base)))}
+    for p in named_dirs(text):
+        found.setdefault(str(p), p.name)
     existing = list(found)
     out: Values = {}
 

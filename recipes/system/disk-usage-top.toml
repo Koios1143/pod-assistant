@@ -15,6 +15,8 @@ examples = [
   "哪個資料夾最佔空間",
   "家目錄裡什麼最大",
   "空間都被什麼吃掉了",
+  "下載資料夾佔多少空間",
+  "這個資料夾裡什麼最大",
   "what is taking up disk space",
 ]
 keywords = ["佔空間", "最大", "du", "資料夾", "吃掉"]
@@ -23,17 +25,29 @@ keywords = ["佔空間", "最大", "du", "資料夾", "吃掉"]
 cmd = ["du"]
 pkg = ["coreutils"]
 
+[slots.dir]
+type     = "path"
+required = false
+from     = ["selection.file"]
+default  = "~"
+
 # 2026-12-08 #85：模型跑 du -sh /home/*，只得到「/home/koios 148G」
+# #216：「下載資料夾佔多少空間」也列了整個家目錄；現在可以指定資料夾，連檔案一起排（-a）
 [run]
-shell = '''
-cd ~ || exit 1
+argv = ["sh", "-c", '''
+dir=$1
+[ -d "$dir" ] || { echo "「$dir」不是資料夾。"; exit 0; }
+cd "$dir" || exit 1
+case "$PWD" in "$HOME") where="家目錄";; "$HOME"/*) where="~${PWD#"$HOME"}";; *) where=$PWD;; esac
 total=$(du -xsh . 2>/dev/null | cut -f1)
-echo "家目錄共 $total，最大的資料夾："
-du -xd1 --block-size=1 . 2>/dev/null | sort -rn | awk -F'\t' 'NR > 1 && NR <= 11 {
+case "$where" in 家目錄) echo "家目錄共 $total，最大的：";; *) echo "$where 共 $total，最大的：";; esac
+du -xad1 --block-size=1 . 2>/dev/null | sort -rn | awk -F'\t' -v pre="$where" 'NR > 1 && NR <= 11 {
   s = $1; u = "B"; split("KB MB GB TB", us, " ");
   for (i = 1; s >= 1024 && i <= 4; i++) { s /= 1024; u = us[i] }
-  name = $2; sub(/^\.\//, "~/", name); printf "  %7.1f %s  %s\n", s, u, name }'
-'''
+  name = $2; sub(/^\.\//, "", name); if (pre == "家目錄") name = "~/" name;
+  if (length(name) > 55) name = substr(name, 1, 54) "…";
+  printf "  %7.1f %s  %s\n", s, u, name }'
+''', "sh", "{dir}"]
 
 [risk]
 level = "read"

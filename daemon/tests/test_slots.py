@@ -247,3 +247,22 @@ level = "read"
     await h2.query("wifi 連不上")
     named = say_of(await h2.query("csie-5G"))
     assert not any("放下那個問題" in t for t in texts(named))
+
+
+@pytest.mark.asyncio
+async def test_chinese_names_of_user_folders_fill_path_slots(tmp_path, monkeypatch):
+    from pod_assistant.recipe import PathSlot
+    from pod_assistant.slots import could_be_answer, from_sentence, parse_value
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    (tmp_path / ".config").mkdir()
+    (tmp_path / ".config/user-dirs.dirs").write_text('XDG_DOWNLOAD_DIR="$HOME/下載"\n')
+    (tmp_path / "下載").mkdir()
+    (tmp_path / "Documents").mkdir()
+    slot = PathSlot(type="path", required=False, default="~")
+    assert from_sentence({"dir": slot}, "下載資料夾佔多少空間", {}) == {"dir": str(tmp_path / "下載")}
+    assert from_sentence({"dir": slot}, "文件的資料夾多大", {}) == {"dir": str(tmp_path / "Documents")}
+    # 沒有「資料夾」的「下載」是動詞，不是資料夾
+    assert from_sentence({"dir": slot}, "下載完的東西佔多少", {}) == {}
+    assert parse_value(slot, "下載", tmp_path) == str(tmp_path / "下載")
+    assert could_be_answer(PathSlot(type="path"), "文件資料夾", tmp_path)
