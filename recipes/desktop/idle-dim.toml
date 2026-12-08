@@ -1,0 +1,56 @@
+schema  = 1
+id      = "desktop/idle-dim"
+kind    = "command"
+title   = "螢幕閒置多久會變暗、關掉、休眠"
+summary = "查有沒有閒置管理程式（hypridle、swayidle）在跑、它設定了幾分鐘後變暗／鎖定／關螢幕／休眠；沒有的話照實說這台不會因為閒置而自己變暗"
+tags    = ["desktop", "idle", "screen", "power"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "怎麼讓螢幕不要那麼快變暗",
+  "螢幕閒置多久會關掉",
+  "不要讓螢幕自動關閉",
+  "多久沒動會自動鎖定",
+  "螢幕會自己變暗",
+]
+keywords = ["變暗", "閒置", "自動關閉", "螢幕關掉", "hypridle", "idle"]
+negative = ["亮度調低一點", "螢幕太亮了", "闔上蓋子會怎樣"]
+
+# 2026-12-08 #295：「怎麼讓螢幕不要那麼快變暗」交給模型 8.6 秒，答「可能來自 Hyprland 的顯示設定」，建議調 DPMS——這台根本沒有閒置管理程式
+[run]
+argv = ["sh", "-c", '''
+found=
+for p in hypridle swayidle xidlehook; do
+  pid=$(pgrep -x "$p" | head -1)
+  [ -n "$pid" ] && { found=$p; break; }
+done
+conf="${XDG_CONFIG_HOME:-$HOME/.config}/hypr/hypridle.conf"
+if [ "$found" = hypridle ] && [ -f "$conf" ]; then
+  echo "hypridle 在跑，設定在 $conf："
+  awk '/listener/ {t=""; a=""} /^[ \t]*timeout[ \t]*=/ {v=$0; gsub(/[^0-9]/,"",v); t=v} /^[ \t]*on-timeout[ \t]*=/ {a=$0; sub(/^[^=]*=[ \t]*/,"",a)} /}/ && t!="" {printf "  閒置 %d 分 %d 秒 → %s\n", t/60, t%60, a; t=""}' "$conf"
+  echo "改 timeout 的秒數、存檔後重新啟動 hypridle 就生效。"
+elif [ -n "$found" ]; then
+  echo "$found 在跑（閒置管理程式），變暗與關螢幕的時間寫在它的啟動參數或設定檔裡。"
+  ps -o args= -p "$(pgrep -x "$found" | head -1)" | sed 's/^/  啟動參數：/'
+else
+  echo "這台沒有閒置管理程式在跑（hypridle、swayidle 都沒有），所以螢幕不會因為閒置而自己變暗、關掉或休眠。"
+  echo "如果還是會變暗，比較可能是：電量低時的省電、螢幕本身的自動亮度，或某個程式（影片、簡報）結束後恢復原本的亮度。"
+fi
+''']
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+Hyprland 本身不管閒置；閒置多久要變暗、鎖定、關螢幕、休眠，是另外一個程式（hypridle，或舊的 swayidle）在處理。
+hypridle 的設定檔 ~/.config/hypr/hypridle.conf 裡，每個 listener 有 timeout（秒）和 on-timeout（要做的事，例如 brightnessctl -s set 10、hyprlock、hyprctl dispatch dpms off、systemctl suspend）。
+要閒置時自動鎖定或關螢幕，可以裝 hypridle 再寫這個檔案；不想要的話，不裝或把它從自動啟動拿掉就好。"""
+alternatives = [
+  { tool = "hypridle", when = "Hyprland 的閒置管理（要另外安裝與設定）" },
+]
+see_also = ["archwiki:Hyprland#Idle"]
