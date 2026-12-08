@@ -180,3 +180,7 @@
 {"id": "d380", "query": "台式蛋餅的由來是什麼", "intent": "knowledge", "expect": "none", "note": "#199：「擴充套件為更廣泛的日常早餐」"}
 {"id": "d381", "query": "壓力好大", "intent": "chat", "expect": "none", "note": "#200 之前直接反問；之後先接住感受、給一個做得到的建議"}
 {"id": "d382", "query": "考試考砸了", "intent": "chat", "expect": "none", "note": "#200 之前曾說「Pod 不會提供安慰」"}
+{"id": "d383", "query": "螢幕一直閃", "intent": "diagnose", "expect": "none", "note": "#201：接在 wifi-diagnose 問 SSID 之後被當成 SSID；之後放下問題，但被 hdmi-extend-display 接走（答非所問）"}
+{"id": "d384", "query": "wifi 一直斷線", "intent": "diagnose", "expect": "none", "note": "#201：wifi-diagnose 是「連不上」的診斷，問了 SSID；已連上卻一直斷是另一回事"}
+{"id": "d385", "query": "滑鼠游標不見了", "intent": "diagnose", "expect": "none", "note": "#201：被 mouse-speed 接走"}
+{"id": "d386", "query": "喇叭沒有聲音", "intent": "diagnose", "expect": "none", "note": "#201：只回輸出裝置與音量，沒有診斷（audio-output-diagnose 存在）"}
