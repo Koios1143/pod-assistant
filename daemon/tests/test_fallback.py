@@ -705,3 +705,19 @@ def test_claims_of_done_work_are_dropped_from_tool_answers():
 def test_a_lone_done_claim_goes_when_a_command_is_proposed():
     only = (fb.Segment(tag="report", text="目前的時間已複製為 20261208_121946。"),)
     assert fb.drop_done_claims(fb.Advice(kind="propose", say=only, command="date")).say == ()
+
+
+def test_a_release_dated_after_today_is_dropped():
+    # #173：「rust 最新版本是多少」→「1.100.1，於 2026 年 12 月 24 日發布」，那天是 12/08
+    from datetime import date
+    today = date(2026, 12, 8)
+    say = (fb.Segment(tag="report", text="Rust 最新穩定版本是 1.100.1，於 2026 年 12 月 24 日發布。"),)
+    assert [s.text for s in fb.drop_future_events(fb.Advice(kind="answer", say=say), today).say] == ["Rust 最新穩定版本是 1.100.1。"]
+    kept = (
+        fb.Segment(tag="report", text="Rust 1.99 於 2026-11-26 發布。"),  # 過去的日期
+        fb.Segment(tag="report", text="下一版預計於 2027 年 1 月 8 日發布。"),  # 講未來的
+        fb.Segment(tag="report", text="聖誕節是 2026 年 12 月 25 日。"),  # 不是說已經發生
+    )
+    assert fb.drop_future_events(fb.Advice(kind="answer", say=kept), today).say == kept
+    only = (fb.Segment(tag="report", text="於 2026/12/30 推出。"),)
+    assert fb.drop_future_events(fb.Advice(kind="answer", say=only), today).say == only  # 全部都是就留著

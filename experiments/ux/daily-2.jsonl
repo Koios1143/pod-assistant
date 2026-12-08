@@ -127,3 +127,5 @@
 {"id": "d327", "query": "把 git 使用者名稱改成 pod", "intent": "do", "expect": "none", "note": "#171：判斷拒絕 navi set（slot 沒抽到），模型提案正確但說「已無法直接修改」"}
 {"id": "d328", "query": "git email 設成 pod@example.com", "intent": "do", "expect": "navi/denisidoro-cheats-code-git/set-global-git-user-email", "note": "#172"}
 {"id": "d329", "query": "rust 最新版本是多少", "intent": "realtime", "expect": "none", "note": "#172：網路回答說 1.100.1「於 2026 年 12 月 24 日發布」，日期在今天之後"}
+{"id": "d330", "query": "hyprland 最新版是哪一版", "intent": "realtime", "expect": "none", "note": "#173：查網路，0.57.2"}
+{"id": "d331", "query": "下一次 steam 特賣是什麼時候", "intent": "realtime", "expect": "none", "note": "#173：未來的日期不該被拿掉；提案「確認客戶端已更新以確保最佳購物體驗」是廢話"}
