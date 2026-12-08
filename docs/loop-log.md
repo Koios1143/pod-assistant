@@ -138,6 +138,15 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #145 用 StableJudge 重試 network-speed-diagnose（再次放棄）
+
+**結果**：StableJudge 之後 r007「網路好慢」**變成 Direct 正確**（#135 的問題解了）。但 r006「csie 的網路一直斷」在**階段一**就變成 NoMatch（判斷看不到），eval 7 → 9。
+試了：標題、例句、關鍵字、summary 全部拿掉「網路」（FTS 不再多一份含「網路」的文件）——仍是 9；拿掉這份 recipe（只留 activity 的 negative 修改）回到 7。
+所以是語意那一路：新的 recipe 讓 r006 的 cosine 排名或差距變了，hybrid 的階段一判 NoMatch。
+**狀態**：沒有合併；recipe 刪掉、activity 還原，`index build` 後 eval 7。
+**下一步**：要量 r006 在加入前後的 cosine 前幾名與差距（`Thresholds` 的 c_margin、c_min），看是不是「新 recipe 太近 → 差距不夠」，
+那就是門檻的問題（P8，要使用者確認才能改）。
+
 ### 2026-12-08 #144 判斷換順序再問一次（feat/stable-judge）
 
 **問題**：#29、#135、#138、#143 四件都卡在同一處：新的 recipe 和既有的很像時，4B 判斷的選擇跟候選順序有關（#135：[它, activity, status] → none、反過來 → 它）。
