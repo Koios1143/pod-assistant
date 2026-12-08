@@ -115,3 +115,6 @@
 {"id": "d315", "query": "找檔名有 hw3 的檔案", "intent": "files", "expect": "files/find-by-name", "note": "#168 之前模型兩次答案矛盾"}
 {"id": "d316", "query": "找出所有 mp4", "intent": "files", "expect": "files/find-by-name", "note": "#168 之前答成 l-smash 套件"}
 {"id": "d317", "query": "幫我找一個叫 report 的 pdf", "intent": "files", "expect": "files/find-by-name", "note": "#168；enum 認走的詞不再當 term"}
+{"id": "d318", "query": "找重複的檔案", "intent": "files", "expect": "files/duplicate-files", "note": "#169 之前模型答成 paru 快取裡的大檔案"}
+{"id": "d319", "query": "Downloads 裡有沒有重複的檔案", "intent": "files", "expect": "files/duplicate-files", "note": "#169；dir slot 從句子裡存在的資料夾名稱"}
+{"id": "d320", "query": "找空資料夾", "intent": "files", "expect": "none", "note": "#169 時仍交給模型：只丟一條很長的瀏覽器快取路徑"}

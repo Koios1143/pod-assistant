@@ -1,0 +1,98 @@
+schema  = 1
+id      = "files/duplicate-files"
+kind    = "command"
+title   = "找重複的檔案"
+summary = "在家目錄（或指定的資料夾）找內容完全一樣的檔案，依浪費的空間排序列出前幾組；只看 1 MB 以上、不看隱藏資料夾，不刪任何東西"
+tags    = ["files", "duplicate", "disk", "cleanup"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "找重複的檔案",
+  "有沒有重複下載的檔案",
+  "Downloads 裡有沒有一樣的檔案",
+  "哪些檔案是重複的，佔了多少空間",
+  "找出內容一樣的照片",
+  "find duplicate files",
+]
+keywords = ["重複", "一樣", "相同", "duplicate", "檔案"]
+negative = ["家目錄裡最大的檔案", "找檔名有 hw3 的檔案"]
+
+[slots.dir]
+type     = "path"
+required = false
+from     = ["selection.file"]
+
+# 2026-12-08 #169：「找重複的檔案」交給模型後答成 paru 快取裡的大檔案。
+# 先依大小分組，大小相同的才算 SHA-1（大檔案只讀前 1 MB 與總長度分組後再算整個檔），所以不會把家目錄全部讀一遍。
+[run]
+argv = ["python3", "-I", "-c", '''
+import hashlib, os, sys
+root = os.path.expanduser(sys.argv[1] if len(sys.argv) > 1 else "~")
+if not os.path.isdir(root):
+    print("「%s」不是資料夾。" % root); sys.exit(0)
+skip = ("node_modules", "__pycache__", ".venv", "venv", "target")
+by_size = dict()
+for d, dirs, files in os.walk(root):
+    dirs[:] = [x for x in dirs if not x.startswith(".") and x not in skip]
+    for f in files:
+        p = os.path.join(d, f)
+        try:
+            if os.path.islink(p): continue
+            s = os.path.getsize(p)
+        except OSError: continue
+        if s >= 1048576: by_size.setdefault(s, []).append(p)
+def digest(p, limit=None):
+    h = hashlib.sha1()
+    with open(p, "rb") as fh:
+        n = 0
+        while chunk := fh.read(1048576):
+            h.update(chunk); n += len(chunk)
+            if limit and n >= limit: break
+    return h.hexdigest()
+groups = []
+for s, ps in by_size.items():
+    if len(ps) < 2: continue
+    for stage in (1048576, None):
+        buckets = dict()
+        for p in ps:
+            try: buckets.setdefault(digest(p, stage), []).append(p)
+            except OSError: pass
+        ps = [p for b in buckets.values() if len(b) > 1 for p in b]
+        if not ps: break
+    else:
+        for b in buckets.values():
+            if len(b) > 1: groups.append((s * (len(b) - 1), s, sorted(b)))
+home = os.path.expanduser("~")
+short = lambda p: "~" + p[len(home):] if p.startswith(home) else p
+def size(n):
+    for u in ("B", "KB", "MB", "GB"):
+        if n < 1024 or u == "GB": return "%.1f %s" % (n, u)
+        n /= 1024
+where = short(root)
+if not groups:
+    print("%s 裡沒有內容重複的檔案（只看 1 MB 以上、不看隱藏資料夾）。" % where); sys.exit(0)
+groups.sort(reverse=True)
+print("%s 裡有 %d 組內容一樣的檔案，多佔了 %s；浪費最多的：" % (where, len(groups), size(sum(g[0] for g in groups))))
+for wasted, s, ps in groups[:8]:
+    print("  %s × %d 份：" % (size(s), len(ps)))
+    for p in ps[:4]:
+        q = short(p)
+        print("    " + (q if len(q) <= 70 else "…" + q[-69:]))
+    if len(ps) > 4: print("    …還有 %d 份" % (len(ps) - 4))
+''', { if = "dir", argv = ["{dir}"] }]
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+先比大小（大小不同就不可能一樣），大小相同的再比內容的雜湊值（SHA-1）：雜湊一樣就當成內容一樣。
+只列出來、不刪：要刪哪一份由你決定（同一份檔案放在兩個專案裡，有時是故意的）。"""
+alternatives = [
+  { tool = "fdupes -r 資料夾", when = "要互動式地挑要刪哪一份（fdupes 套件，沒有裝）" },
+  { tool = "rmlint 資料夾", when = "大量清理，會產生一個刪除腳本讓你檢查（rmlint 套件，沒有裝）" },
+]
