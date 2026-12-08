@@ -25,7 +25,7 @@ WHO = re.compile(r"誰|哪個|哪一個|什麼程式|什麼服務|佔|占|被用
 # 只放意思明確的；「怎麼設定」這類問作法的句子不在這裡。
 PHRASES: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"(?:電腦|筆電|系統|整台)\s*(?:好|很|超|有點|變得?)\s*(?:卡|慢|lag|頓)"), "top-processes"),
-    (re.compile(r"(?:筆電|電腦|CPU|機器)\s*(?:現在)?\s*(?:好|很|超|有點)?\s*(?:燙|熱)(?:嗎|不|耶|欸)?[？?]?$", re.I), "temperatures"),
+    (re.compile(r"(?:筆電|電腦|CPU|機器)\s*(?:現在)?\s*(?:好|很|超|有點|多|會不會太?|會太|是不是太?)?\s*(?:燙|熱)(?:嗎|不|耶|欸)?[？?]?$", re.I), "temperatures"),
     (re.compile(r"(?:wifi|wi-fi|無線網路)\s*(?:的)?\s*訊號", re.I), "network/connection-status"),
     # #103：「清一下垃圾」模型提了 sudo rm -rf ~/.cache/*；cache-usage 會先說各佔多少、怎麼安全地清
     (re.compile(r"清(?:一下|理)?\s*(?:垃圾(?!桶)|快取|暫存檔?|cache)|釋放(?:硬碟|磁碟)?空間|騰出空間", re.I), "cache-usage"),

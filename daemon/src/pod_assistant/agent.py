@@ -426,6 +426,10 @@ def drop_ungrounded_numbers(advice: Advice, evidence: str) -> Advice:
             say.append(seg)
             continue
         changed = True
+        # #315：「筆電現在多熱」每一項的「CPU 79°C」都是編的，拿掉後只剩「屬於正常範圍；略偏熱；正常」：
+        # 編了兩個以上的數字、或一半以上的子句被拿掉時，整段不留（剩下的是在評論編出來的數字）
+        if len(clauses) - len(kept) >= 2 or len(kept) * 2 < len(clauses):
+            continue
         if text := "".join(kept).strip(" ，,"):
             say.append(seg.model_copy(update={"text": text if text[-1] in "。！？!?" else text + "。"}))
     if not changed:
