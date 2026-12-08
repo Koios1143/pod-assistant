@@ -30,11 +30,21 @@ Item {
         return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
                 .replace(/ {2,}/g, m => "&nbsp;".repeat(m.length)).replace(/\n/g, "<br>")
     }
+    // Measured numbers (34%、11.3 GB、64°C) carry the answer of a status report: brighter and heavier than the words
+    // around them (#223, docs/ui-rubric.md 01). Escaped text in, rich text out.
+    function figures(html) {
+        return html.replace(/(\d+(?:\.\d+)?(?:&nbsp;| )?(?:%|％|°C|GB|MB|KB|TB|GiB|MiB|W|RPM|小時|分鐘|秒|天))/g,
+                            '<span style="color:' + Theme.selInk + '; font-weight:600">$1</span>');
+    }
     function styled(s) {
-        // Several lines (a status report, command output): the mono face, so the columns stay aligned.
-        if (s.indexOf("\n") >= 0 && /\n {2,}/.test(s)) return '<font face="' + Theme.mono + '">' + esc(s) + "</font>";
+        // Several lines (a status report, command output): the summary line in the text face with its figures stressed,
+        // the rest in the mono face so the columns stay aligned.
+        if (s.indexOf("\n") >= 0 && /\n {2,}/.test(s)) {
+            const cut = s.indexOf("\n");
+            return figures(esc(s.slice(0, cut))) + "<br>" + '<font face="' + Theme.mono + '">' + esc(s.slice(cut + 1)) + "</font>";
+        }
         const m = s.match(/^(執行 )([\s\S]*)$/);
-        return m ? esc(m[1]) + '<font face="' + Theme.mono + '">' + esc(m[2]) + "</font>" : esc(s)
+        return m ? esc(m[1]) + '<font face="' + Theme.mono + '">' + esc(m[2]) + "</font>" : figures(esc(s))
     }
     function clearInput() { input.text = "" }
     // Small and muted beside the prefix, so the answer still starts on the first line (design.md §4.5).
