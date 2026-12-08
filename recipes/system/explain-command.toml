@@ -1,0 +1,95 @@
+schema  = 1
+id      = "explain-command"
+kind    = "playbook"
+title   = "這個指令什麼意思"
+summary = "解釋一行指令：每個參數在做什麼、整體會做什麼、有沒有會刪除或改東西的地方（根據這台的 tldr 與 man 說明，由本地模型整理成中文）"
+tags    = ["shell", "explain", "learn"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "解釋一下這個指令",
+  "這行指令在做什麼",
+  "這串參數是什麼意思",
+  "tar -xzvf 是什麼意思",
+  "explain this command",
+]
+keywords = ["指令", "什麼意思", "解釋", "參數", "在做什麼"]
+negative = ["這個檔案是什麼", "我之前打過哪些指令"]
+
+[requires]
+cmd = ["python3", "man"]
+pkg = ["python", "man-db"]
+
+[slots.command]
+type     = "string"
+required = true
+from     = ["selection.text", "clipboard.text"]
+ask      = "要解釋哪一行指令？（選取或貼上來）"
+
+# 2026-12-08 #151：r047。說明只來自這台的 tldr 頁與 man 裡「句子用到的那幾個選項」那幾行，模型照這些解釋，不憑記憶補
+[[steps]]
+do   = "ask"
+slot = "command"
+
+[[steps]]
+do   = "collect"
+var  = "doc"
+argv = ["python3", "-c", """
+import os, re, shlex, subprocess, sys
+try:
+    words = shlex.split(sys.argv[1])
+except ValueError:
+    words = sys.argv[1].split()
+while words and (words[0] in ("sudo", "env", "nice", "time", "doas") or "=" in words[0]):
+    words = words[1:]
+if not words:
+    sys.exit("沒有指令")
+prog = os.path.basename(words[0])
+print("程式：" + prog)
+for lang in ("zh_TW", "en"):
+    r = subprocess.run(["tldr", "--raw", "-p", "linux", "-L", lang, prog], capture_output=True, text=True)
+    out = r.stdout.strip()
+    if out and "from platform" not in r.stderr:  # 沒有 linux 頁時 tlrc 會拿 windows 的（find）
+        print("tldr（" + lang + "）：")
+        print(out[:1500])
+        break
+man = subprocess.run(["man", prog], capture_output=True, text=True, env=dict(os.environ, MANWIDTH="120", MANPAGER="cat")).stdout
+man = re.sub(".\\b", "", man).splitlines()
+def find(f):
+    for i, line in enumerate(man):
+        if re.match(r"\\s+" + re.escape(f) + r"(\\b|[ ,=\\[])", line):
+            return " ".join(l.strip() for l in man[i:i + 3])[:300]
+    return None
+seen = set()
+for w in words[1:]:
+    if not w.startswith("-") or len(w) < 2:
+        continue
+    whole = w.split("=")[0]
+    # find 的 -name、-delete 是一個字；tar 的 -xzvf 是好幾個單字母選項：先找整個字，找不到才拆
+    parts = [whole] if whole.startswith("--") or find(whole) else ["-" + c for c in whole[1:]]
+    for f in parts:
+        if f not in seen:
+            seen.add(f)
+            hit = find(f)
+            if hit:
+                print("man " + f + "：" + hit)
+""", "{command}"]
+
+[[steps]]
+do     = "interpret"
+model  = "instruct"
+inputs = ["doc"]
+focus  = "使用者想知道這一行指令在做什麼：{command}。用繁體中文（台灣用語）先一句話說整體會做什麼，再逐一說每個參數的意思；會刪除、覆蓋或改變系統的地方要特別點出來。只根據提供的 tldr 與 man 說明，說明裡沒有的就說不確定，不要自己補。"
+
+[[steps]]
+do = "escalate"
+
+[explain]
+concept = """
+Pod 先查這台的 tldr 頁（常見用法）與 man 頁裡你用到的那幾個選項，再交給本地模型整理成中文；說明的來源都在這台電腦上。
+自己查：man 程式 之後按 / 輸入選項（例如 /-delete）跳到那一段；tldr 程式 看常見用法。"""
+see_also = ["man:man(1)", "tldr:tldr"]
