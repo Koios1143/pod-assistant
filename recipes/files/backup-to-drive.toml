@@ -1,0 +1,58 @@
+schema  = 1
+id      = "files/backup-to-drive"
+kind    = "command"
+title   = "把資料夾備份到外接硬碟"
+summary = "用 rsync 把一個資料夾複製到插著的外接硬碟（隨身碟）的「備份」資料夾；再做一次只會補上新的、改過的"
+tags    = ["backup", "files", "usb", "rsync"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+# 2026-12-08 #236：「怎麼把 ~/notes 備份到外接硬碟」交給模型，模型說 ~/notes 不存在要先 mkdir，再把 tar 寫到家目錄——不是外接硬碟
+[match]
+examples = ["把資料夾備份到外接硬碟", "備份這個資料夾到隨身碟", "把文件資料夾複製到外接硬碟", "怎麼把照片備份到 USB 硬碟", "back up a folder to my external drive"]
+keywords = ["備份", "外接硬碟", "隨身碟", "usb", "rsync"]
+
+[requires]
+cmd = ["rsync"]
+pkg = ["rsync"]
+
+[slots.src]
+type     = "path"
+required = true
+from     = ["selection.file", "window.cwd"]
+ask      = "要備份哪個資料夾？（給路徑，例如 ~/notes；說「文件資料夾」也可以）"
+
+[run]
+argv = ["sh", "-c", '''
+src=${1%/}
+[ -d "$src" ] || { echo "「$src」不是資料夾。"; exit 0; }
+set -- /run/media/"$USER"/* /media/"$USER"/*
+drives=; for d in "$@"; do [ -d "$d" ] && [ -w "$d" ] && drives="$drives$d
+"; done
+n=$(printf '%s' "$drives" | grep -c .)
+[ "$n" -eq 0 ] && { echo "沒有找到插著的外接硬碟或隨身碟（/run/media/$USER 底下是空的）。插上、在檔案管理員裡打開一次（掛載）之後再說一次。"; exit 0; }
+[ "$n" -gt 1 ] && { echo "插著好幾個外接硬碟：$(printf '%s' "$drives" | sed 's|.*/||' | paste -sd '、')。先退出不用的那個，或在終端機自己用 rsync -a 指定。"; exit 0; }
+drive=$(printf '%s' "$drives" | head -1)
+dest="$drive/備份/${src##*/}"
+mkdir -p "$dest" || exit 1
+rsync -a "$src/" "$dest/" || exit 1
+size=$(du -sh "$dest" 2>/dev/null | cut -f1)
+echo "備份好了：${src##*/} → ${drive##*/}/備份/${src##*/}（$size）。之後再備份一次只會複製新的、改過的檔案；原本資料夾裡刪掉的檔案，備份裡不會跟著刪。"
+''', "sh", "{src}"]
+
+[risk]
+level   = "write"
+confirm = "always"
+
+[explain]
+concept = """
+rsync -a 來源/ 目的地/：把來源資料夾裡的東西（-a 保留時間、權限、子資料夾）複製到目的地；第二次執行只傳有變的檔案，所以適合定期備份。
+外接硬碟插上之後要先掛載（檔案管理員點一下，或 udisksctl mount），會出現在 /run/media/使用者名稱/ 底下。
+來源路徑最後的 / 代表「資料夾裡的內容」；拿掉 / 會在目的地多一層同名資料夾。"""
+alternatives = [
+  { tool = "rsync -a --delete 來源/ 目的地/", when = "要讓備份和來源完全一樣（來源刪掉的，備份也刪；小心用）" },
+  { tool = "udisksctl unmount -b /dev/sdX1", when = "備份完要拔之前先卸載" },
+]
+see_also = ["tldr:rsync", "archwiki:Rsync"]
