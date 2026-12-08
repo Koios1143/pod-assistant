@@ -17,6 +17,7 @@ examples = [
   "下載資料夾裡最新的是什麼",
   "上次下載的 zip",
   "下載資料夾裡最大的檔案",
+  "下載資料夾裡有幾個檔案",
   "show my recent downloads",
 ]
 keywords = ["下載", "downloads", "最近", "剛剛", "檔案"]
