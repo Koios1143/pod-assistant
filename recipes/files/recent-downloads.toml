@@ -18,6 +18,7 @@ examples = [
   "上次下載的 zip",
   "下載資料夾裡最大的檔案",
   "下載資料夾裡有幾個檔案",
+  "幫我找昨天下載的檔案",
   "show my recent downloads",
 ]
 keywords = ["下載", "downloads", "最近", "剛剛", "檔案"]
@@ -35,6 +36,11 @@ choices = ["pdf", "zip", "png", "jpg", "docx", "pptx", "xlsx", "mp4", "mp3", "ta
 type    = "enum"
 choices = ["最大"]
 
+# 2026-12-08 #231：「幫我找昨天下載的檔案」列了今天的、上週的，沒說昨天到底有沒有。說了今天／昨天就先講那天有沒有
+[slots.day]
+type    = "enum"
+choices = ["今天", "昨天"]
+
 # 2026-12-07 #53：「幫我找昨天下載的 pdf」→ 模型用 find -mtime -1 查、照實說沒有，但使用者其實想找「最近那個 pdf」（12/2 下載的）。
 # 直接列最新的，日期自己看；下載資料夾從 xdg-user-dir 取（中文環境可能是「下載」）
 [run]
@@ -43,14 +49,21 @@ choices = ["最大"]
 argv = ["sh", "-c", '''
 d=$(xdg-user-dir DOWNLOAD 2>/dev/null); [ -n "$d" ] && [ "$d" != "$HOME" ] || d="$HOME/Downloads"
 [ -d "$d" ] || { echo "找不到下載資料夾（$d）。"; exit 0; }
-ext=; order=; for a in "$@"; do case "$a" in kind=*) ext=${a#kind=};; order=*) order=${a#order=};; esac; done
+ext=; order=; day=; for a in "$@"; do case "$a" in kind=*) ext=${a#kind=};; order=*) order=${a#order=};; day=*) day=${a#day=};; esac; done
+if [ -n "$day" ]; then
+  [ "$day" = 昨天 ] && on=$(date -d yesterday +%F) || on=$(date +%F)
+  hits=$(find "$d" -maxdepth 1 -type f ${ext:+-iname "*.$ext"} -newermt "$on 00:00" ! -newermt "$on 23:59:59" -printf '%TH:%TM  %f\n' 2>/dev/null | sort -r)
+  label="$day（$(date -d "$on" +%m/%d)）"
+  if [ -n "$hits" ]; then echo "$label下載了 $(printf '%s\n' "$hits" | grep -c .) 個${ext:+ $ext }檔案："; printf '%s\n' "$hits" | head -10 | sed 's/^/  /'; exit 0; fi
+  echo "$label沒有下載${ext:+ $ext }檔案；最近的在下面。"
+fi
 key=1; what=最新; [ "$order" = 最大 ] && key=3 && what=最大
 out=$(find "$d" -maxdepth 1 -type f ${ext:+-iname "*.$ext"} -printf '%T@\t%TY-%Tm-%Td %TH:%TM\t%s\t%f\n' 2>/dev/null | sort -t "$(printf '\t')" -k "$key,$key" -rn | head -10 |
   LC_ALL=C.UTF-8 awk -F'\t' '{s=$3; u="B"; if (s>=1073741824) {s/=1073741824; u="GB"} else if (s>=1048576) {s/=1048576; u="MB"} else if (s>=1024) {s/=1024; u="KB"};
     n=$4; if (length(n) > 44) n = substr(n, 1, 30) "…" substr(n, length(n) - 11); printf "  %s  %6.1f %-2s  %s\n", $2, s, u, n}')
 n=$(find "$d" -maxdepth 1 -type f ${ext:+-iname "*.$ext"} 2>/dev/null | wc -l)
 if [ -n "$out" ]; then echo "下載資料夾（$(printf %s "$d" | sed "s|^$HOME|~|")）共 $n 個${ext:+ $ext }檔案，${what}的："; printf '%s\n' "$out"; else echo "下載資料夾裡沒有${ext:+ $ext }檔案。"; fi
-''', "sh", { if = "kind", argv = ["kind={kind}"] }, { if = "order", argv = ["order={order}"] }]
+''', "sh", { if = "kind", argv = ["kind={kind}"] }, { if = "order", argv = ["order={order}"] }, { if = "day", argv = ["day={day}"] }]
 
 [risk]
 level = "read"
