@@ -1,0 +1,75 @@
+schema  = 1
+id      = "shell-history-search"
+kind    = "command"
+title   = "我以前在終端機打過哪些跟某件事有關的指令"
+summary = "在 zsh／bash 的指令紀錄裡找含某個字的指令，列出最近 10 個不重複的（附日期），密碼、token 這類字串會遮掉"
+tags    = ["shell", "history", "search"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "我之前怎麼裝 docker 的",
+  "我之前怎麼設定 ssh 的",
+  "上次用過的 ffmpeg 指令",
+  "我以前打過哪些 git 指令",
+  "找一下之前跑過的 rsync",
+  "search my shell history for ssh",
+]
+keywords = ["之前", "以前", "上次", "打過", "跑過", "history", "紀錄"]
+negative = ["最近裝了哪些套件", "我是什麼時候裝 obs 的"]
+
+[slots.term]
+type     = "string"
+required = true
+ask      = "要找跟什麼有關的指令？（例如 tailscale、ffmpeg）"
+pattern  = "[A-Za-z0-9@._+-]+"
+pattern_hint = "指令或程式的名稱（英文、數字與 -._+@）"
+
+# 2026-12-08 #150：r049。模型提 `tailscale up`（問的是「以前怎麼做的」）。工具模式的沙箱刻意看不到 shell 歷史（sandbox.HIDDEN），
+# 這份 recipe 是使用者自己要看自己的紀錄，輸出只顯示在對話框、不給模型；還是把像密碼、金鑰的字串遮掉，免得螢幕被看到
+[run]
+shell = '''TERM_Q={term} python3 -c '
+import os, re, datetime
+term = os.environ["TERM_Q"].lower()
+found = dict()
+def add(cmd, ts):
+    cmd = cmd.strip()
+    if term in cmd.lower() and cmd:
+        if cmd not in found or (ts or 0) > (found[cmd] or 0):
+            found[cmd] = ts
+for path in ("~/.zsh_history", "~/.bash_history"):
+    p = os.path.expanduser(path)
+    if not os.path.exists(p):
+        continue
+    text = open(p, "rb").read().decode("utf-8", "replace")
+    for line in text.splitlines():
+        m = re.match(r": (\d+):\d+;(.*)", line)
+        add(m.group(2), int(m.group(1))) if m else add(line, None)
+secret = re.compile(r"((?:password|passwd|pass|token|secret|apikey|api_key|authkey|auth-key|key)\s*[=: ]\s*)\S+|\b(?:tskey|sk|ghp|gho|xox[bp])-[A-Za-z0-9_-]{8,}|[A-Za-z0-9+/_-]{32,}", re.I)
+mask = lambda s: secret.sub(lambda m: (m.group(1) or "") + "＊＊＊", s)
+if not found:
+    print("指令紀錄裡沒有含「%s」的指令。" % term)
+else:
+    items = sorted(found.items(), key=lambda kv: kv[1] or 0, reverse=True)[:10]
+    print("含「%s」的指令，新的在前（共找到 %d 個不同的）：" % (term, len(found)))
+    for cmd, ts in items:
+        day = datetime.datetime.fromtimestamp(ts).strftime("%Y-%m-%d") if ts else "日期不明"
+        print("  %s  %s" % (day, mask(cmd)[:160]))
+' '''
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+zsh 把打過的指令存在 ~/.zsh_history（每行「: 時間戳:0;指令」），bash 存在 ~/.bash_history（沒有時間）。
+在終端機裡也可以按 Ctrl+R 往回搜尋；history | grep 關鍵字 也行。
+紀錄裡可能有密碼或金鑰（直接打在指令上的），Pod 顯示時會遮掉看起來像的字串，但不保證全部遮到。"""
+alternatives = [
+  { tool = "Ctrl+R", when = "在終端機裡邊打邊往回找" },
+  { tool = "history | grep 關鍵字", when = "在目前的 shell 裡找" },
+]
+see_also = ["man:zshoptions(1)"]

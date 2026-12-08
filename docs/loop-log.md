@@ -143,6 +143,15 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #150 以前打過的指令（feat/shell-history-search）
+
+**情境**：r049「我之前怎麼設定 tailscale 的」（預期 shell-history-search，沒寫）：模型提 `tailscale up`，沒回答「以前怎麼做的」。
+**做了什麼**：curated read `shell-history-search`（slot term，照評估資料）：讀 ~/.zsh_history（`: 時間:0;指令`）與 ~/.bash_history，含關鍵字的指令去重、
+最近 10 個附日期；像密碼、金鑰的字串（password=、token:、tskey-／ghp_ 開頭、32 字以上的亂碼）遮成「＊＊＊」。
+工具模式的沙箱刻意看不到 shell 歷史；這份是使用者自己要看自己的紀錄，輸出只在對話框、不給模型。用假的歷史檔測過遮罩。
+**驗證**：第一版 r049 階段一 FTS 28.0（門檻 28.5，又是 ✋ 17 的問題）→ eval 9；加改寫的例句「我之前怎麼設定 ssh 的」後 r049 Direct 正確、eval 7；
+情境回歸 0；dry-run tailscale／ffmpeg 0.1 秒，「最近裝了哪些套件」照舊；pytest 1488。紀錄不寫歷史內容。
+
 ### 2026-12-08 #148–#149 滑鼠速度、中文字型（feat/mouse-speed）
 
 **情境**（dry-run 11:34–11:45）：解釋 tar 指令、之前怎麼設定 tailscale、nvim 設定檔、字型、中文字型、滑鼠速度、鍵盤背光、使用者名稱。
