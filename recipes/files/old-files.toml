@@ -1,0 +1,58 @@
+schema  = 1
+id      = "files/old-files"
+kind    = "command"
+title   = "找很久沒動的舊檔案"
+summary = "列出某個資料夾（預設下載資料夾）裡超過 N 天沒有修改的檔案：總數、總大小、最大的幾個；只列不刪"
+tags    = ["files", "cleanup", "old", "age"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "把 Downloads 裡超過 30 天的檔案列出來",
+  "下載資料夾有哪些很久沒動的檔案",
+  "找出 90 天前的舊檔案",
+  "清理之前先看哪些檔案放了很久",
+  "list files older than 60 days",
+]
+keywords = ["超過", "天", "很久", "舊檔案", "older", "清理"]
+negative = ["最近下載的檔案", "今天改過哪些檔案", "找重複的檔案"]
+
+[slots.dir]
+type     = "path"
+required = false
+from     = ["selection.file"]
+default  = "~/Downloads"
+
+[slots.days]
+type    = "int"
+default = 30
+
+# 2026-12-08 #186：「把 Downloads 裡超過 30 天的檔案列出來」被 recent-downloads 接走，列了最新的檔案、忽略了「超過 30 天」。
+[run]
+argv = ["sh", "-c", '''
+dir=$1; days=$2
+[ -d "$dir" ] || { echo "「$dir」不是資料夾。"; exit 0; }
+case "$dir" in "$HOME"*) where="~${dir#"$HOME"}";; *) where=$dir;; esac
+list=$(find "$dir" -path '*/.*' -prune -o -type f -mtime +"$days" -printf '%s\t%TY-%Tm-%Td\t%P\n' 2>/dev/null)
+n=$(printf '%s' "$list" | grep -c .)
+[ "$n" -eq 0 ] && { echo "$where 裡沒有超過 $days 天沒動的檔案。"; exit 0; }
+total=$(printf '%s\n' "$list" | awk -F'\t' '{s+=$1} END {printf "%.1f", s/1048576}')
+echo "$where 裡有 $n 個超過 $days 天沒動的檔案，共 $total MB；最大的："
+printf '%s\n' "$list" | sort -rn | head -10 | awk -F'\t' '{s=$1/1048576; p=$3; if (length(p) > 55) p = "…" substr(p, length(p)-53); printf "  %8.1f MB  %s  %s\n", s, $2, p}'
+echo "只列出來、沒有刪；要清的話看過清單再自己刪（▸ 解說 有移到垃圾桶的指令）。"
+''', "sh", "{dir}", "{days}"]
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+find 資料夾 -type f -mtime +30：修改時間超過 30 天的檔案（-mtime 看的是內容最後一次被改的時間，下載完成那天就是它的修改時間）。
+看完清單確定不要了，可以在檔案管理員裡刪，或用 gio trash 檔案 移到垃圾桶（救得回來）。"""
+alternatives = [
+  { tool = "find ~/Downloads -type f -mtime +30 -exec gio trash {} +", when = "看過清單、確定要全部移到垃圾桶" },
+]
+see_also = ["man:find(1)"]
