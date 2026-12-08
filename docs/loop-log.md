@@ -148,6 +148,18 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #247 Caps Lock 改 Esc 用 kb_options；「有沒有在背景下載東西」看網路活動（desktop/keyboard-remap）
+
+- 情境（dry-run 測試 daemon，18:22–18:30，寫進 routing.jsonl）：圖縮小一點、這個月用多少流量、螢幕錄影怎麼開始、caps lock 改成 esc、有沒有在背景下載東西、電腦好熱。
+- 問題：
+  - 「我想把 caps lock 改成 esc」模型 9.3 秒說這台沒有能做的工具（Hyprland 的 input.kb_options 就能做：caps:escape）。
+  - 「有沒有在背景下載東西」模型 19.8 秒把「背景」理解成桌布、教 wget——network/activity 就是在回答這個。
+  - 「螢幕錄影怎麼開始」提案 `wf-recorder -o …`（錄影不會停、沒有可見指示；錄影 plugin 是否 opt-in 仍待使用者，沒動）。
+- 做了什麼：`recipes/desktop/keyboard-remap.toml`（唯讀）：現在的 kb_options、改 hyprland.lua 的哪裡、常用選項（caps:escape、caps:ctrl_modifier、ctrl:swapcaps、
+  caps:escape_shifted_capslock，都在 base.lst 確認過）；network/activity 加例句「有沒有在背景下載東西」。
+- 驗證：pytest 1604 passed；eval route --judge 總代價 7；scratch ux 0（新增 f247-1、f247-2）。
+- 下一步：繼續挑情境。
+
 ### 2026-12-08 #246 序號、UUID 照實說要 root；「請確認是否需要…」也算追問（feat/serial）
 
 - 情境（#245 看到）：「這台的序號」「我的 uuid」交給模型，說 /sys/class/dmi/id/ 沒有序號欄位（有，權限 0400 root）、沙箱擋住了，

@@ -15,6 +15,7 @@ examples = [
   "現在網速多少",
   "誰在偷跑流量",
   "現在下載多快",
+  "有沒有在背景下載東西",
   "which program is using the network",
 ]
 keywords = ["流量", "網速", "連線", "上傳", "下載速度", "ss"]

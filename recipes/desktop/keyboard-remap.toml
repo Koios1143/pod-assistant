@@ -1,0 +1,40 @@
+schema  = 1
+id      = "desktop/keyboard-remap"
+kind    = "command"
+title   = "改鍵盤按鍵（Caps Lock 當 Esc 之類）"
+summary = "看 Hyprland 現在的 kb_options，說明怎麼用 XKB 選項把 Caps Lock 改成 Esc／Ctrl、交換按鍵（不需要另外裝工具）"
+tags    = ["keyboard", "hyprland", "input"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+# 2026-12-08 #247：「我想把 caps lock 改成 esc」模型說這台沒有能做的工具（Hyprland 的 kb_options 本身就能做）
+[match]
+examples = ["我想把 caps lock 改成 esc", "caps lock 改成 ctrl", "交換 ctrl 跟 caps lock", "怎麼改鍵盤按鍵", "remap caps lock to escape"]
+keywords = ["caps", "capslock", "大寫鎖定", "esc", "ctrl", "改鍵", "鍵盤", "kb_options"]
+
+[requires]
+cmd = ["hyprctl"]
+pkg = ["hyprland"]
+
+[run]
+argv = ["sh", "-c", '''
+now=$(hyprctl getoption input:kb_options -j 2>/dev/null | sed -n 's/.*"str": *"\([^"]*\)".*/\1/p')
+echo "現在的 kb_options：${now:-（空的，沒有改任何鍵）}"
+echo "Caps Lock 改成 Esc：在 ~/.config/hypr/hyprland.lua 的 input 區塊把 kb_options 設成 \"caps:escape\"，存檔後 Hyprland 通常會自動重新載入（沒有的話執行 hyprctl reload）。"
+echo "其他常用的：caps:ctrl_modifier（Caps 當 Ctrl）、ctrl:swapcaps（Ctrl 和 Caps 互換）、caps:escape_shifted_capslock（Caps 當 Esc，Shift+Caps 還是大寫鎖定）；好幾個用逗號隔開。"
+'''] 
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+Wayland 下鍵盤配置由 compositor 用 XKB 處理；Hyprland 的 input.kb_options 就是 XKB 的選項，不需要另外裝 keyd、xmodmap（xmodmap 是 X11 的，在 Wayland 下沒用）。
+完整的選項清單在 /usr/share/X11/xkb/rules/base.lst 的 ! option 段落。"""
+alternatives = [
+  { tool = "hyprctl eval \"hl.config({input = {kb_options = 'caps:escape'}})\"", when = "先暫時試試看（重新載入設定就恢復）" },
+  { tool = "grep caps: /usr/share/X11/xkb/rules/base.lst", when = "看所有跟 Caps Lock 有關的選項" },
+]
+see_also = ["archwiki:Xorg/Keyboard configuration", "archwiki:Hyprland"]
