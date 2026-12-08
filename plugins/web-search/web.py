@@ -17,6 +17,7 @@ import socket
 import sys
 import time
 import urllib.parse
+import urllib.error
 import urllib.request
 from html.parser import HTMLParser
 
@@ -265,6 +266,11 @@ def main(argv: list[str]) -> int:
     except ValueError as e:
         print(f"不讀這個網址：{e}", file=sys.stderr)
         return 3
+    except urllib.error.HTTPError as e:
+        # #267：404 寫成「連線失敗」，模型說成「目前無法訪問」；其實是網址上沒有這一頁（常是網站改版搬家）
+        gone = "網址上沒有這一頁（可能搬家或改名了），照實說，可以建議用 web_search 找新的位置" if e.code in (404, 410) else "網站拒絕或出錯"
+        print(f"HTTP {e.code}：{gone}", file=sys.stderr)
+        return 4
     except OSError as e:
         print(f"連線失敗：{e}", file=sys.stderr)
         return 4

@@ -768,3 +768,11 @@ async def test_a_screenshot_is_not_described_by_the_model(tmp_path):
     script = Script(steps=[], finals=[ANSWER])
     advice = await agent.Agent(box, transport=script).advise("幫我看一下 https://archlinux.org 長怎樣", {}, [], route="local")
     assert script.of("final") == [] and advice.figures == (fig,) and "讀一下 https://archlinux.org" in advice.say[0].text
+
+
+async def test_a_url_to_read_goes_straight_to_read_webpage():
+    """#267：「讀一下 https://archlinux.org」去了 search_wiki＋web_search，沒讀那一頁。"""
+    assert agent.wants_page("讀一下 https://archlinux.org")[0] == "read_webpage"
+    assert json.loads(agent.wants_page("幫我整理 https://a.example/x 的重點")[1]) == {"url": "https://a.example/x"}
+    assert agent.wants_page("幫我看一下 https://archlinux.org 長怎樣") is None  # 截圖
+    assert agent.wants_page("讀一下這篇") is None

@@ -280,6 +280,16 @@ IMAGE_QUESTION = re.compile(r"長什麼樣子?|長怎樣|長相|的(?:照片|圖
 _THIS_MACHINE = re.compile(r"我的|這台|桌面|桌布|螢幕|視窗|檔案|資料夾|終端機|設定|介面|Pod", re.IGNORECASE)
 
 
+# 句子裡有網址、要讀內容（#267：「讀一下 https://archlinux.org」去 search_wiki＋web_search，沒有讀那一頁）
+READ_PAGE = re.compile(r"讀|整理|摘要|重點|在說什麼|講什麼|寫什麼|內容|翻譯|看看這|看一下這")
+
+
+def wants_page(query: str) -> tuple[str, str] | None:
+    if (url := URL.search(query)) and READ_PAGE.search(query) and not re.search(r"截圖|長怎樣|長什麼樣|畫面", query):
+        return "read_webpage", json.dumps({"url": url[0]}, ensure_ascii=False)
+    return None
+
+
 def wants_image(query: str) -> tuple[str, str] | None:
     if (url := URL.search(query)) and SEE_PAGE.search(query):
         return "page_screenshot", json.dumps({"url": url[0]}, ensure_ascii=False)
@@ -695,6 +705,8 @@ class Agent:
             return "tw_stock", json.dumps({"request": query}, ensure_ascii=False)
         if (img := wants_image(query)) is not None and img[0] in have:
             return img
+        if (page := wants_page(query)) is not None and page[0] in have:
+            return page
         return None
 
     async def _call(self, name: str, args: str, asked: Asked, room: int | None = None) -> ToolResult:

@@ -1,4 +1,5 @@
 {"query": "柴犬長什麼樣子", "expect": "維基百科圖片卡片＋一兩句（不描述圖片）"}
 {"query": "給我看台北 101 的照片", "expect": "台北101 的照片（不是 logo）"}
 {"query": "幫我看一下 https://archlinux.org 長怎樣", "expect": "網頁截圖＋Pod 自己的一句"}
-{"query": "讀一下 https://archlinux.org", "expect": "（待改）讀網頁內容；目前 search_wiki＋web_search"}
+{"query": "讀一下 https://archlinux.org", "expect": "read_webpage 直接讀（#267）"}
+{"query": "幫我整理 https://wiki.hyprland.org/Configuring/Binds/ 的重點", "expect": "那一頁已經搬走（404）：照實說"}
