@@ -148,6 +148,18 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #250 「為什麼開機要按兩次密碼」逐一查這台（system/login-prompts）
+
+- 情境（dry-run 測試 daemon，18:33–18:40，寫進 routing.jsonl）：這個月用多少流量、開 discord、音量調大一點、python 版本、Downloads 有沒有重複的檔案、為什麼開機要按兩次密碼。
+- 問題：「為什麼開機要按兩次密碼」模型先講 Windows 的設定，再泛泛說可能是加密或 GRUB——沒有查這台。
+- 做了什麼：`recipes/system/login-prompts.toml`（唯讀）：一個一個查——LUKS（lsblk 的 crypt）、display manager 與自動登入、
+  Hyprland 一啟動就鎖定、KWallet 有裝但沒 kwallet-pam、GNOME 金鑰圈沒進 PAM；列出幾個地方會要密碼，最後說最可能多出來的那次與作法
+  （kwallet-pam 要裝套件、要 root：只顯示指令）。這台：SDDM 登入＋ KWallet（沒有 kwallet-pam）。
+  （先照猜的 playbook 格式寫，lint 不認得 steps.rules；改成單一 command recipe。）
+- 記下來（需要裝套件，不做）：這台裝 kwallet-pam 可以讓錢包跟著登入解鎖。
+- 驗證：pytest 1605 passed；eval route --judge 總代價 7；scratch ux 0（新增 f250-1、f250-2）。
+- 下一步：繼續挑情境。
+
 ### 2026-12-08 #249 CPU 現在的時脈；顯卡驅動附版本（system/cpu-frequency、fact/gpu）
 
 - 情境（#248 看到）：「cpu 現在跑多快」模型說沒有工具能讀頻率；「顯卡驅動版本」只回 i915、nvidia，沒有版本號。
