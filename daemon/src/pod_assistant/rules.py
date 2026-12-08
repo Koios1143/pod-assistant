@@ -60,8 +60,16 @@ KERNEL_VERSION = re.compile(r"^(?:我的|這台的?|現在用的是?|目前的?)
 KERNEL_REBOOT = re.compile(r"(?:更新|升級|裝).{0,4}(?:核心|kernel).{0,6}(?:要|需要|得|該)(?:不要)?重開機?(?:嗎|呢|？|\?)", re.IGNORECASE)
 
 
+# 「幫我開 Firefox」「打開 vlc」：英文名稱的程式不在任何 recipe 的例句裡，召回抓不到 open-app（#283：Firefox 交給模型 7 秒、
+# vlc 被 tldr 的 kde-inhibit 範例接走）。開關類的（wifi、藍牙、vpn）是別的 recipe
+OPEN_APP = re.compile(r"^(?:幫我|請|麻煩)?\s*(?:打開|開一下|開啟|啟動|開)\s*(?P<app>[A-Za-z][A-Za-z0-9._+-]*(?: [A-Za-z0-9._+-]+){0,2})\s*(?:吧|一下|好嗎)?[。！!？?]?$")
+NOT_APPS = re.compile(r"^(?:wi-?fi|bluetooth|bt|vpn|gpu|ssh|hdmi|dnd|nightlight|night light|airplane mode|caps ?lock|num ?lock)$", re.IGNORECASE)
+
+
 def match(text: str) -> Hit | None:
     t = text.strip()
+    if (m := OPEN_APP.match(t)) and not NOT_APPS.match(m["app"].strip()):
+        return Hit("desktop/open-app", {"app": m["app"].strip()})
     if (KERNEL_VERSION.match(t) and "最新" not in t) or KERNEL_REBOOT.search(t):
         return Hit("system/kernel-version")
     if (v := VERSION.match(t)) and v["x"].lower() not in ("kernel", "linux-kernel") and "最新" not in t:
