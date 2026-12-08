@@ -31,7 +31,7 @@ from .fallback import (
     ToolCall, parse_reply, reply_content, request_body, rules,
 )
 from .judge import JudgeError, Transport, http_transport
-from .protocol import Segment
+from .protocol import Segment, WeatherFigure
 from .recipe import RecipeBase
 from .tools import Asked, Toolbox, ToolResult, page_name
 
@@ -243,6 +243,64 @@ def already_installed(query: str, box: Toolbox) -> str | None:
 
 # 天氣問得具體（別的日子、時段、要不要帶傘）時交給模型讀預報；只問今天、現在的天氣時 Pod 直接說 plugin 的兩句（#277）
 WEATHER_DETAIL = re.compile(r"明天|後天|明早|明晚|週|周|禮拜|星期|晚上|早上|上午|下午|中午|傍晚|半夜|帶傘|雨傘|會不會|要不要|適合|穿|幾點")
+
+
+# 問「未來一週」「這幾天」：Pod 用卡片的資料自己說一段摘要（#312：4B 說「資料來自 wttr.in」「6% 也建議帶雨具」，沒有溫度）
+WEEK_QUESTION = re.compile(r"一週|一周|這週(?!末)|這周(?!末)|本週|七天|這幾天|未來|接下來")
+HERE_NOTE = "依網路位置"
+
+
+def week_say(fig: WeatherFigure) -> tuple[str, ...]:
+    days = fig.days
+    where = fig.place + ("（依網路位置判斷）" if fig.note.startswith(HERE_NOTE) else "")
+    last = days[-1]
+    head = (f"{where}未來 {len(days)} 天（到 {last.date} {last.label.replace('星期', '週')}）：{min(d.min for d in days)}–{max(d.max for d in days)}°C。")
+    wet = [d.label.replace("星期", "週") for d in days if d.rain >= 50]
+    rain = (f"降雨機率 50% 以上的有{'、'.join(wet)}" + ("，出門帶把傘。" if days[0].rain >= 50 else "。")) if wet else "這幾天降雨機率都不到 50%。"
+    return head, rain + "每天的天氣在旁邊的卡片。"
+
+
+def _weekday(d: Any) -> int:
+    m, day = (int(x) for x in d.date.split("/"))
+    today = date.today()
+    return date(today.year + (m < today.month), m, day).weekday()
+
+
+def asked_days_say(fig: WeatherFigure, query: str) -> tuple[str, ...] | None:
+    """問週末、星期幾、下週，而預報有其中幾天：Pod 直接說那幾天（#312：4B 把星期四到星期日都說成「這週末」、把 13 日說成下週）。"""
+    today = date.today()
+    if _NEXT_WEEK.search(query):
+        monday = today.toordinal() + 7 - today.weekday()
+        def wanted(d: Any) -> bool:
+            m, day = (int(x) for x in d.date.split("/"))
+            return date(today.year + (m < today.month), m, day).toordinal() >= monday
+        title = "下週"
+    elif (asked := next((w for w in _ASKED_DAYS if w in query), None)) is not None:
+        def wanted(d: Any) -> bool:
+            return _weekday(d) in _ASKED_DAYS[asked]
+        title = "週末" if asked in ("週末", "周末") else ""
+    else:
+        return None
+    hit = [d for d in fig.days if wanted(d)]
+    if not hit:
+        return None
+    where = fig.place + ("（依網路位置判斷）" if fig.note.startswith(HERE_NOTE) else "")
+    parts = "；".join(f"週{'一二三四五六日'[_weekday(d)]}（{d.date}）{d.desc}，{d.min}–{d.max}°C，降雨機率 {d.rain}%" for d in hit)
+    tail = "可能會下雨，出門帶把傘。" if any(d.rain >= 50 for d in hit) else "降雨機率都不到 50%。"
+    if title == "下週" and _weekday(hit[-1]) != 6:
+        tail = f"預報只到 {hit[-1].date}，下週其他天還查不到。" + tail
+    return f"{where}{title}：{parts}。", tail
+
+
+def with_weather_place(advice: Advice, figures: Sequence[Any]) -> Advice:
+    """依網路位置查的天氣，回答裡一定寫出是哪裡（#312 使用者：「否則我也無法確認你是拿哪一個位置的資訊來回應我」）。"""
+    fig = next((f for f in figures if isinstance(f, WeatherFigure) and f.note.startswith(HERE_NOTE)), None)
+    if fig is None or advice.kind == "chat" or not advice.say:
+        return advice
+    place = fig.place.removesuffix("附近")
+    if any(place in seg.text for seg in advice.say):
+        return advice
+    return replace(advice, say=(Segment(tag="report", text=f"地點是依網路位置判斷的：{fig.place}。"), *advice.say))
 
 
 def asks_weather(query: str) -> bool:
@@ -717,7 +775,7 @@ class Agent:
         try:
             advice = await self._advise(query, context, references, history, route)
             figures = _FIGURES.get() or []
-            return replace(advice, figures=tuple(figures)) if figures and advice.kind != "chat" else advice
+            return with_weather_place(replace(advice, figures=tuple(figures)), figures) if figures and advice.kind != "chat" else advice
         except FallbackError:
             raise
         except Exception as e:
@@ -797,6 +855,11 @@ class Agent:
             if result.ok and result.say and (name != "weather" or not WEATHER_DETAIL.search(query)):
                 # plugin 寫好的句子（匯率、股價，#276）：數字是算好的，模型改寫只會更慢（約 4.5 秒）、還可能抄錯
                 return Advice(kind="answer", say=tuple(Segment(tag="report", text=t) for t in result.say),
+                              latency_ms=(self.clock() - start) * 1000, model=self.spec.name, route=route, tools=tuple(trace), pod_said=True)
+            if (result.ok and name == "weather" and isinstance(result.figure, WeatherFigure)
+                    and ((said := asked_days_say(result.figure, query))
+                         or (len(result.figure.days) > 3 and WEEK_QUESTION.search(query) and (said := week_say(result.figure))))):
+                return Advice(kind="answer", say=tuple(Segment(tag="report", text=t) for t in said),
                               latency_ms=(self.clock() - start) * 1000, model=self.spec.name, route=route, tools=tuple(trace), pod_said=True)
             if result.ok and name == "explain_clip":
                 # 範本寫好的說明（或「還沒有範本」「沒裝 manim」）：Pod 直接說

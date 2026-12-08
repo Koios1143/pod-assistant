@@ -407,10 +407,62 @@ def test_a_weather_figure_becomes_a_weather_card():
     assert r.ok and r.figure is None
 
 
+def _week(place="台北", note=""):
+    from pod_assistant.protocol import WeatherFigure
+    import datetime as dt
+    today = dt.date.today()
+    names = {0: "今天", 1: "明天", 2: "後天"}
+    days = []
+    for i in range(7):
+        d = today + dt.timedelta(i)
+        days.append({"label": names.get(i, "星期" + "一二三四五六日"[d.weekday()]), "date": f"{d.month}/{d.day}", "icon": "rain",
+                     "desc": "小雨", "min": 18 + i % 3, "max": 24 + i % 4, "rain": 60 if i % 2 == 0 else 10})
+    return WeatherFigure.model_validate({"place": place, "note": note, "source": "wttr.in、Open-Meteo",
+                                         "now": {"icon": "rain", "desc": "小雨", "temp": 20, "feels": 21, "humidity": 90}, "days": days})
+
+
+def test_week_and_weekend_questions_are_answered_from_the_card():
+    """#312：「未來一週天氣」、「這週末會下雨嗎」、「下週天氣」由 Pod 用卡片的資料說，不交給 4B（它把星期四說成週末）。"""
+    fig = _week()
+    head, rain = agent.week_say(fig)
+    assert head.startswith("台北未來 7 天") and "18–27°C" in head and "今天" in rain and "帶把傘" in rain
+    weekend = agent.asked_days_say(fig, "這週末會下雨嗎")
+    assert weekend[0].startswith("台北週末：") and "週六" in weekend[0] and "週日" in weekend[0] and "週五" not in weekend[0]
+    nxt = agent.asked_days_say(fig, "下週天氣如何")
+    assert nxt[0].startswith("台北下週：週一")
+    assert agent.asked_days_say(fig, "明天會下雨嗎") is None
+    assert agent.WEEK_QUESTION.search("未來一週天氣") and not agent.WEEK_QUESTION.search("這週末天氣")
+
+
+def test_a_network_location_is_always_named():
+    """#312 使用者：用目前位置時要寫出是哪裡，否則無法確認拿哪個位置的資訊。"""
+    from pod_assistant.fallback import Advice
+    from pod_assistant.protocol import Segment
+    fig = _week(place="某市某區附近", note="依網路位置（IP）判斷，只是大概")
+    a = Advice("answer", (Segment(tag="report", text="明天會下雨。"),), None, "")
+    out = agent.with_weather_place(a, [fig])
+    assert out.say[0].text == "地點是依網路位置判斷的：某市某區附近。" and out.say[1].text == "明天會下雨。"
+    named = Advice("answer", (Segment(tag="report", text="某市某區明天會下雨。"),), None, "")
+    assert agent.with_weather_place(named, [fig]) == named
+    assert agent.with_weather_place(a, [_week()]) == a
+    assert agent.week_say(fig)[0].startswith("某市某區附近（依網路位置判斷）")
+
+
+def test_time_words_are_not_taken_as_the_place():
+    import re
+    import tomllib
+    pattern = tomllib.loads((lint.find_repo_root() / "plugins" / "weather" / "plugin.toml").read_text(encoding="utf-8"))["tools"][0]["ground_pattern"]
+    place = lambda q: (m := re.search(pattern, q)) and m["value"]
+    assert place("未來一週天氣") is None and place("接下來一週的天氣") is None and place("下週天氣") is None
+    assert place("新竹星期六天氣") == "新竹" and place("台中未來一週天氣") == "台中" and place("高雄接下來幾天的天氣") == "高雄"
+    assert place("新竹這週末天氣") == "新竹" and place("東京明天天氣") == "東京"
+
+
 def test_weather_plugin_maps_codes_to_icons():
     wx = _load(lint.find_repo_root() / "plugins" / "weather" / "weather.py")
     assert wx.icon({"weatherCode": "113"}) == "sun" and wx.icon({"weatherCode": "389"}) == "thunder"
     assert wx.icon({"weatherCode": "999"}) == "cloud"
+    assert wx._WMO[95][0] == "thunder" and wx._WMO[3][0] == "cloud" and wx._WMO[81][0] == "heavy"
 
 
 def test_a_figure_tool_can_hand_pod_its_own_sentences():
