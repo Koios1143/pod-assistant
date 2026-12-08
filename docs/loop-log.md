@@ -48,8 +48,9 @@
 16. ✋ （#121）這台關了螢幕之後按鍵不會亮回來（`misc.key_press_enables_dpms`、`mouse_move_enables_dpms` 都是 false、沒有 hypridle）。
     要不要寫進 hyprland.lua 的 misc？Pod 的 display/screen-off 只在執行時暫時打開（到重新載入設定為止）；Pod 不改 repo 外的設定
 19. ✋ （#195，使用者 2026-12-08 提）待命目前只有 `ipc call pod dock`，沒有按鍵或滑鼠操作：要不要綁一個快捷鍵（hyprland.lua 在 repo 外，Pod 不改）、或點 Pod 本身切待命？
-20. ✋ （#195，使用者 2026-12-08 提）對話框與 Ctrl+L 的完整 log 不夠美觀：要用「做 2–3 個版本在測試實例上截圖讓使用者挑」的方式（memory：visual work 給選項），
-    需要使用者看截圖決定方向。
+20. ✋ （#195，使用者 2026-12-08 提）對話框與 Ctrl+L 的完整 log 不夠美觀。#196 做了對話框的版本：`experiments/ui-variants/compare.png`（目前／A／B）。
+    A＝原配色，前綴改成標題列（小方塊＋「報告」）、選項橫排在右下；B＝NieR 米色底、深色字、標題列反白、選中的選項整個反白。
+    （C＝沒有框的字幕式，在終端機、編輯器前面讀不到字，淘汰。）等使用者挑一個（或說哪裡要改），再一起改 Ctrl+L 的 log 框。
 21. ✋ （#195，使用者 2026-12-08 問）文不對題是不是模型太弱、要不要試 MoE：見 #195 的分析；要試的話需要下載新模型（磁碟 31 GB 剩、VRAM 6 GB 上限）。
 
 ---
@@ -146,6 +147,15 @@ answer 不會這樣（原理只在 ▸ 解說）。
 
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
+
+### 2026-12-08 #196 對話框的外觀版本（experiments/ui-variants）
+
+- 情境：使用者說對話框與 Ctrl+L 的框不夠美觀（#195）。14:37–14:39 在 scratchpad 的 UI 副本＋dry-run daemon 上截圖：目前的對話框是深色長方形、左邊兩條細線、
+  前綴「報告：」接在第一行文字前、選項是直排清單；log 框是一般的深色小視窗。配色與字型是使用者 10/20 選的（Theme.qml，沿用 nier-launcher）。
+- 做了什麼：只改 DialogBox.qml，做三個版本、同一句（記憶體）截圖：A（原配色，前綴獨立成標題列、選項右下橫排、上緣一條 accent 線）、
+  B（NieR 米色 #d2cdb6、墨色 #3e3b33／#4b4840、標題列反白、內框細線、選中的選項反白）、C（無框字幕式——在雜亂的背景前讀不到字，淘汰）。
+  QML 與對照圖放在 `experiments/ui-variants/`（不在 ui/，使用者的 Pod 不會熱重載）。repo 的 ui/ 沒有改。
+- 下一步：等使用者挑（✋ 20）；挑定後套進 ui/DialogBox.qml，並照同一個方向改 PodPanel（Ctrl+L）。
 
 ### 2026-12-08 #195 使用者回饋：「了解」預設、Pod 自己的待命（feat/ok-first、feat/pod-dock-howto）
 

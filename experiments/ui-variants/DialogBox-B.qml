@@ -1,0 +1,151 @@
+import QtQuick
+
+// Game-style dialog. Pure view: the owner supplies content and handles keys.
+Item {
+    id: root
+
+    property string prefix: ""          // e.g. "報告"
+    property string sourceNote: ""      // who wrote the segment when it is not Pod itself, e.g. "本地模型・未經確認"
+    property string shownText: ""
+    property bool lineDone: false       // whole segment visible
+    property bool inputMode: false
+    property bool busy: false
+    property var options: []            // [{id,label}] shown after the last segment
+    property int optionIndex: 0
+    property string statusLine: ""      // non-empty replaces the dialog body (daemon down)
+    readonly property alias input: input
+    // Height the text plus options need; the owner keeps a minimum so short lines still look like a dialog box.
+    readonly property real contentHeight: body.anchors.topMargin + line.height
+        + (choices.visible ? choices.anchors.topMargin + choices.height : 0) + body.anchors.bottomMargin + 8
+    signal submitted(string text)
+    signal escaped()
+
+    function focusInput() { input.forceActiveFocus() }
+
+    // Daemon text is untrusted, so it is escaped before the one piece of markup goes in:
+    // the command of a 「執行 …」 proposal is set in the mono face.
+    // RichText collapses whitespace like HTML, so line breaks become <br>.
+    // Runs of spaces are kept: command output lines its columns up with them.
+    function esc(s) {
+        return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+                .replace(/ {2,}/g, m => "&nbsp;".repeat(m.length)).replace(/\n/g, "<br>")
+    }
+    function styled(s) {
+        // Several lines (a status report, command output): the mono face, so the columns stay aligned.
+        if (s.indexOf("\n") >= 0 && /\n {2,}/.test(s)) return '<font face="' + Theme.mono + '">' + esc(s) + "</font>";
+        const m = s.match(/^(執行 )([\s\S]*)$/);
+        return m ? esc(m[1]) + '<font face="' + Theme.mono + '">' + esc(m[2]) + "</font>" : esc(s)
+    }
+    function clearInput() { input.text = "" }
+    // Small and muted beside the prefix, so the answer still starts on the first line (design.md §4.5).
+    function note() {
+        return sourceNote === "" ? "" : '<span style="font-size:14px"><font color="' + Theme.muted + '">〔' + esc(sourceNote) + "〕</font></span>"
+    }
+
+    Rectangle {
+        anchors.fill: parent
+        color: "#d2cdb6"
+        border.color: "#4b4840"; border.width: 1
+    }
+    Rectangle { x: 0; y: 0; width: parent.width; height: 34; color: "#4b4840" }
+    Rectangle { x: 6; y: 6; width: parent.width - 12; height: parent.height - 12; color: "transparent"; border.color: "#4b4840"; border.width: 1; opacity: 0.35 }
+    Row {
+        x: 24; y: 8; spacing: 10
+        visible: !root.inputMode && root.statusLine === "" && !root.busy
+        Rectangle { width: 10; height: 10; anchors.verticalCenter: parent.verticalCenter; color: root.prefix === "警告" ? "#c8553d" : "#d2cdb6" }
+        Text { text: root.prefix; color: "#d2cdb6"; font.family: Theme.face; font.pixelSize: 15; font.letterSpacing: 4 }
+        Text { text: root.sourceNote; color: "#a8a28e"; font.family: Theme.face; font.pixelSize: 13; anchors.verticalCenter: parent.verticalCenter }
+    }
+
+    Item {
+        id: body
+        anchors { fill: parent; leftMargin: 28; rightMargin: 32; topMargin: root.inputMode ? 48 : 48; bottomMargin: 18 }
+
+        Text {
+            id: line
+            visible: !root.inputMode
+            width: parent.width
+            wrapMode: Text.Wrap
+            textFormat: Text.RichText
+            font.family: Theme.face; font.pixelSize: 20; lineHeight: 1.3
+            color: "#3e3b33"
+            text: root.statusLine !== "" ? root.esc(root.statusLine)
+                : (root.busy ? "…" : root.styled(root.shownText))
+        }
+
+        Row {
+            id: choices
+            visible: root.options.length > 0 && root.lineDone && !root.inputMode
+            anchors { top: line.bottom; topMargin: 14; right: parent.right }
+            spacing: 8
+            Repeater {
+                model: root.options
+                delegate: Rectangle {
+                    required property var modelData
+                    required property int index
+                    readonly property bool current: index === root.optionIndex
+                    width: Math.max(96, lbl.implicitWidth + 36); height: 32
+                    color: current ? "#4b4840" : "transparent"
+                    border.color: "#4b4840"; border.width: 1
+                    Text {
+                        id: lbl
+                        anchors.centerIn: parent
+                        text: (parent.current ? "▸ " : "") + modelData.label
+                        font.family: Theme.face; font.pixelSize: 18
+                        color: parent.current ? "#d2cdb6" : "#4b4840"
+                    }
+                }
+            }
+        }
+
+        Row {
+            visible: root.inputMode
+            spacing: 10
+            width: parent.width
+            Text {
+                id: ask
+                text: "詢問："; color: "#4b4840"
+                font.family: Theme.face; font.pixelSize: 20
+            }
+            Item {
+                width: parent.width - ask.width - 10; height: ask.height
+                Text {
+                    visible: input.text.length === 0 && input.preeditText.length === 0
+                    text: "請輸入需求"; color: "#8a8574"
+                    font.family: Theme.face; font.pixelSize: 20
+                }
+                TextInput {
+                    id: input
+                    anchors.fill: parent
+                    clip: true
+                    color: "#3e3b33"; selectionColor: "#a8a28e"
+                    font.family: Theme.face; font.pixelSize: 20
+                    onAccepted: if (text.trim() !== "") root.submitted(text.trim())
+                    Keys.onEscapePressed: root.escaped()
+                    cursorDelegate: Rectangle {
+                        width: 2; color: "#4b4840"
+                        SequentialAnimation on opacity {
+                            loops: Animation.Infinite
+                            NumberAnimation { to: 1; duration: 0 }
+                            PauseAnimation { duration: 530 }
+                            NumberAnimation { to: 0; duration: 0 }
+                            PauseAnimation { duration: 530 }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Text {
+        id: more
+        visible: root.lineDone && !root.inputMode && root.options.length === 0 && root.statusLine === ""
+        anchors { right: parent.right; bottom: parent.bottom; rightMargin: 18; bottomMargin: 10 }
+        text: "▼"; color: "#4b4840"; font.pixelSize: 14
+        SequentialAnimation on opacity {
+            running: more.visible; loops: Animation.Infinite
+            NumberAnimation { to: 0.2; duration: 450 }
+            NumberAnimation { to: 1; duration: 450 }
+        }
+    }
+}
