@@ -16,9 +16,12 @@ examples = [
   "記憶體是不是快滿了",
   "現在用了多少記憶體",
   "swap 有在用嗎",
+  "這台有設定 swap 嗎",
+  "置換空間多大",
+  "swap 有開嗎",
   "how much memory is free",
 ]
-keywords = ["記憶體", "ram", "swap", "memory"]
+keywords = ["記憶體", "ram", "swap", "memory", "置換空間"]
 negative = [
   "硬碟還剩多少空間",
 ]

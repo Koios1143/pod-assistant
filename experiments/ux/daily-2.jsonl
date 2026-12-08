@@ -86,3 +86,5 @@
 {"id": "d286", "query": "我的電腦叫什麼名字", "intent": "fact", "expect": "system/system-info", "note": "#155 之前答成產品型號"}
 {"id": "d287", "query": "系統是哪個版本的 Arch", "intent": "fact", "expect": "system/system-info", "note": "#155 之前答成核心版本；Arch 是滾動更新"}
 {"id": "d288", "query": "語系設定是什麼", "intent": "fact", "expect": "system/system-info", "note": "#155 之前說 Hyprland 設定檔沒記錄"}
+{"id": "d289", "query": "這台有沒有 swap", "intent": "fact", "expect": "memory-status", "note": "#156 之前走 tldr 的 swapon 範例"}
+{"id": "d290", "query": "swap 開了嗎", "intent": "fact", "expect": "memory-status", "note": "#156"}

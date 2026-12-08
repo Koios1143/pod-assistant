@@ -143,6 +143,11 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #156 swap 的說法（feat/swap-phrasing）
+
+「這台有沒有 swap」走 tldr 的 swapon 範例（imported、要確認）；memory-status 本來就有 swap 那一行。加例句「這台有設定 swap 嗎」「置換空間多大」「swap 有開嗎」
+與關鍵字「置換空間」。另外量「swap 開了嗎」：第一版仍 NoMatch，加「swap 有開嗎」後 Direct 正確。eval 7、情境回歸 0、pytest 全過。
+
 ### 2026-12-08 #155 這台的基本資料（feat/system-info）
 
 **情境**（dry-run 11:55–12:00）：nvim 設定檔、有沒有 swap、幾個人登入、上次開機、電腦名稱、時區、語系、Arch 版本。
