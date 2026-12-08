@@ -16,6 +16,8 @@ examples = [
   "顯卡溫度",
   "硬碟溫度正常嗎",
   "風扇轉速多少",
+  "溫度多少",
+  "電腦的溫度狀況如何",
   "cpu temperature",
 ]
 keywords = ["溫度", "幾度", "燙", "熱", "風扇", "temperature", "sensors"]

@@ -927,3 +927,20 @@ async def test_a_problem_statement_only_picks_a_diagnosis():
     from pod_assistant.brain import PROBLEM
     assert PROBLEM.search("滑鼠游標不見了") and PROBLEM.search("螢幕一直閃") and PROBLEM.search("喇叭沒有聲音")
     assert not PROBLEM.search("游標太小了") and not PROBLEM.search("螢幕亮度調低")
+
+
+@pytest.mark.parametrize("text, parts", [
+    ("電池跟溫度狀況如何", ["電池狀況如何", "溫度狀況如何"]), ("音量調到 30 然後亮度調到 50", ["音量調到 30", "亮度調到 50"]),
+    ("先靜音再鎖螢幕", ["靜音", "鎖螢幕"]), ("wayland 跟 x11 差在哪", None), ("再小聲一點", None),
+])
+async def test_compound_requests_are_split(text, parts):
+    """2026-12-08 #214：「電池跟溫度狀況如何」交給模型，一個工具都沒呼叫就編了數字。"""
+    from pod_assistant.brain import split_compound
+    assert split_compound(text) == parts
+
+
+async def test_each_part_of_a_compound_request_runs_its_recipe(tmp_path):
+    h = Harness(tmp_path, FakeExecutor({"statuser": "ok\n"}), DIRECT)
+    h.brain._direct_target = lambda text: "demo-status" if "狀態" in text else ("demo-answer" if "說明" in text else None)
+    assert h.brain._compound("看狀態然後看說明") == ["看狀態", "看說明"]
+    assert h.brain._compound("看狀態然後看別的") is None  # 有一段對不到就不拆

@@ -336,6 +336,29 @@ def _diagnoses(recipe: RecipeBase) -> bool:
     return "diagnose" in recipe.tags or "diagnose" in recipe.id or "troubleshoot" in recipe.tags
 
 
+# 一句話要兩件事（#214）：「電池跟溫度狀況如何」交給模型，模型一個工具都沒呼叫就編了電池 82%、CPU 48°C；
+# 「音量調到 30 然後亮度調到 50」兩個數字，反問「要調到百分之幾」；「先靜音再鎖螢幕」只解說。
+# 拆開之後每一段都要直接對到不同的 recipe（規則層或階段一 Direct）才採用，否則照原句處理
+_THEN = re.compile(r"\s*(?:，\s*)?(?:然後|接著|並且|順便|之後)\s*|\s*，\s*再\s*")
+_FIRST_THEN = re.compile(r"^先(?P<a>.+?)再(?P<b>.+)$")
+_TAIL = re.compile(r"(?:的)?(?:狀況|狀態|情況)?(?:如何|怎樣|怎麼樣|多少|好嗎|正常嗎)[？?]?$")
+_AND_STATUS = re.compile(r"^(?P<items>.+?)(?P<tail>(?:的)?(?:狀況|狀態|情況)?(?:如何|怎樣|怎麼樣|多少|好嗎|正常嗎)[？?]?)$")
+
+
+def split_compound(text: str) -> list[str] | None:
+    t = text.strip()
+    if m := _FIRST_THEN.match(t):
+        parts = [m["a"], m["b"]]
+    elif len(parts := [p for p in _THEN.split(t) if p.strip()]) >= 2:
+        pass
+    elif (m := _AND_STATUS.match(t)) and len(items := re.split(r"(?:跟|和|與|、)", m["items"])) >= 2:
+        parts = [i.strip() + m["tail"] for i in items if i.strip()]
+    else:
+        return None
+    parts = [p.strip(" ，,。") for p in parts]
+    return parts if len(parts) >= 2 and all(len(p) >= 2 for p in parts) else None
+
+
 CONFIRM_QUESTION = "確定執行嗎？"
 NEW_WARNINGS_SINCE_PROPOSAL = "提案之後檢查的結果變了，多了新的警告，請再確認一次。"
 COMMAND_CHANGED_SINCE_PROPOSAL = "提案之後要執行的指令變了，請看過現在的指令再確認一次。"
@@ -624,6 +647,8 @@ class RouterBrain:
             recipe = RECIPE_ADAPTER.validate_python(reminders.recipe_dict(rem, at))
             reply.add("report", f"要在 {reminders.describe(rem.when, at)} 提醒你：{rem.message}。")
             nxt, kind = await self._command(turn, reply, Task(recipe, q.text, q.context or {}, {})), "command"
+        elif not isinstance(st, AwaitingSlot) and (parts := self._compound(q.text)):
+            nxt, kind = await self._run_parts(turn, reply, parts, q)  # 要放在規則層之前：「音量調到 30 然後亮度調到 50」整句會被音量規則接走（#214）
         elif (hit := rules.match(q.text)) is not None and hit.recipe in self.recipes:
             # 規則層的直接路由（rules.py，#71）：之後照常走 recipe（風險、確認不變）
             nxt, kind = await self._handle(turn, reply, self.recipes[hit.recipe], q, seed=hit.slots), self.recipes[hit.recipe].kind
@@ -923,6 +948,48 @@ class RouterBrain:
         if not isinstance(parse_value(slot, text, base_dir(st.task.context)), Invalid):
             return True
         return could_be_answer(slot, text, base_dir(st.task.context))
+
+    def _direct_target(self, text: str) -> str | None:
+        if (hit := rules.match(text)) is not None and hit.recipe in self.recipes:
+            return hit.recipe
+        fts = self.index.search(text, self.th.recall_k, self.th.prior)
+        sem = self.semantic.search(text, self.th.recall_k) if self.semantic else None
+        if sem is not None:
+            sem = [(i, sc) for i, sc in sem if i in self.recipes]
+        stage1 = decide(Recall(fts, sem), self.th)
+        return stage1.recipe_id if isinstance(stage1, Direct) else None
+
+    def _compound(self, text: str) -> list[str] | None:
+        parts = split_compound(text)
+        if parts is None:
+            return None
+        chosen: list[str] = []
+        targets: list[str | None] = []
+        for p in parts:
+            options = [p] + ([bare] if (bare := _TAIL.sub("", p)) and bare != p and len(bare) >= 2 else [])
+            target = next(((o, t) for o in options if (t := self._direct_target(o))), None)
+            if target is None:
+                return None
+            chosen.append(target[0])
+            targets.append(target[1])
+        return chosen if len(set(targets)) == len(targets) else None
+
+    async def _run_parts(self, turn: str, reply: Reply, parts: list[str], q: Query) -> tuple[TaskState, conv.Kind]:
+        """依序處理；中間一段要等使用者（確認、補值）就停在那裡，剩下的請使用者之後再說。"""
+        nxt: TaskState = Idle()
+        kind: conv.Kind = "answer"
+        for i, part in enumerate(parts):
+            sub = Query(text=part, context=q.context)
+            if (hit := rules.match(part)) is not None and hit.recipe in self.recipes:
+                nxt, kind = await self._handle(turn, reply, self.recipes[hit.recipe], sub, seed=hit.slots), self.recipes[hit.recipe].kind
+            else:
+                nxt, kind = await self._route(turn, reply, sub)
+            # 只有「了解／解說」的回答（AnswerNote）不用等使用者，接著做下一段
+            waiting = not isinstance(nxt, Idle) and not (isinstance(nxt, AwaitingChoice) and isinstance(nxt.pending, AnswerNote))
+            if waiting and i < len(parts) - 1:
+                reply.add("report", "剩下的「" + "」「".join(parts[i + 1:]) + "」等這個處理完再說一次。")
+                break
+        return nxt, kind
 
     @staticmethod
     def _free_value(slot: Slot) -> bool:
