@@ -1,0 +1,38 @@
+schema  = 1
+id      = "network/wifi-on"
+kind    = "command"
+title   = "打開 Wi-Fi"
+summary = "打開 Wi-Fi 無線電，NetworkManager 會自動連上記得的網路"
+tags    = ["wifi", "network"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = ["打開 wifi", "開啟無線網路", "把 wifi 開起來", "開 Wi-Fi", "turn on wifi"]
+keywords = ["打開", "開啟", "無線電", "radio"]   # 不放 wifi：單說「wifi」要給 wifi-diagnose（#220，r059）
+negative = ["wifi 連不上", "關掉 wifi"]
+
+[requires]
+cmd = ["nmcli"]
+pkg = ["networkmanager"]
+
+[run]
+argv = ["nmcli", "radio", "wifi", "on"]
+
+[risk]
+level   = "write"
+confirm = "never"   # 只是打開無線電，和按 Fn 的 Wi-Fi 鍵一樣
+
+[after]
+say = [{ tag = "report", text = "Wi-Fi 已打開，會自動連上記得的網路；連不上的話說「wifi 連不上」。" }]
+
+[explain]
+concept = """
+nmcli radio wifi on 打開 Wi-Fi 的無線電，NetworkManager 接著自動連上之前連過、設定成自動連線的網路。
+打不開（還是 disabled）時多半是被 rfkill 擋住（飛航模式、Fn 鍵）：rfkill list 看，rfkill unblock wlan 解除。"""
+alternatives = [
+  { tool = "nmtui", when = "想在終端機裡選網路、輸入密碼時" },
+]
+see_also = ["archwiki:NetworkManager", "tldr:nmcli"]
