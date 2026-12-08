@@ -395,7 +395,9 @@ recipe 裡的 `risk.undo` 只是「還原的依據」，不會自動執行。
 2. **三路打分**：
    - 關鍵字：FTS5 比對（中文先切成重疊的二字詞、英文整個字，再用 unicode61；見「已決定」） `keywords`、`title`、`summary`、`examples`
    - 語意：查詢句的 embedding 對每個 `example`、`title`、`summary` 取最高相似度
-   - 情境：`match.context` 符合時加分（例如選取了 .svg 檔）
+   - 情境：`match.context` 符合時加分（例如選取了 .svg 檔）——**目前只做了排除**（2026-12-08 #147，`contextroute.py`）：
+     使用者選取／剪貼簿裡有檔案、recipe 寫了 `mime`、而檔案的格式（依副檔名）不在裡面時，兩路召回都拿掉它。
+     「解壓縮這個」選 .zip → unzip-extract；選 .tar.gz → 不會被 unzip 搶走。加分還沒做；`window_class` 還沒用
 3. **融合**：用 RRF（reciprocal rank fusion）合併排名，取前 k 個
 
 ### 階段二：判斷

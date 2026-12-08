@@ -19,6 +19,7 @@ from typing import Literal
 
 from .evalset import EvalEntry
 from .index import RecipeIndex, TrustPrior
+from .contextroute import drop_mismatched
 from .judge import JudgeFailure, Verdict, asked_slots, resolve
 from .recipe import RecipeBase
 from .router import FUSIONS, Clarify, Decision, Direct, NoMatch, Ranked, Recall, Thresholds, decide_fts, rrf
@@ -108,12 +109,19 @@ def pool_for(mode: Mode, rc: Recall, th: Thresholds) -> tuple[str, ...]:
 
 
 def rank_all(
-    entries: list[EvalEntry], index: RecipeIndex, th: Thresholds, semantic: SemanticSearch | None = None
+    entries: list[EvalEntry], index: RecipeIndex, th: Thresholds, semantic: SemanticSearch | None = None,
+    recipes: Mapping[str, RecipeBase] | None = None,
 ) -> list[Recall]:
-    return [
-        Recall(index.search(e.query, th.recall_k, th.prior), semantic(e.query, th.recall_k) if semantic else None)
-        for e in entries
-    ]
+    """recipes 給了就套情境（contextroute：選取的檔案格式不合的 recipe 拿掉），和 daemon 一樣。"""
+    out = []
+    for e in entries:
+        fts = index.search(e.query, th.recall_k, th.prior)
+        sem = semantic(e.query, th.recall_k) if semantic else None
+        if recipes is not None:
+            fts = drop_mismatched(fts, recipes, e.context) or []
+            sem = drop_mismatched(sem, recipes, e.context)
+        out.append(Recall(fts, sem))
+    return out
 
 
 def decide_as(mode: Mode, rc: Recall, th: Thresholds) -> Decision:

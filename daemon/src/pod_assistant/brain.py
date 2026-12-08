@@ -27,6 +27,7 @@ from . import facts as machine_facts
 from . import fallback as fb
 from . import judge as judging
 from .actionlog import ActionRecord, JsonlLog, RoutingRecord, now
+from .contextroute import drop_mismatched
 from .actions import ASKS_HOW, DEFAULT_RISK, Gate, display, explain_lines, gate
 from .executor import COLLECT_TIMEOUT, DEFAULT_TIMEOUT, OUTPUT_LIMIT, Argv, Command, Executor, ProcessExecutor, Result, Shell
 from .playbook import case_holds, trim
@@ -713,6 +714,8 @@ class RouterBrain:
         sem = await asyncio.to_thread(self.semantic.search, q.text, self.th.recall_k) if self.semantic else None
         if sem is not None:  # 剛忘掉的作法：語意索引在背景重建完之前還查得到
             sem = [(i, s) for i, s in sem if i in self.recipes]
+        fts = drop_mismatched(fts, self.recipes, ctx) or []  # 選取的檔案格式不合的 recipe 拿掉（#147，contextroute）
+        sem = drop_mismatched(sem, self.recipes, ctx)
         stage1 = decide(Recall(fts, sem), self.th)
         chatting = self.fallback is not None and conv.follows_chat(self.conversation.last_kind, isinstance(stage1, Clarify))
         verdict = None

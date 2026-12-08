@@ -71,3 +71,4 @@
 {"id": "d271", "query": "png 轉 svg", "intent": "do", "expect": "none", "note": "#140 方向相反；模型說 librsvg 能轉（錯）"}
 {"id": "d272", "query": "合併 pdf", "intent": "do", "expect": "pdf-merge", "note": "#141 問資料夾"}
 {"id": "d273", "query": "影片太大傳不上去", "intent": "do", "expect": "video-compress", "note": "#142（也是例句）"}
+{"id": "d274", "query": "zip 解開", "intent": "do", "expect": "unzip-extract", "note": "#147（也是例句）"}

@@ -141,6 +141,17 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #147 情境路的第一步：選取的檔案格式（feat/context-mime）
+
+**情境**：r011／r012 都是「解壓縮這個」，只差選取的是 .tar.gz 還是 .zip（評估資料註記「只差在情境的 MIME」）；unzip-extract（r012）沒寫，
+寫了的話只看句子會把 r011 也搶走。召回一直沒有情境路（CLAUDE.md 下一步 2）。
+**做了什麼**：(1) `contextroute.py`：使用者選取或剪貼簿裡有檔案（selection.file／clipboard.file）、recipe 寫了 `match.context.mime`、
+檔案格式（mimetypes 依副檔名，不讀檔）不在裡面（支援 `image/*`）時，FTS 與語意兩路都拿掉它。brain 與 `eval route` 的 rank_all 共用。
+(2) curated `unzip-extract`（mime application/zip）：`unzip -n -q 檔案 -d 同名資料夾`（不覆蓋）、undo 刪資料夾、check 資料夾存在。規格記在 recipe.md §召回。
+**驗證**：只加情境路時 eval 7（沒有任何句子變）；加 unzip-extract 後 eval 7：r012 Direct 正確、r011 沒被搶（仍是原本的 NoMatch 錯誤）、r013 壓 zip 照舊；
+情境回歸 0；測試（不同格式拿掉、同格式留著、萬用字元、沒選檔案、看不出格式）；實際 zip 解過；pytest 全過。
+**下一步**：r011 的 tar.gz 可以寫 tar-extract（mime application/x-tar 等）；情境「加分」還沒做。
+
 ### 2026-12-08 #146 r006 為什麼一碰就掉（只有量測）
 
 量 r006 在基準下的路由紀錄：FTS 第一名 wifi-diagnose **28.58**，`fused_t_min` 是 **28.5**；cosine 0.67（遠低於 C_abs 0.825，語意那一路本來就不 Direct）。

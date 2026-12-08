@@ -1,0 +1,64 @@
+schema  = 1
+id      = "unzip-extract"
+kind    = "command"
+title   = "解壓縮 zip 檔"
+summary = "把 zip 檔解到旁邊一個同名的資料夾（不覆蓋已有的檔案），解完列出裡面有什麼"
+tags    = ["files", "archive", "zip", "extract"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "解壓縮這個 zip",
+  "把這個壓縮檔打開",
+  "zip 解開",
+  "幫我把作業的 zip 解壓",
+  "unzip this",
+]
+keywords = ["解壓縮", "解壓", "zip", "unzip", "壓縮檔"]
+negative = ["把這個資料夾壓成 zip", "解壓縮 tar.gz"]
+
+[match.context]
+mime = ["application/zip"]
+
+[requires]
+cmd = ["unzip"]
+pkg = ["unzip"]
+
+[slots.input]
+type     = "path"
+required = true
+glob     = "*.zip"
+from     = ["selection.file", "clipboard.file", "window.cwd_pick"]
+ask      = "要解壓縮哪個 zip 檔？"
+
+[slots.output]
+type    = "path"
+default = "{input|dir}/{input|stem}"
+
+# 2026-12-08 #147：r012（選了 .zip 說「解壓縮這個」）；.tar.gz 的 r011 由情境路擋掉（match.context.mime，contextroute）。
+# -n 不覆蓋已有的檔案；解到同名資料夾，免得 zip 裡的檔案散在下載資料夾
+[run]
+argv = ["unzip", "-n", "-q", "{input}", "-d", "{output}"]
+
+[risk]
+level = "write"
+undo  = ["rm", "-r", "--", "{output}"]
+
+[explain]
+concept = """
+unzip -d 資料夾：解到指定的資料夾（不存在會建立）；-n 遇到同名的檔案就跳過、不覆蓋；-q 安靜模式。
+解之前想先看裡面有什麼：unzip -l 檔案。Windows 壓的 zip 檔名是中文時可能變亂碼，可以試 unzip -O big5 或 -O cp950。"""
+args = { "-d" = "解到哪個資料夾", "-n" = "不覆蓋已有的檔案", "-q" = "不逐個列出檔名" }
+alternatives = [
+  { tool = "unzip -l 檔案", when = "只想看裡面有什麼" },
+  { tool = "bsdtar -xf 檔案", when = "tar、7z、rar 等其他格式" },
+]
+see_also = ["man:unzip(1)"]
+
+[after]
+check   = { exists = "{output}" }
+say     = [{ tag = "report", text = "解到 {output|name} 資料夾了。" }]
+on_fail = "escalate"
