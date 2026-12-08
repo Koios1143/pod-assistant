@@ -740,7 +740,7 @@ async def test_stock_and_plot_questions_go_to_their_chart_tools():
     """#265：使用者實際問過「這一週 0050 的走勢」「sin 函數的形狀」；名稱沒說「股價」時模型會去 web_search。"""
     for q in ("這一週 0050 的走勢", "台積電最近三個月", "鴻海今天漲了嗎", "2330 股價"):
         assert agent.asks_stock(q), q
-    for q in ("台積電是做什麼的", "我的 2026 計畫"):
+    for q in ("台積電是做什麼的", "我的 2026 計畫", "port 8080 的流量走勢", "localhost:3000 的流量走勢", "埠 5432 的連線數漲了"):
         assert not agent.asks_stock(q), q
     for q in ("一個 sin 函數的形狀會長什麼樣子呢", "畫出 y = x^2", "tan 的圖形"):
         assert agent.asks_plot(q), q
