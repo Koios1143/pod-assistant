@@ -148,6 +148,15 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #229 套件庫太久沒同步時說幾天前（recipes/system/pacman-pending）
+
+- 情境（#227 看到）：「最近有什麼套件可以更新」→「根據上次同步的套件庫（10/31 04:00），有 1 個…」；pacman.log 的最後一次 sync 是 10/31，已經 38 天，
+  之後的安裝（12/01）沒有同步。Pod 只說「套件庫要同步過才是最新的」，使用者看不出這份清單其實很舊。
+- 做了什麼：pacman-pending 算 core.db 的天數：兩天以上在時間後面加「N 天前」；七天以上最後一句改成「已經 N 天沒同步，實際可以更新的應該更多；
+  更新系統（sudo pacman -Syu）會先同步再更新（需要 root，Pod 只顯示指令）」。沒有 checkupdates（pacman-contrib 沒裝，要裝套件，只記下）。
+- 驗證：在這台跑過（38 天前、1 個）；pytest 1594 passed；eval route --judge 總代價 7；scratch ux 0。
+- 下一步：文件面板裡的完整指令用等寬字；可以考慮建議裝 pacman-contrib（checkupdates 不用 root 就能看最新的更新）——要裝套件，記在待辦。
+
 ### 2026-12-08 #228 PDF 每頁轉圖片；人寫的長腳本不塞進提案（✋13，依評量標準）（feat/pdf-to-images）
 
 - 情境（dry-run 測試 daemon＋UI 副本，17:10–17:20，寫進 routing.jsonl）：pdf 轉成圖片、把 a.pdf 每頁轉成 jpg（選 ▸ 解說，再取消）。

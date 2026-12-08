@@ -26,12 +26,17 @@ pkg = ["pacman"]
 [run]
 shell = '''
 db=/var/lib/pacman/sync/core.db
-when=$(date -d "@$(stat -c %Y "$db" 2>/dev/null || echo 0)" '+%m/%d %H:%M' 2>/dev/null)
+mtime=$(stat -c %Y "$db" 2>/dev/null || echo 0)
+when=$(date -d "@$mtime" '+%m/%d %H:%M' 2>/dev/null)
+days=$(( ($(date +%s) - mtime) / 86400 ))
+# 2026-12-08 #229：上次同步是五週前，回答只說「要同步過才是最新的」，沒說有多舊
+[ "$days" -ge 2 ] && when="$when，$days 天前"
 list=$(LC_ALL=C pacman -Qu 2>/dev/null)
 n=$(printf '%s\n' "$list" | grep -c .)
 if [ "$n" -eq 0 ]; then echo "根據上次同步的套件庫（$when），沒有可以更新的套件。"
 else echo "根據上次同步的套件庫（$when），有 $n 個套件可以更新："; printf '%s\n' "$list" | head -15 | sed 's/^/  /'; [ "$n" -gt 15 ] && echo "  …還有 $((n - 15)) 個"; fi
-echo "要更新說「更新系統」（需要 root，Pod 只顯示指令）；套件庫要同步過才是最新的。"
+if [ "$days" -ge 7 ]; then echo "套件庫已經 $days 天沒同步，實際可以更新的應該更多；更新系統（sudo pacman -Syu）會先同步再更新（需要 root，Pod 只顯示指令）。"
+else echo "要更新說「更新系統」（需要 root，Pod 只顯示指令）；套件庫要同步過才是最新的。"; fi
 '''
 
 [risk]
