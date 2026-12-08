@@ -372,3 +372,17 @@ async def test_a_readonly_command_piped_to_grep_runs_outside_the_sandbox(tmp_pat
     assert ex.calls == [["hyprctl", "devices"]] and r.ok and r.text == "Mouse at 0x1\npointer p", r.text
     assert tools.split_grep("ls | grep x | wc -l") is None and tools.split_grep("cat a | grep b c") is None
     assert tools.apply_grep("a\nb\na", ["c"], "a") == "2"
+
+
+async def test_search_packages_names_an_uninstalled_package_from_the_official_repos(tmp_path):
+    class Repo:
+        class db:
+            @staticmethod
+            def repo_names():
+                return frozenset({"obsidian", "cuda"})
+    b = box(tmp_path, FakeExecutor(outputs={"pacman": lambda argv: Result(0, "", "")}))
+    b.collector = Repo()
+    r = await call(b, "search_packages", keywords="obsidian")
+    assert "官方套件庫裡有、還沒裝的：obsidian" in r.text and "sudo pacman -S obsidian" in r.text
+    b.collector = None
+    assert "官方套件庫" not in (await call(b, "search_packages", keywords="obsidian")).text

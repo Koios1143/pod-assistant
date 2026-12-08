@@ -11,7 +11,7 @@ type = "manual"
 
 [match]
 examples = [
-  "我之前怎麼裝 docker 的",
+  "我之前打過哪個指令裝驅動的",
   "我之前怎麼設定 ssh 的",
   "上次用過的 ffmpeg 指令",
   "我以前打過哪些 git 指令",
