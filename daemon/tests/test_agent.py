@@ -699,3 +699,14 @@ async def test_who_made_it_questions_search_the_web_even_after_reading_the_wiki(
     assert not agent._needs_web("btrfs 是什麼", wiki)  # 讀到 Wiki 就夠（#213）
     searched = [*wiki, ToolCall("web_search", "{}", 900, 1.0, True)]
     assert not agent._needs_web("Hyprland 的作者是誰", searched)
+
+
+async def test_an_install_question_for_something_already_here_says_so(tmp_path):
+    local = tmp_path / "local"
+    (local / "docker-1:29.1.2-1").mkdir(parents=True)
+    box = place_box(tmp_path)
+    box.pacman_local = local
+    box.executor.has_command = lambda name: False
+    assert agent.already_installed("docker 怎麼裝", box) == "docker 這台已經裝了（docker 1:29.1.2-1），不用再裝。要看怎麼用，說「docker 怎麼用」。"
+    assert agent.already_installed("obsidian 怎麼安裝", box) is None  # 沒裝
+    assert agent.already_installed("docker 怎麼用", box) is None  # 不是問安裝
