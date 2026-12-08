@@ -79,3 +79,14 @@ def test_the_trash_is_not_the_cache():
     # #153：「幫我清理垃圾桶」被「清理垃圾」接到 cache-usage
     assert rules.match("幫我清理垃圾桶") is None
     assert rules.match("清一下垃圾").recipe == "cache-usage"
+
+
+@pytest.mark.parametrize("text, hit", [
+    ("我的核心是幾版", True), ("kernel 版本", True), ("核心版本是多少", True), ("linux 核心是哪一版", True),
+    ("最新的 linux 核心是幾版", False), ("CPU 有幾個核心", False),
+    ("更新完核心要重開機嗎", True), ("升級 kernel 之後需要重開嗎", True), ("幫我重開機", False),
+])
+def test_kernel_version_rule(text, hit):
+    """2026-12-08 #175：「我的核心是幾版」答成 CPU 核心數。"""
+    got = rules.match(text)
+    assert (got is not None and got.recipe == "system/kernel-version") == hit

@@ -436,8 +436,21 @@ def looks_like_life(text: str) -> bool:
 REALTIME_WORDS = re.compile(r"新聞|頭條|股價|股市|匯率|油價|比分|賽程|票房|最新消息|(?:最近|推薦|好看|新出)[^。？?]{0,8}(?:電影|動畫|影集|新番|漫畫|小說|遊戲|專輯)")
 
 
+# 「nvidia 最新的顯卡是哪張」：問的是市面上的，不是這台的（#175：判斷選了本機的 fact/gpu，回了這台的顯卡）。
+# 「最新的截圖」「最新下載的檔案」是這台的，所以只收產品、版本這類名詞
+LATEST_OUT_THERE = re.compile(
+    r"(?:最新|最近出|新出)的?\s*(?:款|一代|一款|型號)?\s*[A-Za-z0-9 ]{0,12}?\s*"
+    r"(?:顯卡|手機|iphone|ipad|筆電|cpu|處理器|晶片|gpu|版本|版|穩定版|核心|系列|遊戲機|主機|switch|ps\d|macbook|pixel)",
+    re.IGNORECASE,
+)
+
+
 def looks_like_realtime(text: str) -> bool:
-    return REALTIME_WORDS.search(text) is not None
+    return REALTIME_WORDS.search(text) is not None or LATEST_OUT_THERE.search(text) is not None
+
+
+def asks_latest_out_there(text: str) -> bool:
+    return LATEST_OUT_THERE.search(text) is not None
 
 
 # 工具模式的模型只能跑唯讀的工具，從來沒有替使用者做過任何事：說「已複製」「已刪除」一定是假的（#163：「幫我複製目前的時間」

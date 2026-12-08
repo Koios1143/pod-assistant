@@ -1,0 +1,44 @@
+schema  = 1
+id      = "system/kernel-version"
+kind    = "command"
+title   = "這台跑的核心版本"
+summary = "顯示正在跑的 Linux 核心版本，對照已安裝的核心套件：更新過核心但還沒重開機時會說"
+tags    = ["kernel", "version", "system"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "我的核心是幾版",
+  "現在用的是哪個 kernel",
+  "uname -r 是多少",
+  "更新完核心要重開機嗎",
+  "目前跑的 linux 核心版本",
+]
+keywords = ["核心", "kernel", "uname", "重開機"]
+negative = ["最新的 linux 核心是幾版", "CPU 有幾個核心"]
+
+# 2026-12-08 #175：「我的核心是幾版」答成 CPU 有 14 個核心。
+# pacman 的核心套件（linux、linux-lts、linux-zen…）裝的版本和 uname -r 不同 = 更新了但還沒重開機；/usr/lib/modules 裡沒有跑著的版本時，模組載不進來（USB、音效突然失效）
+[run]
+argv = ["sh", "-c", '''
+r=$(uname -r); echo "正在跑的核心：$r"
+for p in $(pacman -Qq 2>/dev/null | grep -E '^linux(-lts|-zen|-hardened|-rt|-cachyos)?$'); do
+  v=$(pacman -Q "$p" | cut -d' ' -f2); echo "已安裝的 $p 套件：$v"
+done
+if [ ! -d "/usr/lib/modules/$r" ]; then
+  echo "核心已經更新、但還沒重開機：跑著的版本的模組已被移除，新插的 USB 裝置、音效這類需要載入模組的功能可能失效，建議重開機。"
+fi
+'''
+]
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+uname -r 是正在跑的核心；pacman -Q linux 是硬碟上裝的。更新核心後這兩個會不一樣，直到重開機。
+Arch 更新核心時會把舊版的模組（/usr/lib/modules/<版本>）刪掉，所以沒重開機前，還沒載入的模組就載不進來了。"""
+see_also = ["man:uname(1)", "archwiki:Kernel"]

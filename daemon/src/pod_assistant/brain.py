@@ -718,11 +718,13 @@ class RouterBrain:
         sem = drop_mismatched(sem, self.recipes, ctx)
         stage1 = decide(Recall(fts, sem), self.th)
         chatting = self.fallback is not None and conv.follows_chat(self.conversation.last_kind, isinstance(stage1, Clarify))
+        # 「nvidia 最新的顯卡」這類問市面上的：階段一沒把握時不交給判斷（它會選本機的 fact/gpu，#175），交給會查網路的 fallback
+        out_there = isinstance(stage1, Clarify) and self.fallback is not None and fb.asks_latest_out_there(q.text)
         verdict = None
-        if isinstance(stage1, Clarify) and self.judge is not None and not chatting:
+        if isinstance(stage1, Clarify) and self.judge is not None and not chatting and not out_there:
             pool = [self.recipes[i] for i in stage1.pool]
             verdict = await self.judge.ask(q.text, ctx, pool)
-        final = NoMatch() if chatting else judging.resolve(stage1, verdict)
+        final = NoMatch() if chatting or out_there else judging.resolve(stage1, verdict)
         if isinstance(final, Direct) and self.feedback is not None and self.feedback.excluded(q.text, final.recipe_id):
             final = NoMatch()  # 使用者說過這句用這份是錯的（feedback.py）
         if isinstance(final, Direct) and _reversed_conversion(self.recipes[final.recipe_id], q.text):

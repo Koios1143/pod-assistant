@@ -53,8 +53,17 @@ NAMED_ELSEWHERE = {
 VERSION = re.compile(r"^(?:我的|這台的?)?\s*(?P<x>[A-Za-z][A-Za-z0-9._+-]{1,30})\s*(?:的)?\s*(?:現在)?\s*(?:裝的)?\s*(?:是)?\s*(?:什麼|哪一?個|哪一?|幾)?\s*(?:版本|版)(?:是多少|是幾|是什麼|是啥|多少|呢)?[？?]?$")
 
 
+# 「我的核心是幾版」：hardware-specs 把「核心」當成 CPU 核心，答「共 14 個核心」（#175）
+KERNEL_VERSION = re.compile(r"^(?:我的|這台的?|現在用的是?|目前的?)?\s*(?:哪個)?\s*(?:linux\s*)?(?:核心|kernel)\s*(?:的)?\s*(?:是)?\s*(?:什麼|哪一?個|哪一?|幾)?\s*(?:版本|版)(?:是多少|是幾|是什麼|多少|呢)?[？?]?$", re.IGNORECASE)
+
+# 「更新完核心要重開機嗎」是問句，判斷選了 power/reboot（#175）
+KERNEL_REBOOT = re.compile(r"(?:更新|升級|裝).{0,4}(?:核心|kernel).{0,6}(?:要|需要|得|該)(?:不要)?重開機?(?:嗎|呢|？|\?)", re.IGNORECASE)
+
+
 def match(text: str) -> Hit | None:
     t = text.strip()
+    if (KERNEL_VERSION.match(t) and "最新" not in t) or KERNEL_REBOOT.search(t):
+        return Hit("system/kernel-version")
     if (v := VERSION.match(t)) and v["x"].lower() not in ("kernel", "linux-kernel") and "最新" not in t:
         return Hit("pacman-installed-check", {"package": v["x"]})
     if not re.search(r"怎麼設定|如何設定|設定檔", t):
