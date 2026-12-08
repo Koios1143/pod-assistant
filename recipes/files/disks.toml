@@ -1,0 +1,71 @@
+schema  = 1
+id      = "files/disks"
+kind    = "command"
+title   = "有哪些磁碟、掛在哪裡（含 USB 隨身碟）"
+summary = "列出每顆實體磁碟的分割區、檔案系統、掛載位置（btrfs 一個分割區可以掛好幾個地方），沒掛的分割區與 USB 隨身碟；給掛載 USB 的指令"
+tags    = ["files", "disk", "mount", "usb"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "掛載了哪些磁碟",
+  "USB 隨身碟在哪",
+  "插了隨身碟但找不到",
+  "這台有幾顆硬碟",
+  "Windows 的分割區在哪",
+  "list my disks",
+]
+keywords = ["掛載", "磁碟", "硬碟", "分割區", "隨身碟", "usb", "lsblk", "mount"]
+negative = ["硬碟還剩多少空間", "什麼東西佔了最多空間", "我的硬碟是 SSD 嗎"]
+
+[requires]
+cmd = ["lsblk", "python3"]
+pkg = ["util-linux", "python"]
+
+# 2026-12-08 #159：模型把 btrfs 分割區的子卷（/、/home、/var/log…）看成「根目錄的分割區掛在 /var/log」。lsblk -J 只讀，不列序號
+[run]
+shell = '''lsblk -J -b -o NAME,SIZE,TYPE,FSTYPE,MOUNTPOINTS,TRAN,LABEL,MODEL | python3 -c '
+import json, sys
+def size(b):
+    b = int(b or 0)
+    return "%.0f GB" % (b / 1e9) if b >= 1e9 else "%.0f MB" % (b / 1e6)
+devs = json.load(sys.stdin)["blockdevices"]
+usb = [d for d in devs if d["type"] == "disk" and d.get("tran") == "usb"]
+if usb:
+    print("USB 裝置：")
+    for d in usb:
+        for p in d.get("children") or [d]:
+            mounts = [m for m in (p.get("mountpoints") or []) if m]
+            print("  %s %s %s：%s" % (p["name"], size(p["size"]), p.get("label") or p.get("fstype") or "", "掛在 " + mounts[0] if mounts else "還沒掛載——udisksctl mount -b /dev/" + p["name"]))
+else:
+    print("沒有接 USB 隨身碟或外接硬碟（插了還是沒有的話，換個孔或看 dmesg）。")
+for d in devs:
+    if d["type"] != "disk" or d["name"].startswith(("zram", "loop")):
+        continue
+    if d.get("tran") == "usb":
+        continue
+    print("%s（%s，%s）：" % (d["name"], d.get("model") or "磁碟", size(d["size"])))
+    for p in d.get("children") or []:
+        mounts = [m for m in (p.get("mountpoints") or []) if m]
+        fs = p.get("fstype") or "沒有檔案系統"
+        label = "「%s」" % p["label"] if p.get("label") else ""
+        where = "掛在 " + "、".join(mounts) if mounts else "沒有掛載" + ("（NTFS，多半是 Windows）" if fs == "ntfs" else "")
+        print("  %s %s %s%s：%s" % (p["name"], size(p["size"]), fs, label, where))
+' '''
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+lsblk 列出核心看到的磁碟與分割區。btrfs 的一個分割區可以有很多「子卷」，各自掛在不同位置（/、/home、/var/log…），所以同一個分割區會出現好幾個掛載點。
+沒有掛載的 NTFS 分割區通常是 Windows（雙系統）。USB 隨身碟插上後不一定自動掛載：udisksctl mount -b /dev/裝置 不用 root 就能掛，會掛到 /run/media/你的帳號/ 底下；
+拔之前用 udisksctl unmount -b /dev/裝置。"""
+alternatives = [
+  { tool = "findmnt", when = "想看掛載的樹狀結構與選項" },
+  { tool = "df -h", when = "想看每個掛載點還剩多少空間" },
+]
+see_also = ["man:lsblk(8)", "archwiki:Udisks", "archwiki:Btrfs"]
