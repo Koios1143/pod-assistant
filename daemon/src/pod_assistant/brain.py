@@ -537,6 +537,7 @@ class RouterBrain:
         self._last_route: tuple[str, str | None] | None = None  # 上一句與它直接走的 recipe，給「不對」用
         # 短追問改寫（followup.py）：(上一句, 這一句) → 完整的一句或 None；build 接上本地 4B，測試裡是 None
         self.rewrite_followup: Callable[[str, str], str | None] | None = None
+        self._last_asked: str | None = None  # 上一句實際路由的句子（追問改寫後的）
         self.is_wayland: Callable[[], bool] = _wayland  # 測試換掉
         self._pending_explain: list[Segment] = []  # _explain_failure → _failure
         self._needs_for: str | None = None  # Pod 剛問了工具缺的值（地點）時，原本的那一句（#69）
@@ -554,6 +555,7 @@ class RouterBrain:
         """Esc：UI 下次叫出來從輸入列開始，等待中的選項或 slot 詢問會誤讀下一句；這次的對話也一起忘掉（§4.7）。"""
         self.state = Idle()
         self.conversation = conv.Conversation()
+        self._last_asked = None
 
     async def on_query(self, q: Query, send: Send) -> None:
         self._send = send
@@ -563,6 +565,7 @@ class RouterBrain:
         reply = Reply()
         st = self.state
         pending, self._needs_for = self._needs_for, None  # 只等下一句
+        rewritten: str | None = None
         if isinstance(st, AwaitingSlot) and self._answers(st, q.text):
             kind: conv.Kind = st.task.recipe.kind
             nxt = await self._fill(turn, reply, st, q.text)
@@ -603,18 +606,24 @@ class RouterBrain:
             if isinstance(st, AwaitingSlot):
                 reply.add("report", SLOT_ESCAPE)
                 self.state = Idle()
-            rewritten = None
             if pending is not None and len(q.text.strip()) <= 12 and not re.search(r"[？?嗎呢]", q.text):
                 rewritten = q.text.strip() + pending  # 「台北」＋「明天天氣如何」（#69）
             elif (self.rewrite_followup is not None and self.conversation.turns and self.conversation.last_kind != "chat"
                     and followup.candidate(q.text)):
-                rewritten = await asyncio.to_thread(self.rewrite_followup, self.conversation.turns[-1].user, q.text)
+                # 連續追問（「那 GPU 呢」→「那硬碟呢」）要拿上一句改寫後的完整句子當依據（#182）
+                previous = self._last_asked if self._last_asked is not None else self.conversation.turns[-1].user
+                rewritten = await asyncio.to_thread(self.rewrite_followup, previous, q.text)
             start = len(reply.segments)
             nxt, kind = await self._route(turn, reply, Query(text=rewritten, context=q.context) if rewritten else q)
+            if rewritten and len(reply.segments) > start and (target := followup.candidate(q.text)):
+                seg = reply.segments[start]
+                if seg.tag == "report" and seg.source is None and (focused := followup.focus_lines(seg.text, target)):
+                    reply.segments[start] = seg = seg.model_copy(update={"text": focused})
             if rewritten and len(reply.segments) > start:
                 seg = reply.segments[start]
                 reply.segments[start] = seg.model_copy(update={"note": f"當成「{rewritten}」" + (f"；{seg.note}" if seg.note else "")})
         self.conversation = self.conversation.add(q.text, reply.segments, kind)
+        self._last_asked = rewritten or q.text
         await self._finish(turn, reply, nxt)
 
     async def on_choose(self, c: Choose, send: Send) -> None:
