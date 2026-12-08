@@ -190,6 +190,11 @@ WEB_TOOLS = ("web_search", "read_webpage")
 WEB_FAILED = "注意：這一句查網路都失敗了，沒有查到任何網路上的資料。不要寫版本號、日期、價格這類即時資訊，直說「Pod 這次查不到」，並說明原因（工具的錯誤訊息）。"
 
 
+def _found_nothing(trace: Sequence["ToolCall"]) -> bool:
+    """沒有讀到任何內容：沒成功讀過 Wiki 章節、沒查過網路、沒讀過網頁、沒讀過 tldr（只做了搜尋清單或什麼都沒查）。"""
+    return not any(c.ok and c.name in ("read_section", "tldr", *WEB_TOOLS) for c in trace)
+
+
 def _only_failed_web(trace: Sequence["ToolCall"]) -> bool:
     """查過網路，而且一次都沒成功。"""
     web = [c for c in trace if c.name in WEB_TOOLS]
@@ -579,6 +584,8 @@ class Agent:
             msgs += added
             base = step.prompt_tokens if step.prompt_tokens is not None else used
             used = base + sum(estimate_tokens(json.dumps(m, ensure_ascii=False)) for m in added)
+        if route == "knowledge" and self.web and _found_nothing(trace) and self.clock() - start < self.config.tools_deadline:
+            msgs += await self._web_fallback(query, asked, trace)
         final = request_body(self.spec, query, context, references, ())
         msgs.append({"role": "user", "content": self.final + ("\n" + WEB_FAILED if _only_failed_web(trace) else "")})
         content = reply_content(await asyncio.to_thread(_post_json, post, final | {"messages": msgs}), self.spec)
@@ -601,6 +608,18 @@ class Agent:
         latency = (self.clock() - start) * 1000
         advice = with_web_sources(without_rerun_proposal(advice, trace), trace)
         return replace(advice, latency_ms=latency, model=self.spec.name, route=route, tools=tuple(trace))
+
+    async def _web_fallback(self, query: str, asked: Asked, trace: list[ToolCall]) -> list[dict[str, Any]]:
+        """知識性的問題，模型只查了 Arch Wiki、沒讀到任何章節、也沒查網路：Wiki 沒有這個主題（動畫、人物、國花……），
+        模型接著就照記憶編（#167：「葬送的芙莉蓮」說成失憶少女、Hyprland 的作者編了一個名字、國花答山櫻花）。
+        這時由程式用原句查一次網路，結果當成工具結果給最後一步——不靠模型自己決定要不要查。"""
+        args = json.dumps({"query": query}, ensure_ascii=False)
+        t0 = self.clock()
+        result = await self.toolbox.call("web_search", args, asked)
+        trace.append(ToolCall("web_search", args[:200], len(result.text), (self.clock() - t0) * 1000, result.ok))
+        call = {"id": "auto_web", "type": "function", "function": {"name": "web_search", "arguments": args}}
+        return [{"role": "assistant", "content": "", "tool_calls": [call]},
+                {"role": "tool", "tool_call_id": "auto_web", "content": _data("web_search", result.text)}]
 
     async def _check_missing(
         self, advice: Advice, content: str, msgs: list[dict[str, Any]], final: dict[str, Any], post: Transport, query: str,
