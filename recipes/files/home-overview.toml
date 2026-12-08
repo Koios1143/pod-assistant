@@ -1,0 +1,38 @@
+schema  = 1
+id      = "files/home-overview"
+kind    = "command"
+title   = "家目錄概況：照片、文件放哪、幾個檔案、哪種檔案最多"
+summary = "照片、文件、下載、影片、音樂資料夾在哪、各有幾個檔案多大；家目錄總共幾個檔案、最多的副檔名（不算隱藏資料夾與相依套件）"
+tags    = ["files", "home", "overview"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "我的照片放哪",
+  "家目錄有多少個檔案",
+  "哪個副檔名的檔案最多",
+  "文件資料夾在哪裡",
+  "我的影片都放哪",
+]
+keywords = ["照片", "相片", "文件", "影片", "音樂", "家目錄", "副檔名", "檔案數"]
+negative = ["什麼東西佔了最多空間", "最近下載的檔案", "最新的截圖是哪張"]
+
+# 2026-12-08 #166：「照片放哪」模型答 VS Code 擴充套件裡的圖示；「家目錄有多少個檔案」答 38（只數第一層）；「副檔名」講通論
+[run]
+shell = '''for k in PICTURES:照片 DOCUMENTS:文件 DOWNLOAD:下載 VIDEOS:影片 MUSIC:音樂; do d=$(xdg-user-dir ${k%%:*} 2>/dev/null); [ -n "$d" ] && [ "$d" != "$HOME" ] && [ -d "$d" ] || continue; n=$(find "$d" -type f 2>/dev/null | wc -l); s=$(du -sh "$d" 2>/dev/null | cut -f1); printf '%s：%s（%s 個檔案，%s）\n' "${k#*:}" "$(printf %s "$d" | sed "s|^$HOME|~|")" "$n" "$s"; done; list=$(find "$HOME" -xdev \( -path '*/.*' -o -name node_modules -o -name __pycache__ -o -name .venv -o -name venv -o -name target \) -prune -o -type f -printf '%f\n' 2>/dev/null); echo "家目錄共 $(printf '%s\n' "$list" | grep -c .) 個檔案（不算隱藏資料夾與 node_modules 這類），最多的副檔名："; printf '%s\n' "$list" | awk -F. 'NF > 1 && length($NF) <= 6 {c[tolower($NF)]++} END {for (e in c) printf "%d\t%s\n", c[e], e}' | sort -rn | head -6 | awk -F'\t' '{printf "  .%-6s %d 個\n", $2, $1}' '''
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+照片、文件、下載這些資料夾是 XDG 使用者目錄，位置記在 ~/.config/user-dirs.dirs（xdg-user-dir PICTURES 查）；中文環境有時會是「圖片」「文件」。
+很多程式把自己的圖片、設定放在隱藏資料夾（~/.cache、~/.vscode…），那些不是你的照片，所以不算。"""
+alternatives = [
+  { tool = "xdg-user-dirs-update", when = "使用者目錄被刪掉或想重建" },
+  { tool = "find ~ -iname '*.jpg' | wc -l", when = "只數某一種檔案" },
+]
+see_also = ["archwiki:XDG user directories"]

@@ -105,3 +105,6 @@
 {"id": "d305", "query": "把剛剛的截圖傳到剪貼簿", "intent": "do", "expect": "files/screenshot-latest", "note": "#162 看到的：被 clipboard-image-to-jpg 接走（截圖本來就複製到剪貼簿了，grimblast copysave）"}
 {"id": "d306", "query": "最新的截圖是哪張", "intent": "fact", "expect": "files/screenshot-latest", "note": "#165 之前模型說 7/25 那張（實際 12/7）"}
 {"id": "d307", "query": "幫我開最新的截圖", "intent": "do", "expect": "files/screenshot-open-latest", "note": "#165 之前模型提再截一張"}
+{"id": "d308", "query": "我的照片放哪", "intent": "fact", "expect": "files/home-overview", "note": "#166 之前模型答 VS Code 擴充套件的圖示"}
+{"id": "d309", "query": "家目錄有多少個檔案", "intent": "fact", "expect": "files/home-overview", "note": "#166 之前答 38（只數第一層）"}
+{"id": "d310", "query": "哪個副檔名的檔案最多", "intent": "fact", "expect": "files/home-overview", "note": "#166 之前講通論"}
