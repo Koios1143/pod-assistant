@@ -47,6 +47,10 @@
     建議改成 27：代價不變、r006 多 1.5 分的餘裕，network-speed-diagnose（r007）就能加進來。門檻是使用者確認過的（P8），所以等使用者決定。
 16. ✋ （#121）這台關了螢幕之後按鍵不會亮回來（`misc.key_press_enables_dpms`、`mouse_move_enables_dpms` 都是 false、沒有 hypridle）。
     要不要寫進 hyprland.lua 的 misc？Pod 的 display/screen-off 只在執行時暫時打開（到重新載入設定為止）；Pod 不改 repo 外的設定
+19. ✋ （#195，使用者 2026-12-08 提）待命目前只有 `ipc call pod dock`，沒有按鍵或滑鼠操作：要不要綁一個快捷鍵（hyprland.lua 在 repo 外，Pod 不改）、或點 Pod 本身切待命？
+20. ✋ （#195，使用者 2026-12-08 提）對話框與 Ctrl+L 的完整 log 不夠美觀：要用「做 2–3 個版本在測試實例上截圖讓使用者挑」的方式（memory：visual work 給選項），
+    需要使用者看截圖決定方向。
+21. ✋ （#195，使用者 2026-12-08 問）文不對題是不是模型太弱、要不要試 MoE：見 #195 的分析；要試的話需要下載新模型（磁碟 31 GB 剩、VRAM 6 GB 上限）。
 
 ---
 
@@ -142,6 +146,22 @@ answer 不會這樣（原理只在 ▸ 解說）。
 
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
+
+### 2026-12-08 #195 使用者回饋：「了解」預設、Pod 自己的待命（feat/ok-first、feat/pod-dock-howto）
+
+- 使用者 2026-12-08 提了三件：(1) 選項預設焦點在「解說」，大多時候想選「了解」；(2)「要怎麼讓 pod 變成待機狀態」回答成 systemd 的待機（電腦休眠），
+  文不對題是不是模型太弱、要不要試 MoE；(3) 對話框與 Ctrl+L 的框不夠美觀。
+- 做了什麼：
+  - (1) `brain.options_for`：AnswerNote 改成「了解／解說」、ModelCopyOnly 改成「了解／複製／解說」（UI 停在第一個選項）；BunkerOffer 依最後一個是不是取消決定地堡放哪。
+    提案（執行／解說／取消）不動：那邊的第一個是動作本身。測試裡寫死順序的 9 處改成新順序。
+  - (2) 新增 curated `pod/dock`（answer）：Pod 的待命是什麼、目前只有 `qs -p ~/pod-assistant/ui ipc call pod dock`、Super + / 或點 Pod 叫回、Esc 會清掉對話。
+    「讓電腦待機」仍是 power/suspend。
+- 分析 (2)：這句是 Pod 自己的事（design.md §4.7 的 UI 狀態），任何模型——包括更大的 MoE——都不可能知道，必須由 recipe 告訴它；
+  這輪看到的文不對題大多是同一類：缺這台／Pod 自己的事實（#171 venv、#177 unit 名稱、#193 shell）或判斷亂填 slot（#179、#189、#194），換模型解決不了。
+  真的屬於模型能力的是：工具結果的提示不照著走（#177 1/6）、閒聊單調、網路結果拼湊（#173）。MoE（例如 Qwen3-30B-A3B，Q4 約 17 GB）放不進 6 GB VRAM，
+  要靠 CPU 跑 expert（RAM 31 GB，夠，但會和瀏覽器搶），值得在固定的句子組上 A/B（工具模式的 tools_bench、chat_eval），記在 ✋ 21 等使用者決定要不要下載。
+- 驗證：pytest 1550 過；eval 代價 7；ux 回歸 0；dry-run：待命那句回 Pod 的待命、「讓電腦待機」提案 systemctl suspend（取消）。
+- (3) 記在 ✋ 20：做 2–3 個版本截圖讓使用者挑。
 
 ### 2026-12-08 #194 格式名稱不是檔名（feat/format-is-not-a-file）
 
