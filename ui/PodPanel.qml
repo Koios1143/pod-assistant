@@ -34,6 +34,7 @@ PanelWindow {
     property real tall: 440
     property real presence: 1            // the owner's translucency while the user works elsewhere
     readonly property bool focused: frame.Window.active
+    readonly property bool hovered: visible && hover.hovered   // the pointer is on the card (shell: still on Pod, #313)
     signal dismissed()
 
     // Position and size in screen px, kept for this summon only like the Pod's spots (§4.7).

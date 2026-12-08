@@ -232,10 +232,30 @@ Scope {
     property bool remapping: false
     readonly property bool focused: stage.Window.active || logPanel.focused || draftPanel.focused || docPanel.focused
     // Opening or closing the log moves the keyboard between our own windows; the box loses it a moment
-    // before the panel gets it, so blur waits a tick.
+    // before the panel gets it, so blur waits.
+    //
+    // The pointer on the Pod or on one of its cards counts as being with Pod (#313, user: 「當滑鼠在 pod 3D model、
+    // pod 叫出的畫面上的時候並不會被認為是 focus 在 pod 系統上」). Hyprland's focus follows the mouse (follow_mouse = 1):
+    // the box takes the keyboard back on hover, but the Pod and the cards take no keys, and on the way to them the
+    // pointer crosses the gap above the box, over the window below, which takes the keyboard. So blur waits a little
+    // longer, and the pointer reaching the Pod or a card hands the keyboard back to the box, as a click on the Pod does.
     onFocusedChanged: {
-        if (focused) send("focus");
-        else if (!remapping) Qt.callLater(() => { if (!focused && !remapping) send("blur"); });
+        if (focused) { blurTimer.stop(); send("focus"); }
+        else if (!remapping) blurTimer.restart();
+    }
+    Timer {
+        id: blurTimer
+        interval: 250
+        onTriggered: {
+            if (root.focused || root.remapping) return;
+            if (root.pointerOnPod && (root.mode === "active" || root.mode === "away")) root.takeKeyboard(); else root.send("blur");
+        }
+    }
+    readonly property bool pointerOnPod: podHover.hovered || chartPanel.hovered || logPanel.hovered || draftPanel.hovered || docPanel.hovered
+    onPointerOnPodChanged: {
+        if (!pointerOnPod || focused || remapping) return;
+        if (mode === "away") send("summon");          // like a click on the Pod: back to active, box takes the keys
+        else if (mode === "active") { blurTimer.stop(); takeKeyboard(); }
     }
     function takeKeyboard() {
         remapping = true;
@@ -578,6 +598,7 @@ Scope {
             width: pod.bodyW * pod.scale; height: pod.bodyH * pod.scale
             x: pod.x + (pod.width - width) / 2
             y: pod.y + (pod.height - height) / 2
+            HoverHandler { id: podHover }
 
             MouseArea {
                 anchors.fill: parent
