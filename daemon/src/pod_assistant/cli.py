@@ -473,8 +473,23 @@ def cmd_enrich(args: argparse.Namespace) -> int:
     return 1 if failed else 0
 
 
+def leave_own_venv(environ: dict[str, str], prefix: str, base_prefix: str) -> None:
+    """daemon 由 uv run 啟動時，PATH 最前面是它自己的 .venv/bin：recipe 與模型執行的指令看到的 python 會是 Pod 的，
+    「python 裝在哪」答成 daemon/.venv/bin/python（2026-12-08 #171）。子行程都繼承 os.environ，所以在這裡把它拿掉。"""
+    if prefix == base_prefix:
+        return
+    own = str(Path(prefix) / "bin")
+    environ["PATH"] = ":".join(p for p in environ.get("PATH", "").split(":") if p and p.rstrip("/") != own)
+    if environ.get("VIRTUAL_ENV", "").rstrip("/") == prefix.rstrip("/"):
+        del environ["VIRTUAL_ENV"]
+
+
 def cmd_serve(args: argparse.Namespace) -> int:
+    import os
+
     from . import server
+
+    leave_own_venv(os.environ, sys.prefix, sys.base_prefix)  # type: ignore[arg-type]
 
     if args.fake:
         from .fake_brain import FakeBrain

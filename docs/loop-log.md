@@ -143,6 +143,18 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #171 daemon 自己的 venv 不再出現在 PATH 上；python 版本、git 身分（feat/where-installed-git-identity）
+
+- 情境（12:55–12:57 測試 daemon）：「python 裝在哪」查網路、回「通常透過官方套件倉庫安裝」；「python 是什麼版本」模型說這台裝的是 3.12（實際 3.14.8）；
+  「git 的使用者名稱是什麼」被 navi 的 set-global-git-user-name 接走，提案執行 `git config --global user.name '使用者名稱'`（問句變成寫入）。
+- 根本問題：pod-daemon.service 用 `uv run` 啟動，PATH 最前面是 `daemon/.venv/bin`，所有子行程（recipe、模型的唯讀工具、`shutil.which`）看到的 python 都是 Pod 自己的。
+  給 pacman-owner 加「裝在哪」的例句後，它答「…/daemon/.venv/bin/python 不屬於任何 pacman 套件」。
+- 做了什麼：`cli.leave_own_venv`：serve 啟動時把自己 venv 的 bin 從 PATH 拿掉、清掉 VIRTUAL_ENV（daemon 本身用 sys.executable，不靠 PATH）；
+  rules 的 VERSION 多收「是什麼版本／現在是幾版／裝的是哪個版本／版本是什麼」；pacman-owner 加「python 裝在哪」「ffmpeg 的路徑在哪裡」；
+  新增 curated `dev/git-identity`（讀 ~/.gitconfig 的 user.name、user.email、init.defaultBranch，只讀）。
+- 驗證：pytest 1504 過；eval 代價 7；ux 回歸 0（99 句）；dry-run：「/usr/bin/python 屬於套件 python（3.14.8-1）」「已安裝：python 3.14.8-1」。
+- 下一步：「把 git 使用者名稱改成 pod」判斷拒絕了 navi set（slot 沒抽到），落到模型，提案正確但說「已無法直接修改」。
+
 ### 2026-12-08 #170 找空資料夾（feat/empty-dirs）
 
 - 情境（12:51 測試 daemon）：「找空資料夾」交給模型，只丟一條很長的瀏覽器快取路徑；「資源回收筒是空的嗎」判斷在 trash-status／trash-empty 之間判 none，

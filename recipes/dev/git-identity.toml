@@ -1,0 +1,49 @@
+schema  = 1
+id      = "dev/git-identity"
+kind    = "command"
+title   = "git 的使用者名稱與 email"
+summary = "顯示 git 全域設定的使用者名稱、email 與預設分支名稱（commit 上署名用的），只讀不改"
+tags    = ["git", "config", "dev"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "git 的使用者名稱是什麼",
+  "我的 git email 設成什麼",
+  "git 現在用哪個帳號 commit",
+  "git config 的 user.name 是多少",
+  "what is my git user name",
+]
+keywords = ["git", "使用者名稱", "email", "user.name", "帳號", "署名"]
+negative = ["把 git 使用者名稱改成 koios", "設定 git email"]
+
+# 2026-12-08 #171：「git 的使用者名稱是什麼」被 navi 的 set-global-git-user-name 接走，判斷把「使用者名稱」當成要設的值，
+# 提案執行 git config --global user.name '使用者名稱'。
+[run]
+argv = ["sh", "-c", '''
+command -v git >/dev/null || { echo "沒有裝 git。"; exit 0; }
+name=$(git config --global --get user.name); mail=$(git config --global --get user.email); branch=$(git config --global --get init.defaultBranch)
+echo "git 的全域設定（~/.gitconfig）："
+echo "  使用者名稱：${name:-（沒有設定）}"
+echo "  email：${mail:-（沒有設定）}"
+echo "  新 repo 的預設分支：${branch:-（沒有設定，git 預設 master）}"
+[ -n "$name" ] && [ -n "$mail" ] || echo "沒有設定的話 commit 會失敗或用主機名稱湊一個；要設定說「把 git 使用者名稱設成 …」。"
+'''
+
+]
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+git config --global --get user.name：讀 ~/.gitconfig 裡的設定。每個 repo 也可以有自己的設定（repo 裡的 .git/config），會蓋過全域的；
+在某個 repo 裡用 git config user.name 看那個 repo 實際用的是哪個。"""
+alternatives = [
+  { tool = "git config --global user.name '名字'", when = "要設定或修改（會寫入 ~/.gitconfig）" },
+  { tool = "git config --list --show-origin", when = "想看所有設定和各自來自哪個檔案" },
+]
+see_also = ["man:git-config(1)"]

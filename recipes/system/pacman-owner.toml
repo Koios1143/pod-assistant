@@ -17,6 +17,8 @@ examples = [
   "這個指令是從哪個套件來的",
   "/usr/bin/7z 是誰裝的",
   "rg 是哪個 package 提供的",
+  "python 裝在哪",
+  "ffmpeg 的路徑在哪裡",
   "which package owns this file",
 ]
 keywords = ["哪個套件", "套件裝的", "屬於", "提供", "owns", "pacman"]
