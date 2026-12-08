@@ -125,6 +125,10 @@ def request_body(model: str, recipe: RecipeBase, want_text: bool) -> dict[str, A
     }
 
 
+_MATH_CUES = re.compile(r"\$|週期|微分|積分|導數|極值|極小值|極大值|曲線|圖形|定義域|值域|座標|三角|指數|對數|多項式|方程式|機率|統計|向量|矩陣|梯度|sin|cos|tan|log")
+_CODE_CUES = re.compile(r"程式碼|呼叫|回傳|參數傳|傳入|宣告|Python|JavaScript|C\+\+|Rust|Java\b|def |return|API|類別|方法|模組|函式庫|lambda", re.IGNORECASE)
+
+
 def taiwan_text(text: str) -> str:
     """s2twp 加上上面的保護與補充，保留換行（模型寫的說明可能有多行的範例）。"""
     for i, word in enumerate(_KEEP):
@@ -136,6 +140,9 @@ def taiwan_text(text: str) -> str:
     text = re.sub(r"擴充套件(?=[為成到至了著過]|可|性|開|出)", "擴充", text)
     # 簡體的「卸載」s2twp 一律換成「解除安裝」（uninstall）；卸下模型、模組、驅動，或「自動卸載」是 unload（#209：「閒置 10 分鐘後會自動解除安裝」）
     text = re.sub(r"解除安裝(?=\s*[^，。；\s]{0,3}(?:模型|模組|驅動|GPU|獨顯|顯示卡|記憶體))|(?<=自動)解除安裝|(?<=被)解除安裝(?=[，。；]|$)", "卸載", text)
+    # #293：s2twp 把每個「函數」都換成程式的「函式」。數學的上下文（有公式或數學詞、沒有程式詞）換回「函數」
+    if "函式" in text and _MATH_CUES.search(text) and not _CODE_CUES.search(text):
+        text = text.replace("函式", "函數")
     for i, word in enumerate(_KEEP):
         text = text.replace(chr(0xE000 + i), word)
     return text
