@@ -427,6 +427,19 @@ def looks_like_realtime(text: str) -> bool:
     return REALTIME_WORDS.search(text) is not None
 
 
+# 工具模式的模型只能跑唯讀的工具，從來沒有替使用者做過任何事：說「已複製」「已刪除」一定是假的（#163：「幫我複製目前的時間」
+# →「目前時間已複製為 20261208_121538」，其實只提了一個寫檔的指令）。「已安裝」「已開啟」常是描述狀態（這台已安裝 ffmpeg），不算
+DONE_CLAIM = re.compile(r"已(?:經)?(?:幫你|為你|替你)?(?:複製|刪除|移除|建立|新增|傳送|寄出|存檔|儲存|寫入|下載|上傳|調整|設定好|改好|執行完|完成)")
+
+
+def drop_done_claims(advice: Advice) -> Advice:
+    """拿掉說「已經做了」的段落。全部都是時：有提案的指令就全拿掉（提案本身說明要做什麼），沒有就照舊（不要空白回答）。"""
+    kept = tuple(s for s in advice.say if not DONE_CLAIM.search(s.text))
+    if len(kept) == len(advice.say) or (not kept and advice.command is None):
+        return advice
+    return replace(advice, say=kept)
+
+
 class FallbackLeg:
     """daemon 用的 fallback：失敗時回 FallbackFailure，之後 retry_after 秒內不再呼叫（同 judge.JudgeLeg）。
 
@@ -477,7 +490,7 @@ class FallbackLeg:
         elif route == "chat" and looks_like_realtime(query):
             route = "knowledge"
         if route != "chat":
-            advice = await tools.advise(query, context, references, history, route)
+            advice = drop_done_claims(await tools.advise(query, context, references, history, route))
         else:
             # 閒聊不附參考：模型會把參考的 recipe（亮度的快捷鍵）說成自己做了（「螢幕亮度已調高 5%」，#48）
             advice = replace(await asyncio.to_thread(self.model.advise, query, context, (), history), route="chat")
