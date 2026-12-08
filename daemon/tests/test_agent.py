@@ -689,3 +689,13 @@ async def test_days_past_the_forecast_are_said_to_be_unknown():
     assert agent.beyond_forecast("新竹明天天氣", weather) is None
     friday = weather.replace("（星期四）", "（星期六）")
     assert agent.beyond_forecast("新竹這週末天氣如何", friday) is None
+
+
+async def test_who_made_it_questions_search_the_web_even_after_reading_the_wiki():
+    from pod_assistant.fallback import ToolCall
+    wiki = [ToolCall("search_wiki", "{}", 100, 1.0, True), ToolCall("read_section", "{}", 500, 1.0, True)]
+    assert agent._needs_web("Hyprland 的作者是誰", wiki)
+    assert agent._needs_web("Arch Linux 是誰開發的", wiki)
+    assert not agent._needs_web("btrfs 是什麼", wiki)  # 讀到 Wiki 就夠（#213）
+    searched = [*wiki, ToolCall("web_search", "{}", 900, 1.0, True)]
+    assert not agent._needs_web("Hyprland 的作者是誰", searched)
