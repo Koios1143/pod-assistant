@@ -1,0 +1,44 @@
+schema  = 1
+id      = "system/security-check"
+kind    = "command"
+title   = "這台的安全狀況（看得到的幾項）"
+summary = "查一般使用者看得到的幾項：防火牆、對外開的 port、SSH 伺服器、套件多久沒更新、硬碟加密、Secure Boot；照實說哪些沒查（防毒、rootkit 要 root 或另外的工具），唯讀"
+tags    = ["security", "system", "status"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+# 2026-12-08 #255／#257：「我的電腦安全嗎」模型說「未安裝任何已知的惡意軟體」「更新機制正常」——都沒查過
+[match]
+examples = ["我的電腦安全嗎", "這台安不安全", "幫我檢查一下資安", "電腦有沒有什麼安全上的問題", "is my computer secure"]
+keywords = ["安全", "資安", "security", "漏洞", "駭客"]
+
+[run]
+argv = ["sh", "-c", '''
+fw=; for s in ufw firewalld nftables; do [ "$(systemctl is-active "$s" 2>/dev/null)" = active ] && fw="$fw $s"; done
+[ -n "$fw" ] && echo "防火牆：開著（${fw# }）" || echo "防火牆：沒有在跑的防火牆服務"
+open=$(ss -tlnH 2>/dev/null | awk '{print $4}' | grep -vE '^(127\.|\[::1\]|::1|\[::ffff:127\.)' | sed -E 's/.*:([0-9]+)$/\1/' | sort -nu | tr '\n' ' ')
+[ -n "$open" ] && echo "對外聽著的 TCP port：${open% }（誰在用說「誰在用 port ${open%% *}」；有防火牆擋著的話外面不一定連得到）" || echo "對外聽著的 TCP port：沒有（只聽本機）"
+[ "$(systemctl is-active sshd 2>/dev/null)" = active ] && echo "SSH 伺服器：開著（別人可以試著登入）" || echo "SSH 伺服器：沒有開"
+mt=$(stat -c %Y /var/lib/pacman/sync/core.db 2>/dev/null || echo 0); days=$(( ($(date +%s) - mt) / 86400 ))
+pend=$(pacman -Qu 2>/dev/null | grep -c .)
+echo "套件：上次同步是 $days 天前，那時有 $pend 個可以更新$( [ "$days" -ge 14 ] && echo "——太久沒更新是最常見的風險，建議 sudo pacman -Syu（Pod 只顯示）")"
+[ "$(lsblk -rno TYPE 2>/dev/null | grep -c '^crypt$')" -gt 0 ] && echo "硬碟加密：有（LUKS）" || echo "硬碟加密：沒有（筆電遺失時資料可以直接被讀）"
+sb=$(od -An -t u1 /sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c 2>/dev/null | awk '{print $NF}')
+case "$sb" in 1) echo "Secure Boot：開著";; 0) echo "Secure Boot：關著";; *) echo "Secure Boot：讀不到";; esac
+echo "沒查的：惡意程式、rootkit（要 root 或另外裝 rkhunter、ClamAV），所以 Pod 不能說「沒有中毒」。"
+'''] 
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+Linux 桌機最常見的風險是套件太久沒更新（已知漏洞沒補）、對外開了不需要的服務（SSH、資料庫、開發用的伺服器）、筆電遺失時硬碟沒加密。
+防火牆擋的是外面主動連進來；ss -tln 列出正在聽的 port，0.0.0.0 或 [::] 表示對所有網路介面開放，127.0.0.1 只有本機連得到。"""
+alternatives = [
+  { tool = "sudo ufw status verbose", when = "看防火牆實際的規則（要 root）" },
+  { tool = "arch-audit", when = "列出已安裝套件裡有已知漏洞的（要另外裝 arch-audit）" },
+]
+see_also = ["archwiki:Security"]
