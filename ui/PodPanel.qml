@@ -22,6 +22,7 @@ PanelWindow {
     signal submitted(string text)
     property bool followEnd: true        // keep the last line in view as body grows
     property var chart: null             // protocol.Chart: drawn by PodChart instead of the text
+    property var image: null             // protocol.ImageFigure: a local picture, its caption and where it came from
     property bool takesKeys: true
     // The dialog box in screen px (x, y, width, height): the card's default spot is above its right end.
     property rect dock: Qt.rect(0, 0, 0, 0)
@@ -112,6 +113,50 @@ PanelWindow {
             }
         }
 
+        // A picture (a page screenshot, a Wikipedia image): fitted into the card; the line below says where it is from,
+        // and a click there opens the source in the browser.
+        Item {
+            visible: root.image !== null
+            anchors { top: bar.bottom; left: parent.left; right: parent.right; bottom: parent.bottom; margins: 14 }
+            // A thin frame around the picture itself, not the whole area, so it reads as one object;
+            // filled, so a transparent logo does not show the desktop through it.
+            Rectangle {
+                x: pic.x + (pic.width - pic.paintedWidth) / 2 - 1; y: pic.y + (pic.height - pic.paintedHeight) / 2 - 1
+                width: pic.paintedWidth + 2; height: pic.paintedHeight + 2
+                color: Theme.sel; border.color: Theme.rail; border.width: 1
+                visible: pic.status === Image.Ready
+            }
+            Image {
+                id: pic
+                anchors { top: parent.top; left: parent.left; right: parent.right; bottom: caption.top; bottomMargin: 8 }
+                source: root.image ? "file://" + root.image.path : ""
+                fillMode: Image.PreserveAspectFit
+                asynchronous: true
+                smooth: true; mipmap: true
+            }
+            Item {
+                id: caption
+                anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+                height: 20
+                Text {
+                    anchors { left: parent.left; verticalCenter: parent.verticalCenter }
+                    width: parent.width - openLink.width - 16
+                    elide: Text.ElideMiddle
+                    text: root.image ? root.image.source : ""
+                    color: Theme.muted; font.family: Theme.face; font.pixelSize: 12
+                }
+                Text {
+                    id: openLink
+                    visible: root.image !== null && /^https?:/.test(root.image.source)
+                    anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                    text: "▸ 在瀏覽器開啟"
+                    color: linkArea.containsMouse ? Theme.selInk : Theme.accent
+                    font.family: Theme.face; font.pixelSize: 13
+                    MouseArea { id: linkArea; anchors.fill: parent; anchors.margins: -6; hoverEnabled: true; onClicked: Qt.openUrlExternally(root.image.source) }
+                }
+            }
+        }
+
         PodChart {
             visible: root.chart !== null
             chart: root.chart
@@ -120,7 +165,7 @@ PanelWindow {
 
         Flickable {
             id: flick
-            visible: root.chart === null
+            visible: root.chart === null && root.image === null
             anchors { top: bar.bottom; left: parent.left; right: parent.right; bottom: footer.top; margins: 16 }
             contentWidth: width; contentHeight: root.editable ? editor.contentHeight + 8 : text.contentHeight
             clip: true

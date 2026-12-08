@@ -1,0 +1,23 @@
+schema  = 1
+name    = "images"
+title   = "圖片"
+summary = "把網頁截圖（zen-browser 無視窗模式，獨立的暫存設定檔）或維基百科條目的代表圖片下載下來，顯示在 Pod 旁邊的卡片。圖片放在 $XDG_RUNTIME_DIR/pod-assistant/images（關機就清掉），一天以上的會刪掉；執行時 Pod 旁邊顯示連網的圖示"
+capabilities = ["network"]
+
+[[tools]]
+name              = "page_screenshot"
+description       = "把一個網頁截圖給使用者看（例如使用者要「看一下某個網站長怎樣」，或搜尋到的頁面值得直接看畫面）。只截第一個畫面（1280×800）。"
+param             = "url"
+param_description = "完整的網址（http 或 https）"
+argv              = ["python3", "-I", "{plugin}/images.py", "screenshot", "{url}"]
+timeout           = 40
+figure            = true
+
+[[tools]]
+name              = "wiki_image"
+description       = "找一個東西（動物、地方、建築、人物、物品）在維基百科條目上的代表圖片給使用者看。使用者問「X 長什麼樣子」「給我看 X 的照片」時用這個。"
+param             = "topic"
+param_description = "條目名稱，照使用者說的寫，例如「柴犬」「台北 101」"
+argv              = ["python3", "-I", "{plugin}/images.py", "wiki", "{topic}"]
+timeout           = 20
+figure            = true

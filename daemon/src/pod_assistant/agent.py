@@ -273,6 +273,21 @@ def asks_plot(query: str) -> bool:
     return PLOT_QUESTION.search(query) is not None
 
 
+# 圖片（images plugin，#266）：句子裡有網址＋要看畫面 → 截圖；「X 長什麼樣子」「給我看 X 的照片」→ 維基百科的代表圖片
+URL = re.compile(r"https?://[^\s'\"<>，。]+")
+SEE_PAGE = re.compile(r"截圖|長怎樣|長什麼樣|畫面|看一下|看看")
+IMAGE_QUESTION = re.compile(r"長什麼樣子?|長怎樣|長相|的(?:照片|圖片)|給我看")
+_THIS_MACHINE = re.compile(r"我的|這台|桌面|桌布|螢幕|視窗|檔案|資料夾|終端機|設定|介面|Pod", re.IGNORECASE)
+
+
+def wants_image(query: str) -> tuple[str, str] | None:
+    if (url := URL.search(query)) and SEE_PAGE.search(query):
+        return "page_screenshot", json.dumps({"url": url[0]}, ensure_ascii=False)
+    if not url and IMAGE_QUESTION.search(query) and not asks_plot(query) and not _THIS_MACHINE.search(query):
+        return "wiki_image", json.dumps({"topic": query}, ensure_ascii=False)
+    return None
+
+
 # 這一句工具給的圖表（ToolResult.figure）：advise() 收集，附在 Advice.figures
 _FIGURES: ContextVar[list[Any] | None] = ContextVar("_FIGURES", default=None)
 
@@ -320,7 +335,7 @@ def drop_ungrounded_numbers(advice: Advice, evidence: str) -> Advice:
 
 def _found_nothing(trace: Sequence["ToolCall"]) -> bool:
     """沒有讀到任何內容：沒成功讀過 Wiki 章節、沒查過網路、沒讀過網頁、沒讀過 tldr（只做了搜尋清單或什麼都沒查）。"""
-    return not any(c.ok and c.name in ("read_section", "tldr", "weather", "exchange_rate", "tw_stock", "plot_function", *WEB_TOOLS) for c in trace)
+    return not any(c.ok and c.name in ("read_section", "tldr", "weather", "exchange_rate", "tw_stock", "plot_function", "wiki_image", "page_screenshot", *WEB_TOOLS) for c in trace)
 
 
 # 問人、出處、時間的事實（作者、誰開發的、哪家公司、什麼時候發布）：Arch Wiki 幾乎不寫，讀了 Wiki 也要查網路
@@ -666,10 +681,11 @@ class Agent:
         finally:
             _FIGURES.reset(token)
 
-    def _first_tool(self, query: str) -> tuple[str, str] | None:
+    def _first_tool(self, query: str, route: Route) -> tuple[str, str] | None:
         """天氣、匯率、股價、函數圖：程式先呼叫對應的 plugin 工具（#217、2026-12-08），模型只寫回答。"""
         have = self.toolbox.tools
-        if "weather" in have and asks_weather(query):
+        # 天氣只在不是 local 時（「CPU 幾度」）；匯率、圖表、圖片和這台無關，分類常判成 local（#266：「給我看台北 101 的照片」）
+        if route != "local" and "weather" in have and asks_weather(query):
             return "weather", json.dumps({"place": "未指定"}, ensure_ascii=False)
         if "exchange_rate" in have and asks_fx(query):
             return "exchange_rate", json.dumps({"request": query}, ensure_ascii=False)
@@ -677,6 +693,8 @@ class Agent:
             return "plot_function", json.dumps({"request": query}, ensure_ascii=False)
         if "tw_stock" in have and asks_stock(query):
             return "tw_stock", json.dumps({"request": query}, ensure_ascii=False)
+        if (img := wants_image(query)) is not None and img[0] in have:
+            return img
         return None
 
     async def _call(self, name: str, args: str, asked: Asked, room: int | None = None) -> ToolResult:
@@ -704,7 +722,7 @@ class Agent:
         if route != "chat" and (have := already_installed(query, self.toolbox)) is not None:
             return Advice(kind="answer", say=(Segment(tag="report", text=have),), latency_ms=(self.clock() - start) * 1000,
                           model=self.spec.name, route=route, tools=tuple(trace))
-        if route != "local" and (first := self._first_tool(query)) is not None:
+        if (first := self._first_tool(query, route)) is not None:
             name, args = first
             t0 = self.clock()
             result = await self._call(name, args, asked)
@@ -715,6 +733,11 @@ class Agent:
             call = {"id": f"auto_{name}", "type": "function", "function": {"name": name, "arguments": args}}
             msgs += [{"role": "assistant", "content": "", "tool_calls": [call]},
                      {"role": "tool", "tool_call_id": f"auto_{name}", "content": _data(name, result.text)}]
+            if result.ok and name == "page_screenshot" and result.figure is not None:
+                # 截圖只是圖片，模型讀不到畫面：不讓它描述（#266：「以藍色為主調，包含安裝指南…」是編的）
+                url = json.loads(args)["url"]
+                return Advice(kind="answer", say=(Segment(tag="report", text=f"{url} 的第一個畫面在旁邊的卡片。要整理網頁的內容，說「讀一下 {url}」。"),),
+                              latency_ms=(self.clock() - start) * 1000, model=self.spec.name, route=route, tools=tuple(trace))
             if result.ok and name == "weather" and (note := beyond_forecast(query, result.text)):
                 return Advice(kind="answer", say=(Segment(tag="report", text=note),), latency_ms=(self.clock() - start) * 1000,
                               model=self.spec.name, route=route, tools=tuple(trace))

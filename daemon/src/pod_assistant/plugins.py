@@ -10,6 +10,7 @@
 
 import json
 import logging
+import os
 import re
 import tomllib
 from collections.abc import Awaitable, Callable, Mapping, Sequence
@@ -21,7 +22,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 
 from . import tools
 from .executor import Argv, Executor
-from .protocol import Chart
+from .protocol import Chart, ImageFigure
 
 log = logging.getLogger(__name__)
 
@@ -212,13 +213,30 @@ def figure_result(t: PluginTool, stdout: str, note: str = "") -> tools.ToolResul
         text = str(data["text"])
     except (ValueError, KeyError, TypeError):
         return tools.ToolResult(f"錯誤：{t.name} 的輸出不是預期的 JSON。", False)
-    chart = None
-    if data.get("figure") is not None:
+    figure: Chart | ImageFigure | None = None
+    raw = data.get("figure")
+    if isinstance(raw, dict):
         try:
-            chart = Chart.model_validate(data["figure"])
+            figure = ImageFigure.model_validate(raw) if raw.get("kind") == "image" else Chart.model_validate(raw)
         except ValidationError as e:
             log.warning("plugin tool %s: figure ignored: %s", t.name, e)
-    return tools.ToolResult(note + text, True, figure=chart)
+    if isinstance(figure, ImageFigure) and not image_ok(figure.path):
+        log.warning("plugin tool %s: image %s ignored (not a file under %s)", t.name, figure.path, IMAGE_DIR)
+        figure = None
+    return tools.ToolResult(note + text, True, figure=figure)
+
+
+# 圖片卡片只顯示這個目錄底下的檔案（plugin 的輸出；tmpfs，關機清掉）：UI 不會因為 plugin 寫錯路徑去讀別的檔案
+IMAGE_DIR = Path(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}") / "pod-assistant" / "images"
+
+
+def image_ok(path: str, root: Path | None = None) -> bool:
+    p = Path(path)
+    base = (root or IMAGE_DIR).resolve()
+    try:
+        return p.is_absolute() and p.resolve().is_relative_to(base) and p.is_file()
+    except OSError:
+        return False
 
 
 def as_tool(plugin: Plugin, t: PluginTool) -> tools.Tool:

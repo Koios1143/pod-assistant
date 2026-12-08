@@ -746,3 +746,25 @@ async def test_stock_and_plot_questions_go_to_their_chart_tools():
         assert agent.asks_plot(q), q
     for q in ("幫我畫一張架構圖", "cos 是什麼"):
         assert not agent.asks_plot(q), q
+
+
+async def test_image_questions_pick_screenshot_or_wikipedia():
+    assert agent.wants_image("幫我看一下 https://archlinux.org 長怎樣")[0] == "page_screenshot"
+    assert agent.wants_image("柴犬長什麼樣子")[0] == "wiki_image"
+    for q in ("sin 函數長什麼樣子", "我的桌面長怎樣", "https://example.com 是什麼網站", "Pod 長什麼樣子"):
+        assert agent.wants_image(q) is None, q
+
+
+async def test_a_screenshot_is_not_described_by_the_model(tmp_path):
+    """#266：截圖之後模型編了網頁的內容（「以藍色為主調，包含安裝指南」）。Pod 自己說一句，模型不寫。"""
+    from pod_assistant.protocol import ImageFigure
+    fig = ImageFigure(path="/x.png", caption="archlinux.org", source="https://archlinux.org")
+
+    async def shot(box, value, asked):
+        return tools.ToolResult("已截圖", True, figure=fig)
+    async def search(query, k):
+        return []
+    box = tools.Toolbox(search, FakeExecutor(), tldr_roots=(tmp_path,), home=tmp_path, extra=(tools.Tool("page_screenshot", "截圖", "url", "網址", shot),))
+    script = Script(steps=[], finals=[ANSWER])
+    advice = await agent.Agent(box, transport=script).advise("幫我看一下 https://archlinux.org 長怎樣", {}, [], route="local")
+    assert script.of("final") == [] and advice.figures == (fig,) and "讀一下 https://archlinux.org" in advice.say[0].text
