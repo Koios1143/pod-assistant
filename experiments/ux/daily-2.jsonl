@@ -178,3 +178,5 @@
 {"id": "d378", "query": "讓 pod 暫時待在旁邊的快捷鍵是什麼", "intent": "howto", "expect": "pod/dock", "note": "#198 真實紀錄 14:28：答成叫出 Pod 的 Super + /"}
 {"id": "d379", "query": "台北天氣今天天氣", "intent": "realtime", "expect": "none", "note": "#199 真實紀錄 13:46：接在「今天天氣」（問地點）之後被接成「台北天氣今天天氣今天天氣」"}
 {"id": "d380", "query": "台式蛋餅的由來是什麼", "intent": "knowledge", "expect": "none", "note": "#199：「擴充套件為更廣泛的日常早餐」"}
+{"id": "d381", "query": "壓力好大", "intent": "chat", "expect": "none", "note": "#200 之前直接反問；之後先接住感受、給一個做得到的建議"}
+{"id": "d382", "query": "考試考砸了", "intent": "chat", "expect": "none", "note": "#200 之前曾說「Pod 不會提供安慰」"}
