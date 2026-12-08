@@ -51,7 +51,9 @@ def day_figure(w: dict, labels: dict) -> dict:
     mid = hours.get("1200") or max(w["hourly"], key=lambda h: int(h["chanceofrain"]))
     return {"label": day_label(day, labels), "date": f"{day.month}/{day.day}",
             "icon": icon(mid), "desc": desc(mid), "min": int(w["mintempC"]), "max": int(w["maxtempC"]),
-            "rain": max(int(h["chanceofrain"]) for h in w["hourly"])}
+            "rain": max(int(h["chanceofrain"]) for h in w["hourly"]),
+            "periods": [{"name": p, "desc": desc(hours[t]), "temp": int(hours[t]["tempC"]), "feels": int(hours[t]["FeelsLikeC"]),
+                         "rain": int(hours[t]["chanceofrain"])} for p, t in PERIODS if t in hours]}
 
 
 # 一週預報（#312，使用者問「未來一週天氣」）：wttr.in 只有三天，第四到第七天用 Open-Meteo（免費、不用金鑰；只送座標）。
@@ -143,14 +145,15 @@ def main(argv: list[str]) -> int:
            + ("使用者沒說地點、也沒設定預設城市，這是依網路位置判斷的，用 VPN 時可能不準；" if here else "")
            + "對錯了的話請使用者說清楚）",
            f"現在：{desc(c)}，{c['temp_C']}°C（體感 {c['FeelsLikeC']}°C），濕度 {c['humidity']}%"]
-    for w in data.get("weather", [])[:3]:
+    for w in [w for w in data.get("weather", []) if dt.date.fromisoformat(w["date"]) >= today][:3]:
         day = dt.date.fromisoformat(w["date"])
         hours = {h["time"]: h for h in w["hourly"]}
         rain = max(int(h["chanceofrain"]) for h in w["hourly"])
-        parts = "；".join(f"{p} {desc(hours[t])} 降雨 {hours[t]['chanceofrain']}%" for p, t in PERIODS if t in hours)
+        parts = "；".join(f"{p} {desc(hours[t])} {hours[t]['tempC']}°C 降雨 {hours[t]['chanceofrain']}%" for p, t in PERIODS if t in hours)
         out.append(f"{labels.get(day, '')} {day.month} 月 {day.day} 日（星期{WEEKDAYS[day.weekday()]}）：{w['mintempC']}–{w['maxtempC']}°C，"
                    f"最高降雨機率 {rain}%。{parts}")
-    days = data.get("weather", [])[:3]
+    # 剛過午夜時 wttr.in 的第一天可能還是昨天（#317：00:01 拿到 12/8、12/9、12/10，加上 Open-Meteo 變 8 天，卡片整張被丟掉）
+    days = [w for w in data.get("weather", []) if dt.date.fromisoformat(w["date"]) >= today][:3]
     later = week_after(lat, lon, dt.date.fromisoformat(days[-1]["date"]), labels) if days and lat and lon else []
     for f in later:
         m, d = f["date"].split("/")
@@ -179,7 +182,7 @@ def main(argv: list[str]) -> int:
         "source": "wttr.in、Open-Meteo" if later else "wttr.in",
         "now": {"icon": icon(c), "desc": desc(c), "temp": int(c["temp_C"]), "feels": int(c["FeelsLikeC"]),
                 "humidity": int(c["humidity"]), "rain": max((int(h["chanceofrain"]) for h in days[0]["hourly"]), default=0) if days else 0},
-        "days": [day_figure(w, labels) for w in days] + later,
+        "days": ([day_figure(w, labels) for w in days] + later)[:7],
     }
     print(json.dumps({"text": "\n".join(out), "say": say, "figure": figure}, ensure_ascii=False))
     return 0

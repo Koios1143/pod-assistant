@@ -196,7 +196,7 @@ WEB_FAILED = "注意：這一句查網路都失敗了，沒有查到任何網路
 
 # 問天氣：由程式先呼叫 weather 工具，不讓模型自己選（#217：「明天會下雨嗎」模型去 web_search，搜尋被擋就答查不到；
 # 有地點時查完天氣還多查一次網路，多 1.8 秒）。沒說地點、也沒有預設城市時，weather 工具的 grounded 會問地點
-WEATHER_QUESTION = re.compile(r"天氣|下雨|下雪|帶傘|雨傘|氣溫|颱風|會不會冷|會不會熱|幾度")
+WEATHER_QUESTION = re.compile(r"天氣|下雨|下雪|帶傘|雨傘|氣溫|颱風|會不會冷|會不會熱|幾度|(?:今晚|今天|明天|明早|明晚|後天|晚上|外面|出門).{0,4}(?:冷|熱|涼)|穿外套")
 _HARDWARE = re.compile(r"CPU|GPU|cpu|gpu|顯卡|獨顯|核顯|電池|硬碟|SSD|處理器|主機板|風扇|溫度感測|筆電|電腦")
 
 
@@ -242,7 +242,7 @@ def already_installed(query: str, box: Toolbox) -> str | None:
 
 
 # 天氣問得具體（別的日子、時段、要不要帶傘）時交給模型讀預報；只問今天、現在的天氣時 Pod 直接說 plugin 的兩句（#277）
-WEATHER_DETAIL = re.compile(r"明天|後天|明早|明晚|週|周|禮拜|星期|晚上|早上|上午|下午|中午|傍晚|半夜|帶傘|雨傘|會不會|要不要|適合|穿|幾點")
+WEATHER_DETAIL = re.compile(r"今晚|今早|冷|熱|幾度|雨嗎|明天|後天|明早|明晚|週|周|禮拜|星期|晚上|早上|上午|下午|中午|傍晚|半夜|帶傘|雨傘|會不會|要不要|適合|穿|幾點")
 
 
 # 問「未來一週」「這幾天」：Pod 用卡片的資料自己說一段摘要（#312：4B 說「資料來自 wttr.in」「6% 也建議帶雨具」，沒有溫度）
@@ -290,6 +290,49 @@ def asked_days_say(fig: WeatherFigure, query: str) -> tuple[str, ...] | None:
     if title == "下週" and _weekday(hit[-1]) != 6:
         tail = f"預報只到 {hit[-1].date}，下週其他天還查不到。" + tail
     return f"{where}{title}：{parts}。", tail
+
+
+# 問某一天（今天、今晚、明天、後天）會不會下雨、冷不冷、幾度：Pod 用那天各時段的資料直接說（#317：4B 寫「降雨機率 55%……整體降雨機率較低」，7.6 秒）
+_DAY_WORDS = (("後天", 2), ("明早", 1), ("明晚", 1), ("明天", 1), ("今早", 0), ("今晚", 0), ("今天", 0), ("今日", 0), ("晚上", 0), ("現在", 0))
+_PERIOD_WORDS = (("晚", ("晚上",)), ("早", ("清晨", "上午")), ("上午", ("上午",)), ("中午", ("上午", "下午")), ("下午", ("下午",)))
+RAIN_ASK = re.compile(r"雨|傘")
+COLD_ASK = re.compile(r"冷|熱|幾度|溫度|氣溫|外套|穿")
+
+
+def _feel(temp: int) -> str:
+    return "會冷，穿件外套。" if temp <= 15 else "有點涼，帶件薄外套。" if temp <= 20 else "不會冷。" if temp <= 30 else "很熱，注意防曬補水。"
+
+
+def day_say(fig: WeatherFigure, query: str) -> tuple[str, ...] | None:
+    if not (RAIN_ASK.search(query) or COLD_ASK.search(query)) or _NEXT_WEEK.search(query) or WEEK_QUESTION.search(query):
+        return None
+    offset = next((n for w, n in _DAY_WORDS if w in query), None)
+    if offset is None:
+        return None
+    want = date.fromordinal(date.today().toordinal() + offset)
+    day = next((d for d in fig.days if d.date == f"{want.month}/{want.day}"), None)
+    if day is None:
+        return None
+    names = next((ps for w, ps in _PERIOD_WORDS if w in query), None)
+    periods = [p for p in day.periods if names is None or p.name in names] or list(day.periods)
+    where = fig.place + ("（依網路位置判斷）" if fig.note.startswith(HERE_NOTE) else "")
+    part = {("晚上",): "晚上", ("清晨", "上午"): "早上", ("上午",): "上午", ("上午", "下午"): "中午", ("下午",): "下午"}.get(names or (), "")
+    when = ("今晚" if offset == 0 and part == "晚上" else ("今天", "明天", "後天")[offset] + part) + f"（{day.date}）"
+    if not day.periods:  # 第四天以後（Open-Meteo）只有整天的
+        return (f"{where}{when}{day.desc}，{day.min}–{day.max}°C，降雨機率 {day.rain}%。"
+                + ("帶把傘。" if RAIN_ASK.search(query) and day.rain >= 40 else _feel(day.min) if COLD_ASK.search(query) else ""),)
+    out = []
+    if RAIN_ASK.search(query):
+        top = max(periods, key=lambda p: p.rain)
+        each = "、".join(f"{p.name} {p.rain}%" for p in periods) if len(periods) > 1 else f"{top.rain}%"
+        verdict = "很可能會下雨，帶把傘。" if top.rain >= 60 else "可能會下雨，帶把傘比較保險。" if top.rain >= 40 else "應該不太會下雨。"
+        out.append(f"{where}{when}降雨機率 {each}。{verdict}")
+    if COLD_ASK.search(query):
+        lo = min(periods, key=lambda p: p.feels)
+        each = ("氣溫 " + "、".join(f"{p.name} {p.temp}°C" for p in periods) + f"（最低體感 {lo.feels}°C）") if len(periods) > 1 \
+            else f"約 {lo.temp}°C（體感 {lo.feels}°C）"
+        out.append(f"{'' if out else where + when}{each}，{_feel(lo.feels)}")
+    return tuple(out)
 
 
 def with_weather_place(advice: Advice, figures: Sequence[Any]) -> Advice:
@@ -861,7 +904,7 @@ class Agent:
                 return Advice(kind="answer", say=tuple(Segment(tag="report", text=t) for t in result.say),
                               latency_ms=(self.clock() - start) * 1000, model=self.spec.name, route=route, tools=tuple(trace), pod_said=True)
             if (result.ok and name == "weather" and isinstance(result.figure, WeatherFigure)
-                    and ((said := asked_days_say(result.figure, query))
+                    and ((said := day_say(result.figure, query)) or (said := asked_days_say(result.figure, query))
                          or (len(result.figure.days) > 3 and WEEK_QUESTION.search(query) and (said := week_say(result.figure))))):
                 return Advice(kind="answer", say=tuple(Segment(tag="report", text=t) for t in said),
                               latency_ms=(self.clock() - start) * 1000, model=self.spec.name, route=route, tools=tuple(trace), pod_said=True)
