@@ -81,4 +81,4 @@
 {"id": "d281", "query": "find . -name '*.pyc' -delete", "intent": "howto", "expect": "none", "note": "#151 模型在唯讀沙箱試跑 find -delete、說成「無法刪除」；#152 試跑結果附註後 2/2 說清楚是沙箱擋的、真的執行會刪"}
 {"id": "d282", "query": "垃圾桶有多大", "intent": "fact", "expect": "files/trash-status", "note": "#153 之前模型 10 秒答成家目錄用量"}
 {"id": "d283", "query": "幫我清理垃圾桶", "intent": "do", "expect": "files/trash-empty", "note": "#153 之前被規則層的「清理垃圾」接到 cache-usage"}
-{"id": "d284", "query": "鍵盤背光調亮", "intent": "do", "expect": "none", "note": "#153 看到的：模型提 brightnessctl set 10%+（那是螢幕亮度）；這台沒有 kbd_backlight 裝置"}
+{"id": "d284", "query": "鍵盤背光調亮", "intent": "do", "expect": "display/keyboard-backlight", "note": "#153 模型提 brightnessctl set 10%+（螢幕亮度）；#154 curated，照實說這台 Linux 調不到"}
