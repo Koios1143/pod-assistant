@@ -1,0 +1,60 @@
+schema  = 1
+id      = "system/shell-info"
+kind    = "command"
+title   = "用的是哪個 shell"
+summary = "終端機實際跑的 shell（終端機的設定優先）、登入 shell，以及各自的設定檔在哪"
+tags    = ["shell", "terminal", "zsh", "bash"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "這台用的是什麼 shell",
+  "我的終端機是 bash 還是 zsh",
+  "shell 的設定檔在哪",
+  "預設 shell 是哪個",
+  "which shell am I using",
+]
+keywords = ["shell", "bash", "zsh", "fish", "終端機", "預設 shell"]
+negative = ["zsh 的設定檔是哪個", "PATH 裡有什麼"]
+
+# 2026-12-08 #193：模型只跑了 which bash 就答 zsh（碰巧對：kitty.conf 設 shell /usr/bin/zsh，但登入 shell 是 bash）。
+# 兩個都要說：終端機開的是終端機設定的那個；登入 shell（chsh 設的）是 TTY、ssh 進來與沒有設定的終端機用的
+[run]
+argv = ["sh", "-c", '''
+term_shell() {
+  for f in "$HOME/.config/kitty/kitty.conf:^shell[[:space:]]" "$HOME/.config/foot/foot.ini:^shell[[:space:]]*=" "$HOME/.config/ghostty/config:^command[[:space:]]*="; do
+    file=${f%%:*}; pat=${f#*:}
+    [ -f "$file" ] || continue
+    v=$(grep -E "$pat" "$file" | tail -1 | sed -E 's/^[a-z]+[[:space:]]*=?[[:space:]]*//; s/[[:space:]].*$//')
+    [ -n "$v" ] && { echo "$v ${file##*/.config/}"; return; }
+  done
+  f="$HOME/.config/alacritty/alacritty.toml"
+  [ -f "$f" ] && v=$(grep -A3 '^\[terminal.shell\]\|^\[shell\]' "$f" | sed -n 's/^program *= *"\(.*\)"/\1/p' | head -1) && [ -n "$v" ] && echo "$v alacritty/alacritty.toml"
+}
+login=$(getent passwd "$(id -un)" | cut -d: -f7)
+set -- $(term_shell)
+if [ -n "$1" ]; then
+  echo "終端機開的是 ${1##*/}（$1，設定在 ~/.config/$2）。"
+  [ "${1##*/}" != "${login##*/}" ] && echo "登入 shell 是 ${login##*/}（$login）：TTY、ssh 進來、或沒有另外設定的程式會用它。"
+else
+  echo "用的是 ${login##*/}（登入 shell：$login）。"
+fi
+for rc in .zshrc .bashrc .config/fish/config.fish; do [ -f "$HOME/$rc" ] && echo "設定檔：~/$rc"; done
+exit 0
+'''
+]
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+登入 shell 記在 /etc/passwd，用 chsh -s /usr/bin/zsh 改；終端機可以另外指定要開哪個 shell（例如 kitty.conf 的 shell）。
+兩者不同時，終端機裡是終端機設定的那個，ssh、TTY 是登入 shell。"""
+alternatives = [
+  { tool = "chsh -s /usr/bin/zsh", when = "要把登入 shell 改成 zsh（下次登入生效）" },
+]
+see_also = ["man:chsh(1)"]

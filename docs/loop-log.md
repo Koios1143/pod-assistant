@@ -143,6 +143,17 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #193 shell 分清楚終端機的與登入的；測試用的 hyprctl 讀得到真的狀態（feat/shell-info）
+
+- 情境（14:27–14:29 測試 daemon；查狀態、做事）：「有幾個視窗開著」「滑鼠速度調快一點」執行失敗、「外接螢幕的解析度」模型說查不到——
+  都是測試環境的假 hyprctl 一律回「ok」造成的（不是 Pod 的問題）。把 scratchpad 的假 hyprctl 改成唯讀的子指令（monitors、clients、getoption…）交給真的、
+  dispatch／keyword 才假裝，三句都正常了。「這台用的是什麼 shell」模型只跑了 `which bash` 就答 zsh：碰巧對（kitty.conf 設 `shell /usr/bin/zsh`），但登入 shell 是 bash。
+  也表示 #184 的 path-env 讀的是 bash 的 PATH，和終端機裡的 zsh 不同（zsh 的 PATH 有重複的 ~/.local/bin、~/.cargo/bin）。
+- 做了什麼：新增 curated `system/shell-info`（終端機設定的 shell：kitty／foot／ghostty／alacritty；登入 shell；兩者不同時都說；列出 rc 檔）；
+  `system/path-env` 改成終端機設定的 shell 優先。
+- 驗證：pytest 1549 過；eval 代價 7；ux 回歸 0；dry-run：「終端機開的是 zsh（…kitty.conf）」「登入 shell 是 bash…」。
+- 下一步：繼續找情境。
+
 ### 2026-12-08 #192 閒聊不主動提議笑話、謎語（feat/chat-no-joke-offer）
 
 - 情境（14:24 測試 daemon；同 #191 的四句，每句新 daemon、各兩次）：#191 之後 8 次裡 3 次以「要不要聽冷笑話／謎語？」收尾。
