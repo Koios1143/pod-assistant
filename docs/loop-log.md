@@ -148,6 +148,12 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #308 會叫醒獨顯的匯入指令先說一聲
+
+- 接 #307：匯入的 tldr recipe 裡有 nvidia-smi、lspci 這類指令，執行就把休眠中的獨顯叫醒（耗電），提案時沒提。
+- 做了：brain.WAKES_DGPU（nvidia-smi、lspci、nvtop、nvidia-settings、nvidia-debugdump）；imported／draft 的提案加一段「會叫醒休眠中的獨顯；只想知道型號，說『GPU 資訊』就好」（和 X11 工具的警告同一個位置）。
+- 驗證：測試 daemon 上「nvidia-smi 顯示所有 GPU 資訊」的提案帶這段；pytest、eval（關卡）。
+
 ### 2026-12-08 #307 「GPU 資訊」走不叫醒獨顯的 fact/gpu
 
 - 來源：使用者 22:19 實際問「GPU 資訊」→ 直接採用 tldr 的 `nvidia-smi --query`（使用者按了執行）：會叫醒休眠中的獨顯、輸出幾百行原始資料。

@@ -526,6 +526,19 @@ def _x11_only_warning(cmds: Sequence[Command], wayland: Callable[[], bool] = _wa
     return f"{hit} 是 X11 的工具，這台用的是 Wayland，多半沒有作用。"
 
 
+# #308：「GPU 資訊」直接採用 tldr 的 nvidia-smi --query——會把休眠中的獨顯叫醒（耗電），提案時沒說。
+# 這幾個程式碰 GPU 的 PCI 設定空間或驅動，執行就會叫醒；fact/gpu 讀 sysfs，不會
+WAKES_DGPU = frozenset({"nvidia-smi", "lspci", "nvtop", "nvidia-settings", "nvidia-debugdump"})
+
+
+def _wakes_dgpu_warning(cmds: Sequence[Command]) -> str | None:
+    programs = [Path(c.argv()[0]).name for c in cmds if isinstance(c, Argv)]
+    hit = next((p for p in programs if p in WAKES_DGPU), None)
+    if hit is None:
+        return None
+    return f"{hit} 會叫醒休眠中的獨顯（比較耗電）；只想知道顯卡型號，說「GPU 資訊」就好。"
+
+
 def _tail(text: str, n: int) -> str:
     return "\n".join(text.strip().splitlines()[-n:])
 
@@ -1238,6 +1251,8 @@ class RouterBrain:
             reply.add("report", _untrusted_note(r))
             if warning := _x11_only_warning(cmds, self.is_wayland):
                 reply.add("alert", warning)
+            if warning := _wakes_dgpu_warning(cmds):
+                reply.add("report", warning)
         p = Proposal(task, cmds, risk.level, r.explain, after=r.after, undo=undo)
         match gate(r.trust, risk.level, risk.confirm, bool(task.judged), asked_how=ASKS_HOW.search(task.query) is not None):
             case Gate.MANUAL:

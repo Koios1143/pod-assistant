@@ -962,3 +962,11 @@ async def test_comparing_two_things_is_not_a_status_lookup():
     from pod_assistant.brain import COMPARE
     assert COMPARE.search("zsh 跟 bash 差在哪") and COMPARE.search("vim 還是 neovim 比較好")
     assert not COMPARE.search("電池跟溫度狀況如何") and not COMPARE.search("我的 shell 是哪個")
+
+
+def test_commands_that_wake_the_dgpu_say_so():
+    """#308：tldr 的 nvidia-smi --query 會叫醒休眠中的獨顯，提案時沒提。"""
+    from pod_assistant import brain as b
+    from pod_assistant.executor import Argv
+    assert "叫醒" in b._wakes_dgpu_warning((Argv(("nvidia-smi", "--query")),))
+    assert b._wakes_dgpu_warning((Argv(("ls", "-la")),)) is None
