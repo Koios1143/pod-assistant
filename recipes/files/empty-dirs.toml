@@ -1,0 +1,56 @@
+schema  = 1
+id      = "files/empty-dirs"
+kind    = "command"
+title   = "找空資料夾"
+summary = "在家目錄（或指定的資料夾）找裡面什麼都沒有的資料夾，列出數量與最上層的幾個；不看隱藏資料夾與相依套件的目錄，不刪任何東西"
+tags    = ["files", "empty", "directory", "cleanup"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "找空資料夾",
+  "有哪些資料夾是空的",
+  "Downloads 裡有沒有空的資料夾",
+  "清理空的資料夾之前先列出來",
+  "find empty directories",
+]
+keywords = ["空", "資料夾", "目錄", "empty", "folder"]
+negative = ["找重複的檔案", "資源回收筒是空的嗎", "垃圾桶有多大"]
+
+[slots.dir]
+type     = "path"
+required = false
+from     = ["selection.file"]
+
+# 2026-12-08 #170：「找空資料夾」交給模型，只丟一條很長的瀏覽器快取路徑。
+# 隱藏資料夾裡大多是程式自己留的空目錄（快取、設定），不算。
+[run]
+argv = ["sh", "-c", '''
+root=${1:-$HOME}
+[ -d "$root" ] || { echo "「$root」不是資料夾。"; exit 0; }
+case "$root" in "$HOME"*) where="~${root#"$HOME"}";; *) where=$root;; esac
+list=$(find "$root" -mindepth 1 \( -path '*/.*' -o -name node_modules -o -name __pycache__ -o -name .venv -o -name venv -o -name target \) -prune -o -type d -empty -print 2>/dev/null | sort)
+n=$(printf '%s' "$list" | grep -c .)
+if [ "$n" -eq 0 ]; then echo "$where 裡沒有空資料夾（不算隱藏資料夾）。"; exit 0; fi
+echo "$where 裡有 $n 個空資料夾（不算隱藏資料夾），前 15 個："
+printf '%s\n' "$list" | head -15 | while IFS= read -r d; do
+  case "$d" in "$HOME"*) d="~${d#"$HOME"}";; esac
+  [ ${#d} -gt 70 ] && d="…$(printf '%s' "$d" | tail -c 69)"
+  echo "  $d"
+done
+''', "sh", { if = "dir", argv = ["{dir}"] }]
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+find 資料夾 -type d -empty：找裡面沒有任何檔案或子資料夾的目錄。只列出來、不刪：有些空資料夾是程式預先建好、之後會用的（例如 ~/Templates）。
+確定要刪的話，find 資料夾 -type d -empty -delete 會由內往外刪，刪前先看一次清單。"""
+alternatives = [
+  { tool = "find 資料夾 -type d -empty -delete", when = "看過清單、確定要全部刪掉" },
+]
+see_also = ["man:find(1)"]
