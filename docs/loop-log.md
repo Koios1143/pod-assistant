@@ -148,6 +148,16 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #241 「滑鼠速度調快一點」直接調一格（desktop/mouse-speed-step）
+
+- 情境（#240 看到；dry-run 測試 daemon，18:00–18:05）：滑鼠速度調快一點、滑鼠太慢了、觸控板慢一點、怎麼改滑鼠速度。
+- 問題：「滑鼠速度調快一點」走 desktop/mouse-speed（唯讀說明），只列出靈敏度 0、裝置名稱、暫時改的指令——使用者要的是調。
+- 做了什麼：`recipes/desktop/mouse-speed-step.toml`：enum way（快／慢）；讀 input:sensitivity，±0.2（夾在 -1～1），`hyprctl eval "hl.config({input = {sensitivity = …}})"`
+  （語法用目前的值 0 實際跑過一次，沒有改到使用者的滑鼠）；到頂了就說「已經是最快了」。和亮度、音量一樣 confirm never（暫時的，重新載入設定就恢復）。
+  問「怎麼改」「滑鼠太慢了」仍是原本的說明。
+- 驗證：pytest 1601 passed；eval route --judge 總代價 7；scratch ux 0（新增 f241-1、f241-2）。
+- 下一步：繼續挑情境。
+
 ### 2026-12-08 #240 「把這個網址存起來」記到連結清單（files/save-link）；句子裡的網址填得進 slot
 
 - 情境（dry-run 測試 daemon，17:56–18:05，寫進 routing.jsonl）：把網址存起來、滑鼠速度調快一點、把螢幕關掉、home 有多少 git repo、電池健康度、現在用哪個 shell。
