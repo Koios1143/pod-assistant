@@ -148,6 +148,15 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #219 問「誰做的、哪一年」讀了 Wiki 也要查網路（feat/who-asks-web）
+
+- 情境（dry-run 測試 daemon，16:21–16:30，寫進 routing.jsonl）：Hyprland 的作者是誰、Arch Linux 是誰開發的、Linux 是哪一年發布的、systemd 是誰寫的。
+- 問題（#218 看到）：「Hyprland 的作者是誰」讀了 Arch Wiki 的 Hyprland 頁（沒寫作者）就算找到了、不查網路，4B 編出 Lennart Poettering。
+- 做了什麼：`agent.ORIGIN_QUESTION`／`_needs_web`：問作者、誰開發／寫的、哪家公司、哪一年／什麼時候發布的，只要還沒成功查過網路，
+  最後一步前由程式用原句查一次（#213「讀到 Wiki 就不查網路」對這類問題不成立，Arch Wiki 幾乎不寫人和年份）。
+- 驗證：pytest 1589 passed；eval route --judge 總代價 7；scratch ux 0。四句都答對（Vaxry、Judd Vinet、1991、Lennart Poettering）。
+- 下一步：繼續挑真實情境。
+
 ### 2026-12-08 #218 網路搜尋被擋時改用備用引擎與維基百科（feat/search-fallback-engines）
 
 - 情境（dry-run 測試 daemon，16:17–16:40，寫進 routing.jsonl）：葬送的芙莉蓮第二季什麼時候播、今天有什麼新聞、Hyprland 的作者是誰、推薦一部動畫。

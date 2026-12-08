@@ -275,6 +275,18 @@ def _found_nothing(trace: Sequence["ToolCall"]) -> bool:
     return not any(c.ok and c.name in ("read_section", "tldr", "weather", *WEB_TOOLS) for c in trace)
 
 
+# 問人、出處、時間的事實（作者、誰開發的、哪家公司、什麼時候發布）：Arch Wiki 幾乎不寫，讀了 Wiki 也要查網路
+# （#218：「Hyprland 的作者是誰」讀了 Wiki 的 Hyprland 頁（沒寫作者）就不查網路，4B 編出 Lennart Poettering）
+ORIGIN_QUESTION = re.compile(r"是誰|誰(?:寫|做|開發|發明|創|設計|維護|開始)|作者|開發者|開發商|創辦人|創始人|發明人|哪(?:家|間|個)公司|"
+                             r"什麼時候(?:發布|推出|出的|上市|開始)|哪一年|幾年(?:發布|推出|出的)")
+
+
+def _needs_web(query: str, trace: Sequence["ToolCall"]) -> bool:
+    if _found_nothing(trace):
+        return True
+    return ORIGIN_QUESTION.search(query) is not None and not any(c.ok and c.name in WEB_TOOLS for c in trace)
+
+
 def _only_failed_web(trace: Sequence["ToolCall"]) -> bool:
     """查過網路，而且一次都沒成功。"""
     web = [c for c in trace if c.name in WEB_TOOLS]
@@ -689,7 +701,7 @@ class Agent:
         if (route == "knowledge" and _found_nothing(trace) and (top := TOP_WIKI_HIT.search(wiki_hits)) and _about(top, query)
                 and self.clock() - start < self.config.tools_deadline):
             msgs += await self._auto_call("read_section", {"page": top["page"].strip(), "section": _section_arg(top["section"])}, asked, trace)
-        if route == "knowledge" and self.web and _found_nothing(trace) and self.clock() - start < self.config.tools_deadline:
+        if route == "knowledge" and self.web and _needs_web(query, trace) and self.clock() - start < self.config.tools_deadline:
             msgs += await self._web_fallback(query, asked, trace)
         final = request_body(self.spec, query, context, references, ())
         msgs.append({"role": "user", "content": self.final + ("\n" + WEB_FAILED if _only_failed_web(trace) else "")})
