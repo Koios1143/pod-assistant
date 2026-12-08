@@ -334,13 +334,18 @@ CLOCK_CLAUSE = re.compile(r"(?:今天|現在|目前|時間)\s*(?:是|為)?\s*(?:
                           r"|沒有查到[^。]{0,20}資料|僅依[^。]{0,6}回應")
 
 
+# #301：「晚安」→「機器人沒夢，但會記得你說過的每句話。」——不對：Pod 只記得這次叫出以來的對話，Esc 就清掉（design.md §4.7）。
+# 這種子句和報時一樣拿掉，剩下的照用
+MEMORY_CLAIM = re.compile(r"記得(?:你|妳)?(?:說過|講過)|記住(?:你|妳)?(?:說|講)|(?:永遠|一直|都會?)記得|每句話都記|記下(?:你|妳)(?:說|講)")
+
+
 def without_chat_clock(advice: Advice) -> Advice:
     if advice.kind != "chat":
         return advice
     say = []
     for seg in advice.say:
         clauses = re.findall(r"[^，,。！!？?]+[，,。！!？?]?", seg.text)
-        kept = [c for c in clauses if not CLOCK_CLAUSE.search(c)]
+        kept = [c for c in clauses if not (CLOCK_CLAUSE.search(c) or MEMORY_CLAIM.search(c))]
         if kept and len(kept) < len(clauses) and kept[0] is not clauses[0]:
             kept[0] = re.sub(r"^\s*(?:但是?|不過|可是|然而)\s*", "", kept[0])  # 前面的子句拿掉了，轉折詞沒有對象（#200）
             # 「以確保有足夠時間抵達並安坐。」這種只剩目的、主句被拿掉的半句（#260）：整段不要
