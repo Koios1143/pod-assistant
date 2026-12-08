@@ -22,7 +22,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 
 from . import tools
 from .executor import Argv, Executor
-from .protocol import Chart, ImageFigure
+from .protocol import Chart, ImageFigure, WeatherFigure
 
 log = logging.getLogger(__name__)
 
@@ -52,6 +52,8 @@ class PluginTool(_Model):
     ground_pattern: str | None = None
     # figure：stdout 是 JSON {"text": 給模型讀的, "figure": protocol.Chart}；figure 不合格就只用 text
     figure: bool = False
+    # auto_value：句子裡沒有值、也沒有設定預設時用它，不問使用者（#311：天氣沒設定城市時用網路位置判斷）
+    auto_value: str | None = None
 
     @field_validator("ground_pattern")
     @classmethod
@@ -193,6 +195,8 @@ def grounded_value(t: PluginTool, plugin: Plugin, value: str, said: str) -> tupl
     default = plugin.settings.get(t.default_setting) if t.default_setting else None
     if isinstance(default, str) and default.strip():
         return default.strip(), f"（使用者沒有說{label(t)}，用設定的預設：{default.strip()}）\n"
+    if t.auto_value:
+        return t.auto_value, f"（使用者沒有說{label(t)}，也沒有設定預設：自動判斷）\n"
     return None, ""
 
 
@@ -217,7 +221,9 @@ def figure_result(t: PluginTool, stdout: str, note: str = "") -> tools.ToolResul
     raw = data.get("figure")
     if isinstance(raw, dict):
         try:
-            figure = ImageFigure.model_validate(raw) if raw.get("kind") in ("image", "video") else Chart.model_validate(raw)
+            kind = raw.get("kind")
+            figure = (ImageFigure.model_validate(raw) if kind in ("image", "video")
+                      else WeatherFigure.model_validate(raw) if kind == "weather" else Chart.model_validate(raw))
         except ValidationError as e:
             log.warning("plugin tool %s: figure ignored: %s", t.name, e)
     if isinstance(figure, ImageFigure) and not image_ok(figure.path):

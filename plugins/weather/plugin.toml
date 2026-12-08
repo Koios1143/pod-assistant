@@ -1,7 +1,7 @@
 schema  = 1
 name    = "weather"
 title   = "天氣"
-summary = "用 wttr.in 查一個地點現在的天氣與今天、明天、後天的預報（溫度、降雨機率）。只送出地點名稱；執行時 Pod 旁邊顯示連網的圖示"
+summary = "用 wttr.in 查一個地點現在的天氣與今天、明天、後天的預報（溫度、降雨機率），結果也開成天氣卡片。只送出地點名稱；沒說地點也沒設定預設城市時，不送地點、由 wttr.in 依網路位置判斷。執行時 Pod 旁邊顯示連網的圖示"
 capabilities = ["network"]
 
 [[tools]]
@@ -16,5 +16,7 @@ figure            = true
 # 地點要出現在使用者的句子裡；沒有時用 private_data/config.toml 的 [weather] city，也沒有就要模型問使用者（plugins.py 的 grounded）
 grounded          = true
 default_setting   = "city"
+# 沒說地點、也沒設定 city 時：用網路位置判斷（weather.py 的 @here；#311 使用者：「沒有設定 config 的話預設去抓目前的位置」）
+auto_value        = "@here"
 # 模型常把地點翻成英文（「東京天氣」填 Tokyo）：不在句子裡時從句首取地點（#115）；時間詞可以連著好幾個（#217：「新竹這週末」取成「新竹這」）
 ground_pattern    = '^(?:請問)?(?!今天|明天|後天|現在|這|那|外面|最近|今|明|你|我)(?P<value>[^\s，,。？?的]{2,8}?)(?:的)?\s*(?:今天|明天|後天|現在|這幾天|這週末|週末|這週|下週|今晚|明晚|晚上|早上|上午|下午|中午)*\s*(?:的)?\s*(?:天氣|氣溫|溫度|會不會下雨|會下雨|下雨嗎|要不要帶傘)'

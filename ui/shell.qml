@@ -324,8 +324,8 @@ Scope {
         let next = null;
         try { next = JSON.parse(content); } catch (e) { next = null; }
         // A picture and a chart want different card sizes: switching kinds starts from the default size again.
-        const kindOf = f => f.kind === "image" || f.kind === "video" ? "image" : "chart";
-        if (next && chartKind !== kindOf(next)) { chartKind = kindOf(next); chartPanel.tall = chartKind === "image" ? 400 : 320; chartPanel.reset(); }
+        const kindOf = f => f.kind === "image" || f.kind === "video" ? "image" : f.kind === "weather" ? "weather" : "chart";
+        if (next && chartKind !== kindOf(next)) { chartKind = kindOf(next); chartPanel.tall = chartKind === "image" ? 400 : chartKind === "weather" ? 300 : 320; chartPanel.reset(); }
         chart = next;
     }
 
@@ -371,7 +371,7 @@ Scope {
         onPanel: (id, kind, title, content, math) => {
             if (kind === "editor") root.openDraft(id, title, content);
             else if (kind === "document") root.openDocument(title, content, math);
-            else if (kind === "chart" || kind === "image" || kind === "video") root.openChart(content);
+            else if (kind === "chart" || kind === "image" || kind === "video" || kind === "weather") root.openChart(content);
         }
     }
 
@@ -663,8 +663,10 @@ Scope {
         id: chartPanel
         screen: win.screen
         visible: root.chart !== null && (root.mode === "active" || root.mode === "away")
-        title: root.chart ? ((root.chart.kind === "image" || root.chart.kind === "video") ? root.chart.caption : root.chart.title) : ""
-        chart: root.chart && root.chart.kind !== "image" && root.chart.kind !== "video" ? root.chart : null
+        title: root.chart ? ((root.chart.kind === "image" || root.chart.kind === "video") ? root.chart.caption
+            : root.chart.kind === "weather" ? root.chart.place + "　天氣" : root.chart.title) : ""
+        chart: root.chart && root.chart.kind !== "image" && root.chart.kind !== "video" && root.chart.kind !== "weather" ? root.chart : null
+        weather: root.chart && root.chart.kind === "weather" ? root.chart : null
         image: root.chart && (root.chart.kind === "image" || root.chart.kind === "video") ? root.chart : null
         takesKeys: false
         dock: root.boxRect
