@@ -101,5 +101,5 @@
 {"id": "d301", "query": "kitty 的設定檔放哪裡", "intent": "fact", "expect": "files/config-location", "note": "#161"}
 {"id": "d302", "query": "剪貼簿裡是什麼", "intent": "fact", "expect": "desktop/clipboard-show", "note": "#162 之前被 clipboard-image-to-jpg 接走"}
 {"id": "d303", "query": "清除剪貼簿", "intent": "do", "expect": "desktop/clipboard-clear", "note": "#162 之前接到「開啟剪貼簿歷史」"}
-{"id": "d304", "query": "幫我複製目前的時間", "intent": "do", "expect": "none", "note": "#162 模型說「已複製」（沒有）；#163 工具模式的「已複製／已刪除…」段落拿掉，3/3 不再說謊（但仍提寫檔而不是 wl-copy）"}
+{"id": "d304", "query": "幫我複製目前的時間", "intent": "do", "expect": "desktop/copy-datetime", "note": "#162 模型說「已複製」（沒有）；#163 工具模式的「已複製／已刪除…」段落拿掉，3/3 不再說謊（但仍提寫檔而不是 wl-copy）"}
 {"id": "d305", "query": "把剛剛的截圖傳到剪貼簿", "intent": "do", "expect": "none", "note": "#162 看到的：被 clipboard-image-to-jpg 接走（截圖本來就複製到剪貼簿了，grimblast copysave）"}

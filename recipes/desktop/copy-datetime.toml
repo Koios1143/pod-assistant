@@ -1,0 +1,41 @@
+schema  = 1
+id      = "desktop/copy-datetime"
+kind    = "command"
+title   = "把現在的日期時間複製到剪貼簿"
+summary = "把現在的日期與時間（2026-12-08 12:20）複製到剪貼簿，可以直接貼上"
+tags    = ["desktop", "clipboard", "date"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "幫我複製目前的時間",
+  "把今天日期複製起來",
+  "複製現在時間",
+  "copy the current date",
+]
+keywords = ["複製", "時間", "日期", "剪貼簿"]
+negative = ["現在幾點", "今天幾號", "剪貼簿裡是什麼"]
+
+[requires]
+cmd = ["wl-copy", "date"]
+pkg = ["wl-clipboard", "coreutils"]
+
+# 2026-12-08 #164：模型提「echo 時間 > /tmp/current_time.txt」並說已複製（#163 擋掉了假的「已複製」）
+[run]
+shell = '''t=$(date '+%Y-%m-%d %H:%M'); printf '%s' "$t" | wl-copy && echo "複製好了：$t"'''
+
+[risk]
+level   = "write"
+confirm = "never"   # 只改剪貼簿
+
+[explain]
+concept = """
+date 的格式字串決定輸出：%Y-%m-%d 是 2026-12-08，%H:%M 是 24 小時制的時分；要檔名用的可以寫 date +%Y%m%d_%H%M%S。
+wl-copy 把標準輸入放進 Wayland 的剪貼簿。"""
+alternatives = [
+  { tool = "date +%Y%m%d_%H%M%S | wl-copy", when = "要當檔名用的格式" },
+]
+see_also = ["man:date(1)", "man:wl-copy(1)"]
