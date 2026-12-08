@@ -25,7 +25,7 @@ from . import facts as machine
 from . import localize, overlay, wiki
 from .conversation import estimate_tokens
 from .executor import Argv, Command, Executor, Result
-from .fallback import CopyOnly, Ready, Warned, program_names, vet
+from .fallback import CopyOnly, Ready, Warned, destructive, program_names, vet
 from .recipe import RecipeBase
 from .sandbox import NOTE as SANDBOX_NOTE, Sandbox, explains
 
@@ -304,6 +304,14 @@ async def _search_packages(box: Toolbox, raw: str, asked: Asked) -> ToolResult:
 NOT_ALLOWED = "不允許：run_readonly 只執行唯讀的查詢指令"
 
 
+def _trial_note(command: str) -> str:
+    """#152：會刪改東西的指令在唯讀沙箱裡只是試跑（使用者決定的方向：試跑 → 確認後在沙箱外執行）。模型把試跑的失敗
+    （「Read-only file system」）當成答案說「無法刪除」，所以明說：這台的東西沒被動到，真的執行時會怎樣。"""
+    reason = destructive(command)
+    return (f"（注意：這是在唯讀沙箱裡試跑，這台的檔案沒有被動到；上面的錯誤是沙箱擋的，不是這個指令本身的問題。"
+            f"真的執行時：{reason}。回答時照這個說，不要說成「無法刪除」）") if reason else ""
+
+
 async def _run_readonly(box: Toolbox, command: str, asked: Asked) -> ToolResult:
     command = command[:COMMAND_CHARS]
     match vet(command, box.executor.has_command, asked.said, asked.context, home=box.home, cwd=box.home):
@@ -322,7 +330,7 @@ async def _run_readonly(box: Toolbox, command: str, asked: Asked) -> ToolResult:
             )
         case Warned(command=cmd) if box.sandbox is not None:
             result = await box._run_sandboxed(cmd)
-            note = "\n".join(n for n in (SANDBOX_NOTE if explains(result.stderr) else "", box.sandbox.hidden_note(command)) if n)
+            note = "\n".join(n for n in (SANDBOX_NOTE if explains(result.stderr) else "", box.sandbox.hidden_note(command), _trial_note(command)) if n)
         case Warned(warnings=warnings):
             return ToolResult(f"{NOT_ALLOWED}（{warnings[0]}）。要做的事請用 propose 提給使用者確認。", False)
         case CopyOnly(reason=reason):

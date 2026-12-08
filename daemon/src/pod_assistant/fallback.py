@@ -1368,6 +1368,20 @@ def vet(
     return Warned(a.command, a.warnings)
 
 
+def destructive(text: str) -> str | None:
+    """一行指令裡第一個會刪除或覆寫資料的程式的說明（_destructive）；沒有或無法解析是 None（#152）。"""
+    try:
+        lexer = shlex.shlex(text, posix=True, punctuation_chars=True)
+        lexer.whitespace_split = True
+        tokens = list(lexer)
+    except ValueError:
+        return None
+    for p in (_program(s) for s in _segments(tokens, text)):
+        if p is not None and (reason := _destructive(p.name, p.args)) is not None:
+            return reason
+    return None
+
+
 def program_names(text: str) -> list[str]:
     """一行指令會執行的程式名稱，包括 sh -c、xargs 這類代為執行的；無法解析時是空的。"""
     try:

@@ -78,4 +78,4 @@
 {"id": "d278", "query": "我之前怎麼設定 tailscale 的", "intent": "fact", "expect": "shell-history-search", "note": "#148 模型提 tailscale up；#150 curated"}
 {"id": "d279", "query": "上次用過的 ffmpeg 指令", "intent": "fact", "expect": "shell-history-search", "note": "#150（也是例句）"}
 {"id": "d280", "query": "這個指令什麼意思", "intent": "howto", "expect": "explain-command", "note": "#151 問指令 → tldr＋man 用到的選項 → 本地模型整理"}
-{"id": "d281", "query": "find . -name '*.pyc' -delete", "intent": "howto", "expect": "none", "note": "#151 看到的：單獨貼一行指令時交給工具模式，模型在唯讀沙箱裡真的跑了 find -delete（沙箱擋住、沒刪），回答變成「無法刪除…唯讀檔案系統」"}
+{"id": "d281", "query": "find . -name '*.pyc' -delete", "intent": "howto", "expect": "none", "note": "#151 模型在唯讀沙箱試跑 find -delete、說成「無法刪除」；#152 試跑結果附註後 2/2 說清楚是沙箱擋的、真的執行會刪"}

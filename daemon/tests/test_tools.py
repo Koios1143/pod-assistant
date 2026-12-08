@@ -317,3 +317,13 @@ async def test_a_hidden_directory_is_reported_as_hidden_not_empty(tmp_path):
     assert "~/.ssh 在沙箱裡被換成空的" in r.text and "id_ed25519" not in r.text
     r = await call(box(tmp_path, ex, sandbox=Sandbox(FAKE_BWRAP, tmp_path)), "run_readonly", command="ls -la ~/Pictures")
     assert "沙箱裡被換成空的" not in r.text
+
+
+@pytest.mark.parametrize("command", ["find . -name '*.pyc' -delete", "rm -rf build"])
+async def test_a_destructive_trial_in_the_sandbox_says_nothing_was_changed(tmp_path, command):
+    # #152：模型把唯讀沙箱裡試跑的失敗說成「無法刪除…唯讀檔案系統」
+    ex = FakeExecutor()
+    r = await call(box(tmp_path, ex, sandbox=Sandbox(FAKE_BWRAP, tmp_path)), "run_readonly", command=command)
+    assert ex.calls and "試跑" in r.text and "沒有被動到" in r.text
+    r = await call(box(tmp_path, ex, sandbox=Sandbox(FAKE_BWRAP, tmp_path)), "run_readonly", command="lscpu | grep -i model")
+    assert "試跑" not in r.text
