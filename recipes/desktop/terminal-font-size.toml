@@ -1,0 +1,40 @@
+schema  = 1
+id      = "desktop/terminal-font-size"
+kind    = "command"
+title   = "終端機（kitty）的字大小"
+summary = "看 kitty 現在設定的字型大小，說明怎麼馬上放大縮小（快捷鍵）和怎麼改預設（kitty.conf）"
+tags    = ["kitty", "terminal", "font"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+# 2026-12-08 #238：「怎麼讓 kitty 字大一點」模型提案 echo 'font_size = 14' >> kitty.conf——設定檔裡已經有 font_size 12，會多一行重複的；也沒提快捷鍵
+[match]
+examples = ["怎麼讓 kitty 字大一點", "終端機的字太小了", "kitty 字型大小怎麼調", "terminal 字放大", "make the kitty font bigger"]
+keywords = ["kitty", "終端機", "字", "字型", "font_size"]
+
+[requires]
+cmd = ["kitty"]
+pkg = ["kitty"]
+
+[run]
+argv = ["sh", "-c", '''
+conf="${XDG_CONFIG_HOME:-$HOME/.config}/kitty/kitty.conf"
+size=$(sed -n 's/^[[:space:]]*font_size[[:space:]]\{1,\}\([0-9.]\{1,\}\).*/\1/p' "$conf" 2>/dev/null | tail -1)
+echo "現在的設定：${size:-沒有寫（kitty 預設 11）} pt（${conf#"$HOME"/}）"
+echo "馬上放大縮小（只影響開著的視窗）：Ctrl+Shift+= 放大、Ctrl+Shift+- 縮小、Ctrl+Shift+Backspace 回到設定的大小。"
+echo "要以後都大一點：把 kitty.conf 裡的 font_size ${size:-11} 改成想要的數字（例如 14），存檔後在 kitty 按 Ctrl+Shift+F5 重新載入設定。"
+'''] 
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+kitty 的設定檔是 ~/.config/kitty/kitty.conf，一行一個設定；font_size 是字型大小（pt）。同一個設定寫兩次時以最後一行為準，所以改原本那行比在檔尾再加一行清楚。
+Ctrl+Shift+F5 讓開著的 kitty 重新讀設定檔；Ctrl+Shift+= / - 只是暫時調整這個視窗。"""
+alternatives = [
+  { tool = "kitty @ set-font-size 14", when = "用指令調開著的視窗（要在 kitty.conf 開 allow_remote_control）" },
+]
+see_also = ["man:kitty.conf(5)"]

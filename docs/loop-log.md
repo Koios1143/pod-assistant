@@ -148,6 +148,15 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #239 kitty 的字大小：快捷鍵＋改原本那行（desktop/terminal-font-size）
+
+- 情境（#238 看到）：「怎麼讓 kitty 字大一點」模型提案 `echo 'font_size = 14' >> kitty.conf`——kitty.conf 已經有 `font_size 12`，會多一行（最後一行為準，之後改原本那行反而沒用）；
+  也沒提 Ctrl+Shift+= 就能馬上放大。
+- 做了什麼：`recipes/desktop/terminal-font-size.toml`（唯讀）：讀 kitty.conf 現在的 font_size（12 pt），
+  說馬上放大縮小的快捷鍵（Ctrl+Shift+= / - / Backspace）與改預設的方法（改原本那行，Ctrl+Shift+F5 重新載入）。不替使用者改設定檔。
+- 驗證：pytest 1600 passed；eval route --judge 總代價 7；scratch ux 0（新增 f239-1、f239-2）。
+- 下一步：繼續挑情境。
+
 ### 2026-12-08 #238 「我今天要做什麼」照實說沒有行事曆，列 Pod 的提醒（reminders.wants_agenda）
 
 - 情境（dry-run 測試 daemon，17:49–17:55，寫進 routing.jsonl）：早安、我今天要做什麼、把網址存起來、kitty 字大一點、筆電型號、GPU 型號。
