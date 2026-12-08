@@ -15,6 +15,7 @@ import asyncio
 import glob
 import json
 import re
+import shlex
 import shutil
 from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
@@ -312,8 +313,69 @@ def _trial_note(command: str) -> str:
             f"真的執行時：{reason}。回答時照這個說，不要說成「無法刪除」）") if reason else ""
 
 
+# 「唯讀指令 | grep 某某」（#206）：模型很常這樣寫，但管線不在白名單上，整串進沙箱；hyprctl、nmcli 這類在沙箱裡連不到服務，結果是錯的。
+# 只有一個管線、右邊是常見旗標的 grep 時拆開：左邊照常 vet（Ready 就在沙箱外跑），grep 由 Pod 自己過濾
+_GREP_FLAGS = set("ivEFwcn")
+
+
+def split_grep(command: str) -> tuple[str, list[str], str] | None:
+    """回傳（左邊的指令, grep 的旗標, 樣式）；不是這個形狀就 None。"""
+    try:
+        lex = shlex.shlex(command, posix=True, punctuation_chars="|&;<>()`$")
+        lex.whitespace_split = True
+        tokens = list(lex)
+    except ValueError:
+        return None
+    if tokens.count("|") != 1 or any(t in ("||", "&&", ";", "&", ">", "<", ">>", "`", "$", "(", ")") for t in tokens):
+        return None
+    i = tokens.index("|")
+    right = tokens[i + 1:]
+    if not right or right[0] != "grep" or i == 0:
+        return None
+    flags: list[str] = []
+    pattern: str | None = None
+    for t in right[1:]:
+        if t.startswith("-") and pattern is None and len(t) > 1 and set(t[1:]) <= _GREP_FLAGS:
+            flags.extend(t[1:])
+        elif pattern is None:
+            pattern = t
+        else:
+            return None  # 檔名之類的多餘參數
+    if pattern is None:
+        return None
+    left = command[: command.index("|")].strip()
+    return left, flags, pattern
+
+
+def apply_grep(text: str, flags: Sequence[str], pattern: str) -> str:
+    regex = re.escape(pattern) if "F" in flags else (pattern if "E" in flags else pattern.replace("\\|", "|").replace("\\(", "(").replace("\\)", ")"))
+    if "w" in flags:
+        regex = rf"\b(?:{regex})\b"
+    try:
+        rx = re.compile(regex, re.IGNORECASE if "i" in flags else 0)
+    except re.error:
+        rx = re.compile(re.escape(pattern), re.IGNORECASE if "i" in flags else 0)
+    lines = [(n, line) for n, line in enumerate(text.splitlines(), 1) if bool(rx.search(line)) != ("v" in flags)]
+    if "c" in flags:
+        return str(len(lines))
+    return "\n".join(f"{n}:{line}" if "n" in flags else line for n, line in lines)
+
+
 async def _run_readonly(box: Toolbox, command: str, asked: Asked) -> ToolResult:
     command = command[:COMMAND_CHARS]
+    if (piped := split_grep(command)) is not None:
+        left, flags, pattern = piped
+        match vet(left, box.executor.has_command, asked.said, asked.context, home=box.home, cwd=box.home):
+            case Ready(command=argv) if argv.args[0] not in AUTONOMOUS_EXCLUDED:
+                result = await box._run(argv.args)
+                if result.timed_out:
+                    return ToolResult(f"超過 {box.timeout:g} 秒，已中止。", False)
+                if not result.ok:
+                    return ToolResult("\n".join(p for p in (f"exit {result.exit}", result.stdout.strip(), "stderr：" + result.stderr.strip()[-500:]) if p), False)
+                out = apply_grep(result.stdout, flags, pattern)
+                return ToolResult(out or f"（{left} 的輸出裡沒有符合「{pattern}」的行）", True)
+            case _:
+                pass
     match vet(command, box.executor.has_command, asked.said, asked.context, home=box.home, cwd=box.home):
         case Ready(command=argv) if argv.args[0] in AUTONOMOUS_EXCLUDED:
             return ToolResult(f"{NOT_ALLOWED}；{AUTONOMOUS_EXCLUDED[argv.args[0]]}。需要的話用 propose 提給使用者。", False)

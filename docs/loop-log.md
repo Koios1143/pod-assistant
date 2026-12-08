@@ -148,6 +148,15 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #206 「唯讀指令 | grep」在沙箱外跑（feat/readonly-grep-pipe）
+
+- 情境（15:20 測試 daemon）：#202 的「滑鼠游標不見了」——模型的 `hyprctl clients | grep …`、`hyprctl devices | grep -E 'mouse|input'` 是管線，不在白名單，
+  整串進沙箱（或被 SANDBOX_BLIND 擋掉），沙箱裡連不到 Hyprland，模型就說「hyprctl 受限於唯讀沙箱」。
+- 做了什麼：`tools.split_grep`／`apply_grep`：只有一個管線、右邊是 grep（旗標限 -i -v -E -F -w -c -n、一個樣式、沒有檔名）時拆開：左邊照常 vet，Ready（白名單上的唯讀用法）
+  就在沙箱外跑，grep 由 Pod 用 Python 過濾（基本 grep 的 `\|` 換成 `|`）；左邊不是 Ready 時照舊（沙箱或拒絕）。兩個以上的管線、`&&`、轉址都不拆。
+  兩個測試原本寫的是「ss -tlnp | grep 8080」「df -h | grep home」「hyprctl clients | grep firefox」要被拒絕：改成用拆不開的版本測拒絕，另外測這三個現在在外面跑。
+- 驗證：pytest 1569 過；eval 代價 7；ux 回歸 0；dry-run：兩次的 `hyprctl devices | grep …` 都成功（之前失敗），模型回「游標可見、硬體游標已啟用」。
+
 ### 2026-12-08 #205 Pod 自己是哪個模型（feat/pod-about-model）
 
 - 使用者 2026-12-08 回報：問 Pod「是哪個 model backbone」，它說自己不是 LLM，或反問「你是在問哪種深度學習模型」。同 #195：Pod 自己的事，本機模型不可能知道。
