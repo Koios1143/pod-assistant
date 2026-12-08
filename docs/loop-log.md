@@ -143,6 +143,15 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #194 格式名稱不是檔名（feat/format-is-not-a-file）
+
+- 情境（14:31–14:32 測試 daemon；怎麼做）：「tar.gz 怎麼解壓縮」判斷選了 navi 的 extract-a-tar-using-gzip，把 targz_file 填成「tar.gz」，提案 `tar xzf tar.gz`；
+  「怎麼把多張圖合成一個 pdf」被 pdf-merge（合併 PDF）接走；裁影片、md5、rsync 由模型解說，正常。
+- 做了什麼：`slots.accept`：檔案、路徑類的 slot（path，或名稱含 file／archive／image／input／output）值只是格式名稱（tar.gz、zip、pdf…）就丟掉；
+  問作法又缺值時照 #122 交給模型解說。
+- 驗證：pytest 1550 過；eval 代價 7；ux 回歸 0；dry-run：模型解說 `tar xzf file.tar.gz` 與 -C。
+- 下一步：圖片合成 PDF（magick 有裝）。
+
 ### 2026-12-08 #193 shell 分清楚終端機的與登入的；測試用的 hyprctl 讀得到真的狀態（feat/shell-info）
 
 - 情境（14:27–14:29 測試 daemon；查狀態、做事）：「有幾個視窗開著」「滑鼠速度調快一點」執行失敗、「外接螢幕的解析度」模型說查不到——
