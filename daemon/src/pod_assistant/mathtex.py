@@ -20,7 +20,8 @@ log = logging.getLogger("pod.mathtex")
 DIR = Path(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}") / "pod-assistant" / "math"
 INK = "#ece6da"  # ui/Theme.qml 的 selInk：對話框的深色底上看得清楚
 # $$…$$ 與 \[…\]：單獨一行；$…$ 與 \(…\)：行內。行內的 $ 不能貼著空白（「$5 和 $10」是錢，不是公式），也不能只有數字
-FORMULA = re.compile(r"\$\$(?P<d1>[^$]+?)\$\$|\\\[(?P<d2>.+?)\\\]|\\\((?P<i1>.+?)\\\)|(?<![\w$])\$(?P<i2>[^\s$](?:[^$\n]*[^\s$])?)\$(?![\w$])", re.S)
+FORMULA = re.compile(r"\$\$(?P<d1>[^$]+?)\$\$|\\\[(?P<d2>.+?)\\\]|\\\((?P<i1>.+?)\\\)|(?<![\w$])\$(?P<i2>[^\s$](?:[^$\n]*[^\s$])?)\$(?![\w$])|(?<![\w$])\$ (?P<sp>[^$\n]+?) ?\$(?![\w$])", re.S)
+_TEXISH = re.compile(r"[\\^_{}=]")
 _ONLY_NUMBER = re.compile(r"[\d.,\s]+")
 _lock = threading.Lock()  # matplotlib 不是 thread-safe
 
@@ -30,6 +31,11 @@ def formulas(text: str) -> list[tuple[str, str, bool]]:
     out = []
     for m in FORMULA.finditer(text):
         tex = m["d1"] or m["d2"] or m["i1"] or m["i2"]
+        # 模型常寫成「$ D_{KL} $」（#284，貼著空白）：有空白時要有 TeX 的符號才算，「$5 和 $10」仍然不算
+        if m["i2"] is None and m["sp"] is not None:
+            tex = m["sp"]
+            if not _TEXISH.search(tex):
+                continue
         if tex and not _ONLY_NUMBER.fullmatch(tex):
             out.append((m[0], tex.strip(), bool(m["d1"] or m["d2"])))
     return out

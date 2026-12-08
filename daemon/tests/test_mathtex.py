@@ -34,3 +34,10 @@ def test_unrenderable_tex_stays_as_text(tmp_path, monkeypatch):
 
 def test_the_model_is_told_it_may_write_latex():
     assert "LaTeX" in fb.ANSWER_FORMAT and "$$" in fb.ANSWER_FORMAT
+
+
+def test_formulas_with_spaces_inside_the_dollars_still_count():
+    """#284：模型寫「$ D_{\\text{KL}}(P \\parallel Q) $」，貼著空白就沒排版；錢仍然不算。"""
+    found = mathtex.formulas(r"定義為 $ D_{KL}(P \parallel Q) = \sum_i P(i) $，當 $ P = Q $ 時")
+    assert [tex for _, tex, _ in found] == [r"D_{KL}(P \parallel Q) = \sum_i P(i)", "P = Q"]
+    assert mathtex.formulas("午餐 $ 120 和 $ 80") == []
