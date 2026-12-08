@@ -178,6 +178,19 @@ async def test_a_grounded_value_must_come_from_the_user_or_the_config(tmp_path):
     assert default.ok and "設定的預設：新竹" in default.text and ex.calls[-1] == ["python3", "新竹"]
 
 
+@pytest.mark.asyncio
+async def test_without_a_setting_an_auto_value_stands_in(tmp_path):
+    """#311：沒有說地點、也沒有設定 city 時，天氣改用網路位置（auto_value），不再追問。"""
+    root, private = tmp_path / "repo", tmp_path / "private"
+    write(root / "plugins", "wx", text=WEATHER.format(name="wx") + 'auto_value = "@here"\n')
+    ex = FakeExecutor({"python3": "晴\n"})
+    box = toolbox(tmp_path, ex, plugins.plugin_tools(plugins.enabled(root, private)))
+    r = await box.call("weather_x", json.dumps({"place": "台北"}), tools.Asked("明天天氣如何", {}))
+    assert r.ok and "自動判斷" in r.text and ex.calls == [["python3", "@here"]]
+    said = await box.call("weather_x", json.dumps({"place": "台北"}), tools.Asked("臺北明天會下雨嗎", {}))
+    assert said.ok and ex.calls[-1] == ["python3", "台北"]
+
+
 def test_years_the_user_did_not_say_leave_the_search():
     q = lambda args: json.loads(args)["query"]
     assert q(agent.without_unsaid_years("web_search", '{"query": "latest stable Linux kernel version 2025"}', "最新 kernel")) == "latest stable Linux kernel version"
@@ -381,6 +394,23 @@ def test_this_month_starts_on_the_first():
     stock = _load(lint.find_repo_root() / "plugins" / "tw-stock" / "stock.py")
     assert stock.period_days("鴻海這個月") == max(5, dt.date.today().day - 1)
     assert stock.period_days("本月的走勢") == max(5, dt.date.today().day - 1)
+
+
+def test_a_weather_figure_becomes_a_weather_card():
+    t = plugins.PluginTool(name="weather", description="d", param="place", param_description="p", argv=["x"], figure=True)
+    day = {"label": "今天", "date": "12/8（二）", "icon": "rain", "desc": "陣雨", "min": 22, "max": 28, "rain": 70}
+    fig = {"kind": "weather", "place": "目前位置", "note": "依網路位置判斷", "source": "wttr.in",
+           "now": {"icon": "rain", "desc": "毛毛細雨", "temp": 23, "feels": 27, "humidity": 95, "rain": 70}, "days": [day]}
+    r = plugins.figure_result(t, json.dumps({"text": "t", "figure": fig}, ensure_ascii=False))
+    assert r.ok and r.figure.kind == "weather" and r.figure.now.temp == 23 and r.figure.days[0].icon == "rain"
+    r = plugins.figure_result(t, json.dumps({"text": "t", "figure": dict(fig, now=dict(fig["now"], icon="tornado"))}))
+    assert r.ok and r.figure is None
+
+
+def test_weather_plugin_maps_codes_to_icons():
+    wx = _load(lint.find_repo_root() / "plugins" / "weather" / "weather.py")
+    assert wx.icon({"weatherCode": "113"}) == "sun" and wx.icon({"weatherCode": "389"}) == "thunder"
+    assert wx.icon({"weatherCode": "999"}) == "cloud"
 
 
 def test_a_figure_tool_can_hand_pod_its_own_sentences():

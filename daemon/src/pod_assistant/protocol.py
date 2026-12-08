@@ -126,13 +126,43 @@ class ImageFigure(_Message):
     source: str = Field(default="", max_length=300)
 
 
+class WeatherNow(_Message):
+    icon: Literal["sun", "partly", "cloud", "fog", "rain", "heavy", "thunder", "snow"]
+    desc: str = Field(max_length=30)
+    temp: int
+    feels: int
+    humidity: int
+    rain: int = 0       # 今天的最高降雨機率（%）
+
+
+class WeatherDay(_Message):
+    label: str = Field(max_length=10)     # 今天、明天、後天
+    date: str = Field(max_length=12)      # 12/9（二）
+    icon: Literal["sun", "partly", "cloud", "fog", "rain", "heavy", "thunder", "snow"]
+    desc: str = Field(max_length=30)
+    min: int
+    max: int
+    rain: int
+
+
+class WeatherFigure(_Message):
+    """天氣卡片（kind weather，#311）：現在的天氣與三天預報，UI 用圖示排版。"""
+
+    kind: Literal["weather"] = "weather"
+    place: str = Field(max_length=40)
+    note: str = Field(default="", max_length=60)   # 例如「依網路位置判斷」
+    now: WeatherNow
+    days: list[WeatherDay] = Field(max_length=3)
+    source: str = Field(default="wttr.in", max_length=40)
+
+
 class Panel(_Message):
     """開一個浮動面板（design.md §4.8）。kind editor：content 是可以修改的純文字，使用者送出 panel_submit 或 panel_cancel。
     kind document：唯讀的純文字（長的解說），使用者看完關掉，不回任何訊息。kind chart：content 是 Chart 的 JSON，UI 畫成折線圖，不回訊息。kind image：content 是 ImageFigure 的 JSON。"""
 
     type: Literal["panel"] = "panel"
     id: str
-    kind: Literal["editor", "document", "chart", "image", "video"]
+    kind: Literal["editor", "document", "chart", "image", "video", "weather"]
     title: str
     content: str
     # document：內容裡的 LaTeX 式子，原文 → PNG（同 Segment.math，#282）

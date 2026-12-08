@@ -26,6 +26,30 @@ DESC_ZH = {"patchy rain nearby": "附近有零星降雨", "patchy rain possible"
            "patchy light rain with thunder": "零星雷陣雨", "moderate or heavy rain with thunder": "雷雨"}
 
 
+HERE = "@here"
+# wttr.in（WWO）的天氣代碼 → 卡片的圖示（#311）
+_CODES = {"sun": {113}, "partly": {116}, "cloud": {119, 122}, "fog": {143, 248, 260},
+          "rain": {176, 263, 266, 293, 296, 353, 185, 281, 284, 311, 314},
+          "heavy": {299, 302, 305, 308, 356, 359},
+          "thunder": {200, 386, 389, 392, 395},
+          "snow": {179, 182, 227, 230, 317, 320, 323, 326, 329, 332, 335, 338, 350, 362, 365, 368, 371, 374, 377}}
+
+
+def icon(block: dict) -> str:
+    code = int(block.get("weatherCode", 0) or 0)
+    return next((k for k, codes in _CODES.items() if code in codes), "cloud")
+
+
+def day_figure(w: dict, labels: dict) -> dict:
+    day = dt.date.fromisoformat(w["date"])
+    hours = {h["time"]: h for h in w["hourly"]}
+    # 白天的代表：中午那一格；沒有就取降雨機率最高的
+    mid = hours.get("1200") or max(w["hourly"], key=lambda h: int(h["chanceofrain"]))
+    return {"label": labels.get(day, f"{day.month}/{day.day}"), "date": f"{day.month}/{day.day}（{WEEKDAYS[day.weekday()]}）",
+            "icon": icon(mid), "desc": desc(mid), "min": int(w["mintempC"]), "max": int(w["maxtempC"]),
+            "rain": max(int(h["chanceofrain"]) for h in w["hourly"])}
+
+
 def desc(block: dict) -> str:
     zh = block.get("lang_zh-tw") or block.get("lang_zh") or []
     text = (zh[0]["value"] if zh else block["weatherDesc"][0]["value"]).strip()
@@ -37,7 +61,9 @@ def main(argv: list[str]) -> int:
         print("用法：weather.py 地點", file=sys.stderr)
         return 2
     place = argv[1].strip()
-    url = "https://wttr.in/" + urllib.parse.quote(place) + "?format=j1&lang=zh-tw"
+    # 「@here」：沒說地點、也沒設定預設城市（#311）。wttr.in 不帶地點時依連線的 IP 判斷位置（和平常查天氣送出的一樣，只是不帶地名）
+    here = place == HERE
+    url = "https://wttr.in/" + ("" if here else urllib.parse.quote(place)) + "?format=j1&lang=zh-tw"
     try:
         with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA}), timeout=12) as r:
             data = json.loads(r.read())
@@ -46,10 +72,17 @@ def main(argv: list[str]) -> int:
         return 4
     area = data.get("nearest_area", [{}])[0]
     name = "、".join(x for x in (area.get("areaName", [{}])[0].get("value"), area.get("country", [{}])[0].get("value")) if x)
+    found = ""
+    if here:
+        # wttr.in 只給英文的小地名（舊式拼音，每次可能不同），對不到可靠的中文：主名稱寫「目前位置」，原文放附註
+        found = area.get("areaName", [{}])[0].get("value") or ""
+        place = ZH_CITY.get(found.strip().lower(), "目前位置")
     today = dt.date.today()
     labels = {today: "今天", today + dt.timedelta(1): "明天", today + dt.timedelta(2): "後天"}
     c = data["current_condition"][0]
-    out = [f"地點：{place}（wttr.in 對到的是 {name or '不明'}；對錯了的話請使用者說清楚）",
+    out = [f"地點：{place}（wttr.in 對到的是 {name or '不明'}；"
+           + ("使用者沒說地點、也沒設定預設城市，這是依網路位置判斷的，用 VPN 時可能不準；" if here else "")
+           + "對錯了的話請使用者說清楚）",
            f"現在：{desc(c)}，{c['temp_C']}°C（體感 {c['FeelsLikeC']}°C），濕度 {c['humidity']}%"]
     for w in data.get("weather", [])[:3]:
         day = dt.date.fromisoformat(w["date"])
@@ -65,13 +98,20 @@ def main(argv: list[str]) -> int:
     # 只問「今天天氣」這類時，Pod 直接說這兩句（#277：模型改寫要 4–5 秒）；問明天、週末、要不要帶傘時 agent 不用它，照舊交給模型
     shown = ZH_CITY.get(place.strip().lower(), place)
     gap = " " if shown[-1:].isascii() else ""  # 對照表沒有的英文地名：「Lisbon 現在」
-    say = [f"{shown}{gap}現在{desc(c)}，{c['temp_C']}°C（體感 {c['FeelsLikeC']}°C）。"]
+    say = [f"{shown}{gap}現在{desc(c)}，{c['temp_C']}°C（體感 {c['FeelsLikeC']}°C）" + ("——依網路位置判斷。" if here else "。")]
     if days:
         t = days[0]
         rain = max(int(h["chanceofrain"]) for h in t["hourly"])
         tip = "，出門帶把傘" if rain >= 50 else ""
         say.append(f"今天 {t['mintempC']}–{t['maxtempC']}°C，降雨機率最高 {rain}%{tip}。")
-    print(json.dumps({"text": "\n".join(out), "say": say}, ensure_ascii=False))
+    figure = {
+        "kind": "weather", "place": shown, "note": (f"依網路位置判斷：{found} 附近" if found else "依網路位置判斷") if here else "",
+        "source": "wttr.in",
+        "now": {"icon": icon(c), "desc": desc(c), "temp": int(c["temp_C"]), "feels": int(c["FeelsLikeC"]),
+                "humidity": int(c["humidity"]), "rain": max((int(h["chanceofrain"]) for h in days[0]["hourly"]), default=0) if days else 0},
+        "days": [day_figure(w, labels) for w in days],
+    }
+    print(json.dumps({"text": "\n".join(out), "say": say, "figure": figure}, ensure_ascii=False))
     return 0
 
 
