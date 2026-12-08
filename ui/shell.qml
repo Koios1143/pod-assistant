@@ -265,7 +265,18 @@ Scope {
     property string docBody: ""
     property bool docOpen: false
     function openDocument(title, content) {
-        docTitle = title; docBody = esc(content); docOpen = true;
+        docTitle = title; docBody = documentHtml(content); docOpen = true;
+    }
+    // Paragraphs of a long ▸ 解說 (#230): a command (「完整指令：…」) and indented blocks in the mono face, so a shell script reads as one;
+    // the label before the command muted like the box's header line.
+    function documentHtml(content) {
+        return content.split("\n\n").map(p => {
+            const m = p.match(/^(完整指令|指令)：([\s\S]*)$/);
+            if (m) return '<p><span style="font-size:13px; letter-spacing:2px; color:' + Theme.accent + '">' + m[1] + '</span><br>'
+                + '<span style="font-family:' + Theme.mono + '; font-size:14px; color:' + Theme.selInk + '">' + esc(m[2]) + "</span></p>";
+            if (/\n {2,}/.test(p)) return '<p><span style="font-family:' + Theme.mono + '; font-size:14px">' + esc(p) + "</span></p>";
+            return "<p>" + esc(p) + "</p>";
+        }).join("");
     }
     function closeDocument() { docOpen = false; takeKeyboard(); }
 
