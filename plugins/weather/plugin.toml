@@ -11,6 +11,8 @@ param             = "place"
 param_description = "地點，照使用者說的寫（例如 台北、新竹、Tokyo）。使用者沒說地點就照樣呼叫，寫「未指定」"
 argv              = ["python3", "-I", "{plugin}/weather.py", "{place}"]
 timeout           = 15
+# stdout 是 JSON（text＋say）；沒有圖表（plugins.figure_result）
+figure            = true
 # 地點要出現在使用者的句子裡；沒有時用 private_data/config.toml 的 [weather] city，也沒有就要模型問使用者（plugins.py 的 grounded）
 grounded          = true
 default_setting   = "city"
