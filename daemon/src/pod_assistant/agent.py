@@ -281,7 +281,7 @@ _THIS_MACHINE = re.compile(r"我的|這台|桌面|桌布|螢幕|視窗|檔案|�
 
 
 # 說明短片（explain-clips，#268）：要動畫，或問範本裡的概念怎麼運作。範本的說明是寫好的，Pod 直接說，模型不改寫
-CLIP_TOPIC = re.compile(r"sin|cos|正弦|餘弦|三角函數|單位圓|泡泡排序|氣泡排序|bubble ?sort|排序演算法|二分搜尋|二元搜尋|binary ?search|二分法", re.IGNORECASE)
+CLIP_TOPIC = re.compile(r"sin|cos|正弦|餘弦|三角函數|單位圓|泡泡排序|氣泡排序|bubble ?sort|排序演算法|二分搜尋|二元搜尋|binary ?search|二分法|三次握手|三向交握|tcp ?handshake|git.{0,8}(?:分支|branch|merge|合併)", re.IGNORECASE)
 CLIP_ASK = re.compile(r"動畫|短片|影片|演示|示範|圖解|原理|怎麼運作|怎麼跑|如何運作|運作方式|怎麼做到")
 
 

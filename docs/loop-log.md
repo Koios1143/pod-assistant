@@ -148,6 +148,12 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #270 說明短片多兩個範本：TCP 三次握手、git 分支與合併
+
+- scenes.py 加 TcpHandshake（時序圖：SYN → SYN-ACK → ACK）、GitBranch（main／feature 兩條線與 merge commit）；clip.py 的 TEMPLATES 與 agent.CLIP_TOPIC 跟著加。各約 3 秒算完。
+- 驗證：最後一格截圖（scratchpad manim/tcp.png、git.png）；pytest；eval 7；ux 0。
+- 下一步：使用者實際用的時候看 routing.jsonl 有沒有該畫圖卻沒畫的句子。
+
 ### 2026-12-08 #269 回答裡的大陸用語（分發版、包管理倉、無法訪問）
 
 - 來源：#267 的 read_webpage 摘要「Linux 分發版」「包管理倉」、404 時「目前無法訪問」。s2twp 不換這些。
