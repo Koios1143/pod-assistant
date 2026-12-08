@@ -179,3 +179,10 @@ def test_remember_something_for_a_day_sets_a_reminder_at_a_guessed_hour():
     assert r.parse("明天晚上提醒我倒垃圾", now).when.hour == 20
     assert not r.parse("十分鐘後提醒我喝水", now).guessed
     assert r.parse("記一下這個連結", now) is None  # 沒有日子：不是提醒（files/save-link）
+
+
+def test_week_agenda_questions_list_pods_reminders():
+    """#278：「這週有什麼行程」交給模型 5.2 秒，說沒有行事曆；Pod 自己的提醒才是它看得到的。"""
+    for q in ("這週有什麼行程", "下禮拜有什麼事", "週末要做什麼"):
+        assert rm.wants_agenda(q), q
+    assert not rm.wants_agenda("這週天氣")
