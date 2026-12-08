@@ -148,6 +148,14 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #212 外接裝置的兩個小錯（feat/dmesg-hint）
+
+- 情境（15:45 測試 daemon；USB、隨身碟、印表機、外接螢幕）：大多正常（沒接隨身碟照實說、USB 清單、CUPS）。
+  `files/disks` 沒接時建議「看 dmesg」——這台 `kernel.dmesg_restrict=1`，一般使用者執行 dmesg 是 Operation not permitted；
+  「外接螢幕怎麼調成上下排列」→ hdmi-extend-display 只說「拖到旁邊」。
+- 做了什麼：disks 改成「用 journalctl -k -n 20 看核心剛剛有沒有偵測到」（實測讀得到）；hdmi-extend-display 補「要上下排就拖到上面或下面」。
+- 驗證：pytest 1574 過；eval 代價 7；ux 回歸 0。
+
 ### 2026-12-08 #211 最新的是編號最大的那一代（feat/latest-from-results）
 
 - 情境（15:42 測試 daemon）：「nvidia 最新的顯卡是哪張」查了網路（SearXNG 第一筆：「RTX 50 系列、RTX 40 系列等」），模型卻答「最新的仍為 RTX 40 系列」——照自己記得的。

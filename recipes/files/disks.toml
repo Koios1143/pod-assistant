@@ -41,7 +41,7 @@ if usb:
             mounts = [m for m in (p.get("mountpoints") or []) if m]
             print("  %s %s %s：%s" % (p["name"], size(p["size"]), p.get("label") or p.get("fstype") or "", "掛在 " + mounts[0] if mounts else "還沒掛載——udisksctl mount -b /dev/" + p["name"]))
 else:
-    print("沒有接 USB 隨身碟或外接硬碟（插了還是沒有的話，換個孔或看 dmesg）。")
+    print("沒有接 USB 隨身碟或外接硬碟（插了還是沒有的話，換個孔，或用 journalctl -k -n 20 看核心剛剛有沒有偵測到）。")
 for d in devs:
     if d["type"] != "disk" or d["name"].startswith(("zram", "loop")):
         continue

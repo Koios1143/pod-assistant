@@ -31,7 +31,7 @@ pkg = ["nwg-displays"]
 
 [answer]
 say = [
-  { tag = "report", text = "外接螢幕請用延伸模式：開 nwg-displays，把 HDMI 的螢幕拖到筆電螢幕旁邊、不要勾 Mirror，按 Apply。" },
+  { tag = "report", text = "外接螢幕請用延伸模式：開 nwg-displays，把 HDMI 的螢幕拖到筆電螢幕旁邊（要上下排就拖到上面或下面）、不要勾 Mirror，按 Apply。" },
   { tag = "alert",  text = "鏡像（mirror）在內顯接筆電螢幕、獨顯接 HDMI 的筆電上常常閃爍；畫面一直閃時就是這個原因，改成延伸。" },
 ]
 
