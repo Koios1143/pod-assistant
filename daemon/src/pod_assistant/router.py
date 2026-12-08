@@ -42,7 +42,7 @@ class Thresholds:
     c_margin: float = 0.1
     c_min: float = 0.8
     agree_boost: float = 0.05
-    fused_t_min: float = 28.5
+    fused_t_min: float = 27.0  # 2026-12-08 #204：28.5 → 27（✋ 17，使用者授權自行調整）。r006 一直貼著 28.5，加 recipe 就掉下去；#32 量過 27–30 代價相同
     rescue: Rescue = "off"
     rescue_c_floor: float = 0.0
     rrf_k: int = 60
