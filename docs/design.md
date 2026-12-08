@@ -530,6 +530,16 @@ active 或 away 時按 **Ctrl+L**（或 `qs -p ui ipc call pod log`）開關一�
   `[explain-clips] manim` 可改位置，沒裝時照實說並給安裝指令。720p30，2–3 秒算完，mp4 在圖片目錄，卡片裡靜音循環、點一下暫停。
 - 觸發：範本的主題＋（動畫／短片／原理／怎麼運作…）。新範本：在 scenes.py 加 Scene、clip.py 的 TEMPLATES 加一列（regex、名稱、說明）。
 
+### LaTeX 數學式（2026-12-08 #281）
+
+- 使用者：「希望可以有 LaTeX 顯示支援，也提示模型可以使用 LaTeX」。
+- 模型的提示（`fallback.ANSWER_FORMAT`）：數學式用 LaTeX，行內 `$…$`、重要的式子單獨一段 `$$…$$`；指令、檔名、錢不要包 `$`。
+- daemon（`mathtex.py`）在送出 say 之前找出式子（`$…$`、`$$…$$`、`\(…\)`、`\[…\]`；「$120 和 $80」這種錢、只有數字的不算），
+  用 matplotlib 的 mathtext 畫成透明底 PNG（不需要裝 TeX；字型用 IBM Plex Sans TC，`\text{中文}` 可以；顏色是 Theme.selInk），
+  放在 `$XDG_RUNTIME_DIR/pod-assistant/math`，在 `Segment.math` 標出「原文 → 圖檔」。畫不出來的（`\begin{…}` 環境等）照原文顯示。
+- UI：對話框與對話紀錄把原文換成圖片；行內的和文字同一行，`$$` 的單獨一行。打字機效果打到式子結尾才換成圖片，之前照原文一個字一個字出來。
+- matplotlib 加在 daemon 的 uv 專案裡（不是系統套件）。
+
 ### 先做哪些
 
 1. 對話紀錄（P4）＋ 文件面板：同一個浮動視窗元件，先證明「浮動、不全螢幕、可以切換焦點」在 Hyprland 上可行（2026-12-07 都做了：文件面板 #52——▸ 解說 超過 360 字時開在文件面板，對話框只說一句）

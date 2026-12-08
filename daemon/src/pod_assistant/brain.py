@@ -21,7 +21,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal
 
-from . import actions, agent, bunker, calc, embed, facts, feedback, followup, index, learn, lint, localize, plugins, reminders, rules, tools, wiki
+from . import actions, agent, bunker, calc, embed, facts, feedback, followup, index, learn, lint, localize, mathtex, plugins, reminders, rules, tools, wiki
 from . import conversation as conv
 from . import facts as machine_facts
 from . import fallback as fb
@@ -809,6 +809,8 @@ class RouterBrain:
                 rf.mark_seen(self.private)
         for panel in reply.panels:
             await self._send(panel)
+        if reply.segments and any("$" in s.text or "\\(" in s.text or "\\[" in s.text for s in reply.segments):
+            reply.segments = await asyncio.to_thread(lambda: [mathtex.annotate(s) for s in reply.segments])
         if reply.segments:
             mood = "alert" if any(s.tag == "alert" for s in reply.segments) else "report"
             await self._send(State(pod=mood))
