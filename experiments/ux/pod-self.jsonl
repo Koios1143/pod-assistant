@@ -1,0 +1,3 @@
+{"query": "目前 private data 的結構是怎樣的呢", "expect": "pod/private-data：資料夾、大小、用途（使用者 2026-12-08 18:46 實際問過）"}
+{"query": "private_data 佔多少空間", "expect": "pod/private-data"}
+{"query": "我的個人資料夾在哪", "expect": "不是 private_data（NoMatch 或家目錄）"}
