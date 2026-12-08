@@ -143,6 +143,15 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #162 剪貼簿（feat/clipboard-show）
+
+**情境**（dry-run 12:15–12:25）：找 report 的 pdf、找 hw3、照片放哪、截圖幾張、清除剪貼簿、剪貼簿裡是什麼、複製目前時間、把截圖傳到剪貼簿。
+「剪貼簿裡是什麼」「把剛剛的截圖傳到剪貼簿」都被 clipboard-image-to-jpg（demo 的轉檔）接走；「清除剪貼簿」接到 hyprland 的「開啟剪貼簿歷史」。
+**做了什麼**：curated read `desktop/clipboard-show`（wl-paste --list-types；文字給前 300 字、圖片給格式與大小；內容只在對話框）、
+curated `desktop/clipboard-clear`（`wl-copy --clear`，write、confirm never；提醒剪貼簿歷史要另外刪）。
+**驗證**：`index build` 後 eval 7（r038、r060 照舊）、情境回歸 0、pytest 全過（含 demo 路由測試）；dry-run 兩句正確，「轉成 jpg」「開剪貼簿歷史」照舊。
+**看到但沒做**：「幫我複製目前的時間」模型說「已複製」（沒有）並提案寫檔；「把剛剛的截圖傳到剪貼簿」——截圖的快捷鍵本來就 copysave，應該說明而不是轉 jpg。
+
 ### 2026-12-08 #161 某個程式的設定檔在哪（feat/config-location）
 
 **情境**：#160 的「我的 nvim 設定檔在哪」模型 5 秒說 ~/.config/nvim 不存在（對）——但 nvim 根本沒裝、vim 有裝而且有 ~/.vimrc，它都沒說。

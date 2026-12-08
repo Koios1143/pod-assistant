@@ -1,0 +1,40 @@
+schema  = 1
+id      = "desktop/clipboard-show"
+kind    = "command"
+title   = "剪貼簿裡現在是什麼"
+summary = "看剪貼簿現在放的是文字還是圖片：文字顯示前 300 字，圖片顯示格式與大小（只讀，不改剪貼簿）"
+tags    = ["desktop", "clipboard"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "剪貼簿裡是什麼",
+  "我剛剛複製了什麼",
+  "剪貼簿現在有東西嗎",
+  "what is in my clipboard",
+]
+keywords = ["剪貼簿", "複製了什麼", "clipboard", "wl-paste"]
+negative = ["把剪貼簿的圖片轉成 jpg", "把剪貼簿的圖片存成檔案", "清除剪貼簿"]
+
+[requires]
+cmd = ["wl-paste"]
+pkg = ["wl-clipboard"]
+
+# 2026-12-08 #162：「剪貼簿裡是什麼」被 clipboard-image-to-jpg（demo 的轉檔）接走。內容只顯示在對話框，不給模型
+[run]
+shell = '''types=$(wl-paste --list-types 2>/dev/null); if [ -z "$types" ]; then echo "剪貼簿是空的。"; exit 0; fi; img=$(printf '%s\n' "$types" | grep -m1 '^image/'); if [ -n "$img" ]; then n=$(wl-paste --type "$img" 2>/dev/null | wc -c); echo "剪貼簿裡是一張圖片（$img，$((n / 1024)) KB）。要存成檔案或轉成 JPG，跟 Pod 說就好。"; exit 0; fi; t=$(wl-paste --no-newline 2>/dev/null); n=$(printf '%s' "$t" | wc -m); echo "剪貼簿裡是文字（$n 個字）："; printf '%s\n' "$t" | head -c 300 | sed 's/^/  /'; [ "$n" -gt 300 ] && echo "  …（後面還有）"; true'''
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+Wayland 的剪貼簿由「正在提供內容的程式」持有，wl-paste 向它要資料；--list-types 看它能給哪些格式（text/plain、image/png…）。
+複製來源的程式關掉後，剪貼簿可能就空了——除非有剪貼簿管理員（這台的 nier-clipboard，Super + Shift + V 看歷史）。"""
+alternatives = [
+  { tool = "wl-paste --list-types", when = "看剪貼簿有哪些格式" },
+]
+see_also = ["man:wl-paste(1)"]

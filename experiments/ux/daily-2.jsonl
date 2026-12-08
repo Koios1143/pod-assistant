@@ -99,3 +99,7 @@
 {"id": "d299", "query": "幾個套件是我自己裝的", "intent": "fact", "expect": "system/pacman-summary", "note": "#160 之前接到 pacman-recent"}
 {"id": "d300", "query": "我的 nvim 設定檔在哪", "intent": "fact", "expect": "files/config-location", "note": "#160 模型沒說 nvim 沒裝、vim 有 ~/.vimrc；#161 curated"}
 {"id": "d301", "query": "kitty 的設定檔放哪裡", "intent": "fact", "expect": "files/config-location", "note": "#161"}
+{"id": "d302", "query": "剪貼簿裡是什麼", "intent": "fact", "expect": "desktop/clipboard-show", "note": "#162 之前被 clipboard-image-to-jpg 接走"}
+{"id": "d303", "query": "清除剪貼簿", "intent": "do", "expect": "desktop/clipboard-clear", "note": "#162 之前接到「開啟剪貼簿歷史」"}
+{"id": "d304", "query": "幫我複製目前的時間", "intent": "do", "expect": "none", "note": "#162 看到的：模型說「已複製」（沒有），提案寫檔到 /tmp"}
+{"id": "d305", "query": "把剛剛的截圖傳到剪貼簿", "intent": "do", "expect": "none", "note": "#162 看到的：被 clipboard-image-to-jpg 接走（截圖本來就複製到剪貼簿了，grimblast copysave）"}
