@@ -9,6 +9,8 @@ import operator
 import re
 from fractions import Fraction
 
+from .slots import cjk_int
+
 WORDS = (("乘以", "*"), ("乘", "*"), ("除以", "/"), ("除", "/"), ("加上", "+"), ("加", "+"), ("減去", "-"), ("減掉", "-"), ("減", "-"),
          ("的平方", "**2"), ("的立方", "**3"), ("次方", "**"), ("×", "*"), ("x", "*"), ("X", "*"), ("÷", "/"), ("＋", "+"), ("－", "-"),
          ("（", "("), ("）", ")"), ("^", "**"), ("的", ""))
@@ -94,3 +96,40 @@ def convert(text: str) -> str | None:
         out = n * 9 / 5 + 32 if src == "C" else (n - 32) * 5 / 9
         return f"{'攝氏' if src == 'C' else '華氏'} {m['n']} 度 ≈ {'華氏' if dst == 'F' else '攝氏'} {_round(out)} 度"
     return None
+
+
+# ── 百分比與打折（#136 看到的：「幫我算 15% 的小費，帳單 820 元」交給模型 6.9 秒、還提 bc 指令）─────────
+
+PERCENT = re.compile(r"(?:百分之\s*(?P<cjk>[零〇一二兩三四五六七八九十百]+)|(?P<p>\d+(?:\.\d+)?)\s*[%％趴])")
+NUMBER = re.compile(r"(?<![\d.])\d+(?:\.\d+)?(?![\d.]*\s*[%％趴])")
+EXTRA = ("小費", "服務費")
+DISCOUNT = re.compile(r"^(?:幫我算)?\s*(?P<n>\d+(?:\.\d+)?)\s*(?:元|塊)?\s*(?:的話)?\s*打\s*(?P<d>[一二三四五六七八九]{1,2}|\d{1,2})\s*折\s*(?:是|後|之後)?\s*(?:多少|幾)?\s*(?:錢|元)?\s*[？?]?$")
+_ONE_DIGIT = dict(zip("一二三四五六七八九", "123456789"))
+
+
+def percent(text: str) -> str | None:
+    """「820 的 15%」「15% 的小費，帳單 820 元」「1200 打八折」。只在句子裡剛好一個百分比、一個其他數字時回答。"""
+    t = text.strip()
+    if (m := DISCOUNT.match(t)) is not None:
+        d = "".join(_ONE_DIGIT.get(c, c) for c in m["d"])
+        rate = Fraction(int(d), 10 if len(d) == 1 else 100)
+        n = Fraction(m["n"])
+        sep = " " if m["d"].isdigit() else ""
+        return f"{_show(n)} 打{sep}{m['d']}{sep}折 = {_show(n * rate)}（省 {_show(n - n * rate)}）"
+    ps = PERCENT.findall(t)
+    if len(ps) != 1:
+        return None
+    cjk, p = ps[0]
+    whole = cjk_int(cjk) if cjk else Fraction(p)
+    if whole is None:
+        return None
+    rate = Fraction(whole) / 100
+    nums = NUMBER.findall(PERCENT.sub(" ", t))
+    if len(nums) != 1 or not re.search(r"的|小費|服務費|稅|折扣|多少|是", t):
+        return None
+    n = Fraction(nums[0])
+    part = n * rate
+    shown = f"{_show(rate * 100)}%"
+    if any(w in t for w in EXTRA):
+        return f"{_show(n)} 的 {shown} = {_show(part)}，加起來 {_show(n + part)}"
+    return f"{_show(n)} 的 {shown} = {_show(part)}"

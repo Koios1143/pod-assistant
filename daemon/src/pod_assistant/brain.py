@@ -559,7 +559,7 @@ class RouterBrain:
               or reminders.days_until(q.text, datetime.now())) is not None:
             reply.add("report", answer)  # 規則層：現在幾點、今天幾號（#66）
             nxt, kind = Idle(), "answer"
-        elif (result := calc.answer(q.text) or calc.convert(q.text)) is not None:
+        elif (result := calc.answer(q.text) or calc.convert(q.text) or calc.percent(q.text)) is not None:
             reply.add("report", result)  # 規則層：簡單的算術與單位換算（calc.py，#98、#99）
             nxt, kind = Idle(), "answer"
         elif (rem := reminders.parse(q.text, at := datetime.now())) is not None:
