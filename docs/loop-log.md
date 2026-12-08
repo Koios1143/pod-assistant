@@ -143,6 +143,17 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #172 slot 值不算「句子裡沒對上的詞」（feat/slot-word-not-unrelated）
+
+- 情境（13:01 測試 daemon；另外 #171 合併後 12:59 對真的 daemon 問了一句唯讀的「python 裝在哪」，寫進 routing.jsonl）：
+  「把 git 使用者名稱改成 pod」判斷選了 navi 的 set-global-git-user-name、name=pod，卻被 `unrelated_word` 擋下（「pod」不在這份 recipe 裡），
+  落到模型：提案正確但說「已無法直接修改」。
+- 做了什麼：`judge.unrelated_word` 不檢查模型抽成 slot 值的詞（使用者給的資料本來就不會出現在 recipe 裡）；「rust 最新版本」→ rkhunter 的保護不變（沒有 slot 值）。
+  imported 的寫入 recipe 照舊一律確認。
+- 驗證：pytest 1505 過；eval 代價 7；ux 回歸 0（100 句）；dry-run：改名、改 email 都 Direct、提案 `git config --global user.name pod`。
+- 下一步：「rust 最新版本是多少」網路回答說 1.100.1「於 2026 年 12 月 24 日發布」：日期在今天之後，模型從搜尋結果湊出來的；
+  可以檢查回答裡的日期是否晚於今天（有就拿掉那句或標示不確定）。
+
 ### 2026-12-08 #171 daemon 自己的 venv 不再出現在 PATH 上；python 版本、git 身分（feat/where-installed-git-identity）
 
 - 情境（12:55–12:57 測試 daemon）：「python 裝在哪」查網路、回「通常透過官方套件倉庫安裝」；「python 是什麼版本」模型說這台裝的是 3.12（實際 3.14.8）；
