@@ -218,7 +218,8 @@ def cmd_eval_route(args: argparse.Namespace) -> int:
     entries = report.entries
     if args.judge:
         return _eval_route_judge(args, root, entries, recipes, idx, known, th, semantic, accept, modes[0])
-    baseline = route_eval.evaluate(entries, route_eval.rank_all(entries, idx, th), known, th, "fts", accept=accept)
+    by_id = {r.id: r for r in recipes}
+    baseline = route_eval.evaluate(entries, route_eval.rank_all(entries, idx, th, recipes=by_id), known, th, "fts", accept=accept)
     for mode in modes:
         chosen = th
         if args.grid:
@@ -226,7 +227,7 @@ def cmd_eval_route(args: argparse.Namespace) -> int:
             print()
             print("\n".join(route_eval.render_grid(points)))
             chosen = points[0].th
-        recalls = route_eval.rank_all(entries, idx, chosen, None if mode == "fts" else semantic)
+        recalls = route_eval.rank_all(entries, idx, chosen, None if mode == "fts" else semantic, recipes=by_id)
         rows = route_eval.evaluate(entries, recalls, known, chosen, mode, accept=accept, use_rules=args.rules)
         print()
         print("\n".join(route_eval.render(rows, chosen, verbose=not args.quiet, mode=mode)))
@@ -251,7 +252,7 @@ def _eval_route_judge(args, root, entries, recipes, idx, known, th, semantic, ac
     fresh_ms: list[float] = []
     cache = Path(args.judge_cache) if args.judge_cache else lint.private_data_dir(root) / "index" / "judge-cache.json"
     j = _judge_for_eval(cache, args.judge_url, fresh_ms)
-    recalls = route_eval.rank_all(entries, idx, th, None if mode == "fts" else semantic)
+    recalls = route_eval.rank_all(entries, idx, th, None if mode == "fts" else semantic, recipes={r.id: r for r in recipes})
     verdicts: dict[str, route_eval.Judged] = {}
     for e, rc in zip(entries, recalls, strict=True):
         pool = [by_id[i] for i in route_eval.pool_for(mode, rc, th)]
