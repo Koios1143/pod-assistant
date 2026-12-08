@@ -266,6 +266,14 @@ def _numbers_in(words: Sequence[str]) -> set[int]:
     return found
 
 
+# 「tar.gz 怎麼解壓縮」→ 判斷把 targz_file 填成「tar.gz」（#194）：只是格式名稱、沒有主檔名的值不是檔名
+_FORMAT_ONLY = re.compile(r"\.?(?:tar\.(?:gz|xz|bz2|zst)|tgz|zip|7z|rar|gz|xz|pdf|png|jpe?g|gif|webp|svg|mp4|mkv|webm|mov|mp3|flac|wav|ogg|docx?|pptx?|xlsx?|odt|txt|md|csv|json|iso|deb|rpm|appimage)", re.IGNORECASE)
+
+
+def _names_a_file(name: str, slot: Slot) -> bool:
+    return isinstance(slot, PathSlot) or any(w in name.lower() for w in ("file", "archive", "path", "image", "input", "output"))
+
+
 def accept(slots: Mapping[str, Slot], raw: Mapping[str, Scalar], base: Path, words: Sequence[str]) -> tuple[Values, dict[str, str]]:
     """小模型抽出的值是不可信的輸入。回傳（採用的值, 丟掉的 slot → 原因）。
 
@@ -278,6 +286,9 @@ def accept(slots: Mapping[str, Slot], raw: Mapping[str, Scalar], base: Path, wor
         if slot is None:
             continue
         text = str(value).lower() if isinstance(value, bool) else str(value)
+        if _names_a_file(name, slot) and _FORMAT_ONLY.fullmatch(text.strip()):
+            dropped[name] = "這是格式名稱，不是檔名"
+            continue
         if _free_text(slot) and not (text.strip() and any(text.strip() in w for w in words)):
             dropped[name] = "句子與情境裡找不到這個值"
             continue

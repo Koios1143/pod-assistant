@@ -170,3 +170,5 @@
 {"id": "d370", "query": "我心情不好", "intent": "chat", "expect": "none", "note": "#191 之前：「Pod 沒有查到當前的系統狀態或情緒資料，僅依語句回應。」"}
 {"id": "d371", "query": "這台用的是什麼 shell", "intent": "fact", "expect": "system/shell-info", "note": "#193 之前模型只跑 which bash 就答 zsh（碰巧對：kitty 設 zsh、登入 shell 是 bash）"}
 {"id": "d372", "query": "外接螢幕的解析度是多少", "intent": "fact", "expect": "none", "note": "#193：hyprctl monitors 正常；沒接外接螢幕時照實說"}
+{"id": "d373", "query": "tar.gz 怎麼解壓縮", "intent": "howto", "expect": "none", "note": "#194 之前提案 `tar xzf tar.gz`（格式名稱當檔名）；之後模型解說 xzf"}
+{"id": "d374", "query": "怎麼把多張圖合成一個 pdf", "intent": "howto", "expect": "none", "note": "#194：被 pdf-merge（合併 PDF）接走，問的是圖片轉 PDF"}

@@ -170,3 +170,14 @@ def test_a_required_enum_value_the_sentence_never_mentions_is_dropped(tmp_path):
     assert ok == {} and set(dropped) == {"kind", "to"}
     ok, _ = accept(slots, {"kind": "pdf", "to": "文件"}, tmp_path, ["把 pdf 搬到文件"])
     assert ok == {"kind": "pdf", "to": "文件"}
+
+
+def test_a_bare_format_name_is_not_a_file_name(tmp_path):
+    """2026-12-08 #194：「tar.gz 怎麼解壓縮」→ 判斷把 targz_file 填成「tar.gz」，提案 `tar xzf tar.gz`。"""
+    from pod_assistant.slots import accept
+    slots = {"targz_file": StringSlot(type="string"), "input": PathSlot(type="path")}
+    ok, dropped = accept(slots, {"targz_file": "tar.gz", "input": ".zip"}, tmp_path, ["tar.gz 怎麼解壓縮 .zip"])
+    assert ok == {} and set(dropped) == {"targz_file", "input"}
+    (tmp_path / "backup.tar.gz").write_text("")
+    ok, _ = accept(slots, {"targz_file": "backup.tar.gz"}, tmp_path, ["解壓縮 backup.tar.gz"])
+    assert ok == {"targz_file": "backup.tar.gz"}
