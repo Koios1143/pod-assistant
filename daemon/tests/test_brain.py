@@ -920,3 +920,10 @@ async def test_an_answer_that_restates_the_request_is_not_appended_again():
     from pod_assistant.brain import _restates
     assert _restates("台北天氣今天天氣", "今天天氣")
     assert not _restates("台北", "明天天氣如何") and not _restates("新竹", "今天天氣")
+
+
+async def test_a_problem_statement_only_picks_a_diagnosis():
+    """2026-12-08 #202：「滑鼠游標不見了」判斷挑了 mouse-speed、「螢幕一直閃」挑了 hdmi-extend-display。"""
+    from pod_assistant.brain import PROBLEM
+    assert PROBLEM.search("滑鼠游標不見了") and PROBLEM.search("螢幕一直閃") and PROBLEM.search("喇叭沒有聲音")
+    assert not PROBLEM.search("游標太小了") and not PROBLEM.search("螢幕亮度調低")

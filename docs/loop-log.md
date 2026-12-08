@@ -148,6 +148,16 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #202 說的是故障時，只挑診斷類的（feat/problem-needs-diagnosis）
+
+- 情境（15:03–15:05 測試 daemon）：#201 的「滑鼠游標不見了」階段一 Clarify [cursor-size, mouse-speed, window-drag]，判斷挑了 mouse-speed（回靈敏度）；
+  「螢幕一直閃」Clarify [hdmi-extend-display, screen-off, brightness-up]，挑了 hdmi-extend-display（回外接螢幕設定）。候選裡沒有找原因的，判斷挑了「看起來相關」的。
+- 做了什麼：`brain.PROBLEM`（不見、一直閃／斷、閃爍、沒反應、卡住、當機、壞了、沒聲音、連不上、打不開…）：階段一 Clarify 時，判斷只從 tags 或 id 有 diagnose 的候選挑；
+  一個都沒有就交給 fallback（工具模式自己查）。階段一 Direct 不動。這段在 brain，`eval route` 不經過，用 dry-run 驗。
+- 驗證：pytest 1565 過；eval 代價 7；ux 回歸 0；dry-run：游標不見、螢幕一直閃 → 工具模式（後者查到 PSR 設定）；喇叭沒聲音 → audio-output-diagnose、
+  藍牙耳機連不上 → bluetooth-diagnose；「游標太小了」照舊 cursor-size。
+- 下一步：「滑鼠游標不見了」模型說「hyprctl 受限於唯讀沙箱」——看它跑了哪個 hyprctl 用法、該不該放進白名單；「wifi 一直斷線」的診斷。
+
 ### 2026-12-08 #201 等值的時候說了新的事（feat/slot-escape-new-request）
 
 - 情境（14:59–15:02 測試 daemon；出問題了）：「wifi 一直斷線」→ wifi-diagnose 問「是哪一個 WiFi？」，下一句「螢幕一直閃」被當成 SSID，回「掃描結果中沒有『螢幕一直閃』」。
