@@ -109,6 +109,8 @@ class Chart(_Message):
     series: list[ChartSeries] = Field(min_length=1, max_length=3)
     source: str = Field(default="", max_length=80)
     digits: int = Field(default=2, ge=0, le=6)
+    # trend：x 是日期，標出最新值與期間漲跌；function：x 是數值，標出式子與 x 軸（plot plugin）
+    style: Literal["trend", "function"] = "trend"
 
 
 class Panel(_Message):

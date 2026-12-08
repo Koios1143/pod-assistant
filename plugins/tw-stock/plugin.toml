@@ -1,0 +1,14 @@
+schema  = 1
+name    = "tw-stock"
+title   = "台股"
+summary = "用證交所（TWSE）的公開資料查上市股票、ETF 的每日收盤價與一段期間的走勢，畫成圖表。只送出股票代號與月份；執行時 Pod 旁邊顯示連網的圖示"
+capabilities = ["network"]
+
+[[tools]]
+name              = "tw_stock"
+description       = "查台灣上市股票或 ETF（例如 0050、2330 台積電）最近的收盤價與走勢（預設一個月），Pod 會畫成圖表。問股價、某支股票的走勢時用這個，不要用 web_search。"
+param             = "request"
+param_description = "照使用者說的寫股票代號或名稱與期間，例如「0050 這一週」「台積電 三個月」"
+argv              = ["python3", "-I", "{plugin}/stock.py", "{request}"]
+timeout           = 25
+figure            = true

@@ -503,6 +503,13 @@ active 或 away 時按 **Ctrl+L**（或 `qs -p ui ipc call pod log`）開關一�
 - 第一個用到的是匯率（`plugins/exchange-rate`）：問匯率時程式先查（像天氣，`agent._first_tool`），台銀牌告會擋自動抓取，
   所以用 fawazahmed0/currency-api 的市場參考中價，回答與圖表都標出來源與「不是銀行買賣價」。
 
+### 股價與函數圖（2026-12-08 #265）
+
+- `plugins/tw-stock`：證交所 STOCK_DAY（一次一個月）＋ openapi STOCK_DAY_ALL（名稱 → 代號），只有上市；回答不預測、不給投資建議。
+- `plugins/plot`：本機算 y = f(x)，式子用 ast 檢查（只有數字、x、四則與次方、常見單參數函數、pi、e），不經 eval 的任意程式；
+  `Chart.style = "function"`：標題是式子、畫 x、y 軸、不填面積，漸近線（tan）的跳躍不連線。text 附零點、最大最小值，模型只說形狀的重點。
+- 兩者都由程式先呼叫（`asks_stock`、`asks_plot`）；名稱沒有「股價」時只認常見的大型股名稱加期間（模型對「台積電最近三個月」會去 web_search）。
+
 ### 先做哪些
 
 1. 對話紀錄（P4）＋ 文件面板：同一個浮動視窗元件，先證明「浮動、不全螢幕、可以切換焦點」在 Hyprland 上可行（2026-12-07 都做了：文件面板 #52——▸ 解說 超過 360 字時開在文件面板，對話框只說一句）

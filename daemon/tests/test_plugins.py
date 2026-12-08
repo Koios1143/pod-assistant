@@ -300,3 +300,39 @@ def test_exchange_rate_plugin_reads_currencies_and_periods():
     assert fx.currencies("日幣匯率走勢") == ["jpy"]
     assert fx.currencies("台幣換美金") == ["twd", "usd"]
     assert fx.period_days("日幣匯率") == 30 and fx.period_days("最近三個月") == 90 and fx.period_days("半年") == 182
+
+
+def _load(path):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(path.stem, path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_plot_plugin_reads_formulas_and_refuses_anything_but_math():
+    plot = _load(lint.find_repo_root() / "plugins" / "plot" / "plot.py")
+    assert plot.expression("一個 sin 函數的形狀會長什麼樣子呢") == "sin(x)"
+    assert plot.expression("y = x^2 - 2x 的圖形") == "x^2 - 2x"
+    assert plot.expression("e^x 的圖") == "exp(x)"
+    assert plot.expression("拋物線長怎樣") == "x^2"
+    code = plot.parse("x^2 - 2x")
+    assert plot.value(code, 3.0) == 3.0
+    for bad in ("__import__('os')", "x.real", "open(x)", "[x for x in ()]"):
+        with pytest.raises((ValueError, SyntaxError)):
+            plot.parse(bad)
+
+
+def test_plot_plugin_finds_the_zero_crossings(capsys):
+    plot = _load(lint.find_repo_root() / "plugins" / "plot" / "plot.py")
+    assert plot.main(["plot.py", "y = x^2 - 2x"]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert "x = 0, 2" in out["text"] and out["figure"]["style"] == "function"
+
+
+def test_stock_plugin_reads_codes_and_periods():
+    stock = _load(lint.find_repo_root() / "plugins" / "tw-stock" / "stock.py")
+    assert stock.find_code("這一週 0050 的走勢") == ("0050", "")
+    assert stock.find_code("00878 最近") == ("00878", "")
+    assert stock.period_days("這一週 0050") == 7 and stock.period_days("最近三個月") == 90
+    assert stock.roc_date("115/12/08").isoformat() == "2026-12-08"
