@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
-from conftest import ANSWER, COMMAND, mutate
+from conftest import ANSWER, COMMAND, mutate, simp
 
 from pod_assistant import cli, enrich, index, lint, overlay
 
@@ -53,7 +53,7 @@ def reply(data: dict, finish: str = "stop") -> dict:
 GOOD = {
     "title": "列出 tar 內容",
     "summary": "列出封存檔裡的文件",
-    "examples": ["這個 tar 裡面有什麼", "幫我看壓縮包的默认內容", "list the files", "列出 tar 內容", "轉檔", "x" * 50 + "很長"],
+    "examples": ["這個 tar 裡面有什麼", "幫我看壓縮包的" + simp("默認") + "內容", "list the files", "列出 tar 內容", "轉檔", "x" * 50 + "很長"],
     "keywords": ["打包", "convert", "打包", "信息"],
 }
 
@@ -149,7 +149,7 @@ def test_plan_filters_by_source_ids_and_limit(dirs, corpus):
 
 
 def test_s2twp_keeps_words_taiwan_already_uses():
-    assert enrich.to_taiwan("默认 信息 文件") == "預設 資訊 檔案"
+    assert enrich.to_taiwan(simp("默認 信息 文件")) == "預設 資訊 檔案"
     assert enrich.to_taiwan("清單項目 說明文件") == "清單項目 說明文件"
     assert enrich.to_taiwan("有什麼參數 把兩個檔案連接起來 列出這種類型的檔案") == "有什麼參數 把兩個檔案連接起來 列出這種類型的檔案"
     assert enrich.to_taiwan("列出目前的會話") == "列出目前的工作階段"
@@ -183,7 +183,7 @@ def test_cli_refuses_on_battery_unless_forced(dirs, corpus, monkeypatch, capsys)
 
 
 def test_taiwan_text_keeps_line_breaks_and_taiwanese_words():
-    assert enrich.taiwan_text("默认\n  权限") == "預設\n  權限"
+    assert enrich.taiwan_text(simp("默認\n  權限")) == "預設\n  權限"
     assert enrich.to_taiwan("台北的權限") == "台北的權限"
 
 
@@ -196,12 +196,12 @@ def test_taiwan_text_keeps_line_breaks_and_taiwanese_words():
     ("安裝程序", "安裝程式"),
     ("殭屍進程未被父進程回收", "殭屍行程未被父行程回收"),
     ("檢查當前流量與連線程式", "檢查當前流量與連線程式"),
-    ("多线程程序", "多執行緒程式"),
-    ("以扩展可用的内存空间", "以擴充可用的記憶體空間"),  # #174
-    ("全局快捷键", "全域快捷鍵"),
-    ("安装浏览器扩展", "安裝瀏覽器擴充套件"),
-    ("从眷村饮食扩展为日常早餐", "從眷村飲食擴充為日常早餐"),  # #199
-    ("闲置后会自动卸载", "閒置後會自動卸載"), ("卸载模型", "卸載模型"), ("卸载软件", "解除安裝軟體"),  # #209
+    (simp("多線程程序"), "多執行緒程式"),
+    (simp("以擴展可用的內存空間"), "以擴充可用的記憶體空間"),  # #174
+    (simp("全局快捷鍵"), "全域快捷鍵"),
+    (simp("安裝瀏覽器擴展"), "安裝瀏覽器擴充套件"),
+    (simp("從眷村飲食擴展為日常早餐"), "從眷村飲食擴充為日常早餐"),  # #199
+    (simp("閒置後會自動卸載"), "閒置後會自動卸載"), (simp("卸載模型"), "卸載模型"), (simp("卸載軟件"), "解除安裝軟體"),  # #209
 ])
 def test_mainland_terms_s2twp_misses(text, taiwan):
     assert enrich.taiwan_text(text) == taiwan
@@ -220,9 +220,15 @@ def test_cursor_and_window_manager(text, taiwan):
 
 def test_mainland_words_from_page_summaries_become_taiwanese():
     """#269：read_webpage 的摘要「Linux 分發版」「包管理倉」，404 的「無法訪問」。"""
-    out = enrich.to_taiwan("輕量的 Linux 分发版，社區的包管理仓，目前无法访问，按回车键")
+    out = enrich.to_taiwan(simp("輕量的 Linux 分發版，社區的包管理倉，目前無法訪問，按回車鍵"))
     assert out == "輕量的 Linux 發行版，社群的套件庫，目前無法連上，按 Enter 鍵"
 
 
 def test_protocol_and_distribution_words_are_taiwanese():
-    assert enrich.to_taiwan("Wayland 是一种显示服务器协议，概率分布") == "Wayland 是一種顯示伺服器協定，機率分布"
+    assert enrich.to_taiwan(simp("Wayland 是一種顯示服務器協議，概率分布")) == "Wayland 是一種顯示伺服器協定，機率分布"
+
+
+def test_only_text_with_simplified_characters_is_converted():
+    """#286：送出前的最後一關。繁體原樣不動（s2twp 會把「項目」換成「專案」），有簡體字才轉。"""
+    assert enrich.no_simplified("這個項目的設定") == "這個項目的設定"
+    assert enrich.no_simplified(simp("這個程序的設置")) == "這個程式的設定"

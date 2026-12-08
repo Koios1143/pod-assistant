@@ -23,6 +23,7 @@ from typing import Any, Literal
 
 from . import actions, agent, bunker, calc, embed, facts, feedback, followup, index, learn, lint, localize, mathtex, plugins, reminders, rules, tools, wiki
 from . import conversation as conv
+from .enrich import no_simplified
 from . import facts as machine_facts
 from . import fallback as fb
 from . import judge as judging
@@ -809,6 +810,9 @@ class RouterBrain:
                 rf.mark_seen(self.private)
         for panel in reply.panels:
             await self._send(panel)
+        # 不管是模型、plugin、網頁、Wiki 還是 Pod 自己寫的，送出前都不能有簡體字（#286）
+        reply.segments = [s if (t := no_simplified(s.text)) == s.text else s.model_copy(update={"text": t}) for s in reply.segments]
+        reply.panels = [p.model_copy(update={"title": no_simplified(p.title), "content": no_simplified(p.content)}) for p in reply.panels]
         if reply.segments and any("$" in s.text or "\\(" in s.text or "\\[" in s.text for s in reply.segments):
             reply.segments = await asyncio.to_thread(lambda: [mathtex.annotate(s) for s in reply.segments])
         if reply.segments:
@@ -1176,7 +1180,7 @@ class RouterBrain:
             for line in lines:
                 reply.add("report", line)
             return
-        content = "\n\n".join(lines)
+        content = no_simplified("\n\n".join(lines))
         math = (await asyncio.to_thread(mathtex.annotate, Segment(tag="report", text=content))).math if "$" in content or "\\(" in content else None
         await self._send(Panel(id=f"{turn}-explain", kind="document", title="解說", content=content, math=math))
         reply.add("report", EXPLAIN_IN_PANEL)

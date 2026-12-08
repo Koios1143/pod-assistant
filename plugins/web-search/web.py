@@ -142,7 +142,8 @@ def searxng(base: str, query: str, fallback: str = FALLBACK_ENGINES) -> str:
             continue  # bing 有時整頁都是不相干的（「葬送的芙莉蓮 第二季」回了 Windows 疑難排解）
         if url.startswith("http:///"):
             url = "（網址無法使用，只有摘要）"  # bing 的轉址連結（/go/v1/…），SearXNG 沒解開，讀不到
-        content = re.sub(r"\s*…?\s*(?:阅读更多|閱讀更多)\s*$", "", content)
+        # 網頁上的簡體「閱讀更多」（\u9605\u8bfb\u66f4\u591a）與繁體的都拿掉；原始碼裡不放簡體字（#286）
+        content = re.sub(r"\s*…?\s*(?:\u9605\u8bfb\u66f4\u591a|閱讀更多)\s*$", "", content)  # re 認得 \uXXXX
         out.append(f"[{len(out) + 1}] {title}\n{url}\n{content}".rstrip())
         if len(out) == RESULTS:
             break
