@@ -148,6 +148,15 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #285 「什麼是 X」先讀 Arch Wiki 那一頁的導言
+
+- 情境（測試 daemon 20:55–21:00，使用者在會議中，不開畫面）：「什麼是 systemd」15.6 秒（search_wiki＋web_search 6 秒）；「什麼是 btrfs」10.5 秒、
+  「什麼是 Wayland」8.8 秒，而且模型讀的是「See also」「Troubleshooting」，不是導言。
+- 做了：`agent.wants_wiki_lead`（「什麼是 X」「X 是什麼」，X 是英文名詞）→ 分類是 knowledge 時預先呼叫 read_section(X, 導言)，讀到就直接寫回答；
+  沒有那一頁（KL-Divergence）時照常交給模型。台灣用語：伺服器協議→協定、合併式視窗管理器→合成器、分佈→分布。
+- 結果：systemd 15.6 → 7.0 秒、btrfs 10.5 → 6.0、Wayland 8.8 → 6.4，內容都來自導言；KL-Divergence 9.3 秒（Wiki 沒有，web_search）。
+- 驗證：pytest 1644；eval 7。
+
 ### 2026-12-08 #284 LaTeX 貼著空白的 $、「水蓮」查不到圖片；又一次在會議中開了測試畫面
 
 - 來源：使用者實際問的「KL-Divergence 是什麼」（20:31、20:36）與「水蓮長怎樣，可以給我看一下圖片嗎」（20:44）。

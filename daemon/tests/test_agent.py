@@ -811,3 +811,10 @@ async def test_plain_weather_is_said_from_the_plugin_but_specific_questions_go_t
     assert plain.pod_said and script.of("final") == []
     detail = await agent.Agent(box, transport=script).advise("明天要帶傘嗎", {}, [], route="knowledge")
     assert not detail.pod_said and len(script.of("final")) == 1
+
+
+async def test_what_is_questions_read_the_wiki_page_lead_first():
+    """#285：「什麼是 systemd」模型讀了 See also、Troubleshooting，還查了 6 秒網路（15.5 秒）。"""
+    assert json.loads(agent.wants_wiki_lead("什麼是 systemd")[1]) == {"page": "systemd", "section": ""}
+    assert json.loads(agent.wants_wiki_lead("btrfs 是什麼")[1]) == {"page": "btrfs", "section": ""}
+    assert agent.wants_wiki_lead("什麼是快照") is None and agent.wants_wiki_lead("systemd 怎麼用") is None
