@@ -143,6 +143,13 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #154 鍵盤背光（feat/keyboard-backlight）
+
+**情境**：#153 的「鍵盤背光調亮」：模型提 `brightnessctl set 10%+`——沒有 `-d` 時調的是螢幕。這台 /sys/class/leds 沒有 kbd_backlight（Predator 的 RGB 鍵盤走廠商的 WMI）。
+**做了什麼**：curated read `display/keyboard-backlight`：有 kbd_backlight 裝置就報亮度與 `brightnessctl -d 裝置 set N`；沒有就照實說 Linux 調不到、先試鍵盤的 Fn 快捷鍵。
+不推薦沒查證過的第三方工具。解說寫螢幕與鍵盤背光是不同的裝置。
+**驗證**：`index build` 後 eval 7（r020 螢幕調暗照舊）、情境回歸 0；dry-run 鍵盤背光調亮／鍵盤燈關掉 0.1 秒、「螢幕調暗一點」照舊；pytest 全過。
+
 ### 2026-12-08 #153 垃圾桶（feat/trash）
 
 **情境**（dry-run 11:50–12:00）：鍵盤背光、nvim／hyprland／zsh 設定檔、有沒有 swap、記憶體夠不夠、清理垃圾桶、垃圾桶多大。

@@ -1,0 +1,39 @@
+schema  = 1
+id      = "display/keyboard-backlight"
+kind    = "command"
+title   = "鍵盤背光"
+summary = "看這台的鍵盤背光能不能從 Linux 控制、現在多亮，附上調整的指令（不是螢幕亮度）"
+tags    = ["display", "keyboard", "backlight"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "鍵盤背光調亮",
+  "鍵盤燈關掉",
+  "鍵盤背光現在多亮",
+  "鍵盤的燈怎麼開",
+  "keyboard backlight",
+]
+keywords = ["鍵盤背光", "鍵盤燈", "背光", "kbd_backlight"]
+negative = ["螢幕調暗一點", "螢幕亮度"]
+
+# 2026-12-08 #154：模型提 `brightnessctl set 10%+`——沒有 -d 時調的是螢幕。鍵盤背光在 /sys/class/leds/*kbd_backlight*；
+# 這台（Predator）沒有這個裝置，RGB 鍵盤走廠商的 WMI，Linux 的 brightnessctl 調不到
+[run]
+shell = '''d=$(ls -d /sys/class/leds/*kbd_backlight* 2>/dev/null | head -1); if [ -z "$d" ]; then echo "這台的鍵盤背光 Linux 看不到（/sys/class/leds 沒有 kbd_backlight 裝置），brightnessctl 調不到它。"; echo "先試鍵盤上的背光快捷鍵（通常是 Fn 加某個有燈號圖示的鍵）；電競筆電的 RGB 鍵盤多半要廠商的工具。"; exit 0; fi; n=${d##*/}; b=$(cat "$d/brightness"); m=$(cat "$d/max_brightness"); echo "鍵盤背光（$n）：$b／$m"; echo "調整：brightnessctl -d '$n' set 1（數字 0 到 $m；0 是關）"'''
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+鍵盤背光和螢幕亮度是不同的裝置：螢幕在 /sys/class/backlight，鍵盤背光通常在 /sys/class/leds/…kbd_backlight。
+brightnessctl 不加 -d 時調的是螢幕；要調鍵盤得用 brightnessctl -d 裝置名稱 set 數值。
+有些筆電（尤其是 RGB 鍵盤）不透過這個介面，Linux 看不到，只能用鍵盤上的快捷鍵或廠商的工具。"""
+alternatives = [
+  { tool = "brightnessctl -l", when = "想看這台所有可以調亮度的裝置" },
+]
+see_also = ["man:brightnessctl(1)", "archwiki:Keyboard backlight"]
