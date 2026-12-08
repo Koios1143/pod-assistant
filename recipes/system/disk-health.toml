@@ -1,0 +1,93 @@
+schema  = 1
+id      = "system/disk-health"
+kind    = "command"
+title   = "硬碟（SSD）健康狀態"
+summary = "讀 NVMe／SATA 硬碟的 SMART 資料：壽命用了多少、備用區塊、媒體錯誤、溫度、通電時數、總寫入量；經由 udisks2，不需要 root"
+tags    = ["disk", "ssd", "nvme", "smart", "health"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "我的硬碟健康嗎",
+  "SSD 壽命還剩幾成",
+  "硬碟有沒有壞軌",
+  "固態硬碟總共寫入了幾 TB",
+  "nvme 溫度幾度",
+  "check ssd health",
+]
+keywords = ["健康", "壽命", "SMART", "壞軌", "SSD", "nvme", "固態硬碟"]
+negative = ["硬碟還剩多少空間", "哪個資料夾最大"]
+
+# 2026-12-08 #177：「我的硬碟健康嗎」答成磁碟用量。smartctl 要 root；udisks2 已經替使用者讀好 SMART（D-Bus，不需要密碼）
+[run]
+argv = ["python3", "-I", "-c", '''
+import json, subprocess, sys
+BUS = ("busctl", "--system", "--json=short")
+def call(*args):
+    r = subprocess.run(BUS + args, capture_output=True, text=True)
+    return json.loads(r.stdout)["data"] if r.returncode == 0 and r.stdout.strip() else None
+tree = subprocess.run(("busctl", "--system", "--list", "tree", "org.freedesktop.UDisks2"), capture_output=True, text=True).stdout.split()
+drives = [p for p in tree if p.startswith("/org/freedesktop/UDisks2/drives/")]
+if not drives:
+    print("讀不到硬碟資訊：udisks2 沒有在跑（udisks2 套件）。可以在終端機用 sudo smartctl -a /dev/nvme0 自己看。"); sys.exit(0)
+U = "org.freedesktop.UDisks2"
+ASV = "a" + chr(123) + "sv" + chr(125)  # 寫成字面的大括號會被當成 recipe 的模板
+lsblk = subprocess.run(("lsblk", "-J", "-d", "-b", "-o", "MODEL,SIZE"), capture_output=True, text=True).stdout
+blk = json.loads(lsblk) if lsblk.strip() else dict()
+sizes = dict(((b.get("model") or "").strip(), b.get("size") or 0) for b in blk.get("blockdevices", []))
+def size(n):
+    for u in ("B", "KB", "MB", "GB", "TB"):
+        if n < 1000 or u == "TB": return "%.1f %s" % (n, u)
+        n /= 1000
+bad = 0
+for d in drives:
+    model = call("get-property", U, d, U + ".Drive", "Model") or "（不明型號）"
+    cap = call("get-property", U, d, U + ".Drive", "Size") or sizes.get(model.strip(), 0)
+    attrs = call("call", U, d, U + ".NVMe.Controller", "SmartGetAttributes", ASV, "0")
+    if attrs:
+        a = dict((k, v["data"]) for k, v in attrs[0].items())
+        hours = call("get-property", U, d, U + ".NVMe.Controller", "SmartPowerOnHours") or 0
+        warn = call("get-property", U, d, U + ".NVMe.Controller", "SmartCriticalWarning") or []
+        temps = [t - 273 for t in a.get("temp_sensors", []) if t]
+        problems = []
+        if warn: problems.append("控制器回報警告：" + "、".join(warn))
+        if a.get("media_errors"): problems.append("媒體錯誤 %d 次" % a["media_errors"])
+        if a.get("avail_spare", 100) <= a.get("spare_thresh", 0): problems.append("備用區塊低於門檻")
+        if a.get("percent_used", 0) >= 90: problems.append("壽命已用 %d%%" % a["percent_used"])
+        bad += bool(problems)
+        print("• %s（%s，NVMe）：%s" % (model, size(cap), "要注意：" + "；".join(problems) if problems else "健康"))
+        print("    壽命已用 %d%%、備用區塊 %d%%（門檻 %d%%）、媒體錯誤 %d、溫度 %s" % (
+            a.get("percent_used", 0), a.get("avail_spare", 0), a.get("spare_thresh", 0), a.get("media_errors", 0),
+            "%d°C" % temps[0] if temps else "不明"))
+        print("    通電 %d 小時（約 %.1f 年）、總寫入 %s、不正常關機 %d 次" % (
+            hours, hours / 8766, size(a.get("total_data_written", 0)), a.get("unsafe_shutdowns", 0)))
+        continue
+    failing = call("get-property", U, d, U + ".Drive.Ata", "SmartFailing")
+    if failing is None:
+        print("• %s（%s）：沒有 SMART 資料（USB 隨身碟、讀卡機常常沒有）" % (model, size(cap))); continue
+    temp = call("get-property", U, d, U + ".Drive.Ata", "SmartTemperature") or 0
+    secs = call("get-property", U, d, U + ".Drive.Ata", "SmartPowerOnSeconds") or 0
+    sectors = call("get-property", U, d, U + ".Drive.Ata", "SmartNumBadSectors") or 0
+    bad += bool(failing or sectors)
+    state = "要注意：SMART 判定即將故障" if failing else ("要注意：%d 個壞軌" % sectors if sectors else "健康")
+    print("• %s（%s，SATA）：%s" % (model, size(cap), state))
+    print("    溫度 %s、通電 %d 小時" % ("%d°C" % (temp - 273.15) if temp else "不明", secs // 3600))
+if bad: print("有硬碟要注意：先備份重要的資料。")
+''']
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+SMART 是硬碟自己記錄的健康資料。SSD 最重要的是「壽命已用」（percent_used，廠商保證的寫入量用了幾成，超過 100% 不代表馬上壞）、
+「備用區塊」（壞掉的區塊會換成備用的，低於門檻就該換硬碟）與「媒體錯誤」（讀寫失敗的次數，應該是 0）。
+這裡經由 udisks2 讀（它已經用 root 讀好了），所以不用輸入密碼。"""
+alternatives = [
+  { tool = "sudo smartctl -a /dev/nvme0", when = "要看完整的 SMART 資料與錯誤紀錄（smartmontools，需要 root）" },
+  { tool = "gnome-disks", when = "想要圖形介面，也可以跑自我檢測" },
+]
+see_also = ["man:smartctl(8)", "archwiki:S.M.A.R.T."]
