@@ -265,6 +265,26 @@ class HttpJudge:
         return Verdict(choice, slots, latency, prompt_tokens)
 
 
+@dataclass
+class StableJudge:
+    """候選換順序再問一次（#144 實驗）：兩次選的不一樣就當作判斷失敗，留給使用者選（Clarify）。
+    #135、#143：同一組候選，順序不同、或句子多一個「喔」，4B 的選擇就變了。"""
+
+    inner: Judge
+
+    def judge(self, query: str, context: Mapping[str, Any], candidates: Sequence[RecipeBase], allow_none: bool = True) -> Verdict:
+        first = self.inner.judge(query, context, candidates, allow_none)
+        if len(candidates) < 2:
+            return first
+        second = self.inner.judge(query, context, list(reversed(candidates)), allow_none)
+        if first.choice == second.choice:
+            return first
+        # 不一致時取階段一排名較前的那個（none 不算選擇）：順序把模型推向 none 時（#135「網路好慢」）仍採用另一次的選擇
+        rank = {r.id: i for i, r in enumerate(candidates)}
+        picks = [v for v in (first, second) if v.choice is not None]
+        return min(picks, key=lambda v: rank.get(v.choice, len(rank))) if picks else first
+
+
 class JudgeLeg:
     """daemon 用的判斷：失敗時回 JudgeFailure，之後 retry_after 秒內不再呼叫（同 embed.SemanticLeg）。
 
