@@ -168,3 +168,14 @@ def test_the_week_number_is_answered_without_the_model():
     from pod_assistant import reminders as r
     assert r.time_answer("今天是第幾週", datetime(2026, 12, 8, 18, 0)) == "今天是 2026 年第 50 週（ISO 週，12/07（一）到 12/13（日））。"
     assert r.time_answer("這週是今年的第幾週", datetime(2026, 12, 8, 18, 0)).startswith("今天是 2026 年第 50 週")
+
+
+def test_remember_something_for_a_day_sets_a_reminder_at_a_guessed_hour():
+    from datetime import datetime
+    from pod_assistant import reminders as r
+    now = datetime(2026, 12, 8, 18, 30)
+    rem = r.parse("幫我記一下明天要繳電費", now)
+    assert rem is not None and rem.when == datetime(2026, 12, 9, 9, 0) and rem.message == "繳電費" and rem.guessed
+    assert r.parse("明天晚上提醒我倒垃圾", now).when.hour == 20
+    assert not r.parse("十分鐘後提醒我喝水", now).guessed
+    assert r.parse("記一下這個連結", now) is None  # 沒有日子：不是提醒（files/save-link）
