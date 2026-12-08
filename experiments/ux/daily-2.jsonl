@@ -93,3 +93,7 @@
 {"id": "d293", "query": "掛載了哪些磁碟", "intent": "fact", "expect": "files/disks", "note": "#157 模型把 btrfs 子卷看錯；#159 curated"}
 {"id": "d294", "query": "哪個資料夾最近有改過", "intent": "fact", "expect": "files/recent-files", "note": "#158 之前接到 recent-downloads"}
 {"id": "d295", "query": "USB 隨身碟在哪", "intent": "fact", "expect": "files/disks", "note": "#159 USB 那段放第一行"}
+{"id": "d296", "query": "我有裝哪些 AUR 套件", "intent": "fact", "expect": "system/pacman-summary", "note": "#160 之前模型說 2 個（實際 25 個）"}
+{"id": "d297", "query": "孤兒套件有哪些", "intent": "fact", "expect": "system/pacman-summary", "note": "#160 之前模型說沒有（實際 38 個）"}
+{"id": "d298", "query": "上次更新系統是什麼時候", "intent": "fact", "expect": "system/pacman-summary", "note": "#160 之前模型說沒有紀錄（pacman.log 有）"}
+{"id": "d299", "query": "幾個套件是我自己裝的", "intent": "fact", "expect": "system/pacman-summary", "note": "#160 之前接到 pacman-recent"}
