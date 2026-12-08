@@ -18,6 +18,7 @@ import re
 import time
 import urllib.request
 from collections.abc import Callable, Mapping, Sequence
+from contextvars import ContextVar
 from dataclasses import dataclass, replace
 from datetime import date
 from typing import Any, Literal
@@ -244,6 +245,19 @@ def asks_weather(query: str) -> bool:
     return WEATHER_QUESTION.search(query) is not None and _HARDWARE.search(query) is None
 
 
+# 問匯率：程式先呼叫 exchange_rate（plugin，會附圖表），不讓模型自己去 web_search（2026-12-08 使用者：「問日幣匯率走勢，用圖表呈現會更理想」）
+_MONEY = r"(?:日幣|日圓|日元|美金|美元|歐元|人民幣|港幣|港元|韓元|韓幣|英鎊|澳幣|加幣|新加坡幣|泰銖|越南盾|瑞士法郎)"
+FX_QUESTION = re.compile(rf"匯率|{_MONEY}.{{0,6}}(?:多少|走勢|漲|跌|換|兌|划算|便宜|貴|趨勢)|(?:換|兌)(?:成|換)?{_MONEY}")
+
+
+def asks_fx(query: str) -> bool:
+    return FX_QUESTION.search(query) is not None
+
+
+# 這一句工具給的圖表（ToolResult.figure）：advise() 收集，附在 Advice.figures
+_FIGURES: ContextVar[list[Any] | None] = ContextVar("_FIGURES", default=None)
+
+
 TOP_WIKI_HIT = re.compile(r"\[1\] page: (?P<page>[^｜\n]+)｜section: (?P<section>[^\n]+)")
 
 
@@ -287,7 +301,7 @@ def drop_ungrounded_numbers(advice: Advice, evidence: str) -> Advice:
 
 def _found_nothing(trace: Sequence["ToolCall"]) -> bool:
     """沒有讀到任何內容：沒成功讀過 Wiki 章節、沒查過網路、沒讀過網頁、沒讀過 tldr（只做了搜尋清單或什麼都沒查）。"""
-    return not any(c.ok and c.name in ("read_section", "tldr", "weather", *WEB_TOOLS) for c in trace)
+    return not any(c.ok and c.name in ("read_section", "tldr", "weather", "exchange_rate", *WEB_TOOLS) for c in trace)
 
 
 # 問人、出處、時間的事實（作者、誰開發的、哪家公司、什麼時候發布）：Arch Wiki 幾乎不寫，讀了 Wiki 也要查網路
@@ -621,12 +635,32 @@ class Agent:
         route: Route = "local",
     ) -> Advice:
         """失敗（連不上、輸出不合格）時丟 FallbackError，呼叫端只需要處理這一種。工具出錯不算失敗：錯誤文字會當成結果交給模型。"""
+        token = _FIGURES.set([])
         try:
-            return await self._advise(query, context, references, history, route)
+            advice = await self._advise(query, context, references, history, route)
+            figures = _FIGURES.get() or []
+            return replace(advice, figures=tuple(figures)) if figures and advice.kind != "chat" else advice
         except FallbackError:
             raise
         except Exception as e:
             raise FallbackError(f"工具模式失敗：{type(e).__name__}: {e}") from e
+        finally:
+            _FIGURES.reset(token)
+
+    def _first_tool(self, query: str) -> tuple[str, str] | None:
+        """天氣、匯率：程式先呼叫對應的 plugin 工具（#217、2026-12-08），模型只寫回答。"""
+        have = self.toolbox.tools
+        if "weather" in have and asks_weather(query):
+            return "weather", json.dumps({"place": "未指定"}, ensure_ascii=False)
+        if "exchange_rate" in have and asks_fx(query):
+            return "exchange_rate", json.dumps({"request": query}, ensure_ascii=False)
+        return None
+
+    async def _call(self, name: str, args: str, asked: Asked, room: int | None = None) -> ToolResult:
+        result = await (self.toolbox.call(name, args, asked) if room is None else self.toolbox.call(name, args, asked, room))
+        if result.figure is not None and (figures := _FIGURES.get()) is not None:
+            figures.append(result.figure)
+        return result
 
     async def _advise(
         self, query: str, context: Mapping[str, Any], references: Sequence[RecipeBase], history: Sequence[Exchange], route: Route,
@@ -647,21 +681,22 @@ class Agent:
         if route != "chat" and (have := already_installed(query, self.toolbox)) is not None:
             return Advice(kind="answer", say=(Segment(tag="report", text=have),), latency_ms=(self.clock() - start) * 1000,
                           model=self.spec.name, route=route, tools=tuple(trace))
-        if route != "local" and "weather" in self.toolbox.tools and asks_weather(query):
+        if route != "local" and (first := self._first_tool(query)) is not None:
+            name, args = first
             t0 = self.clock()
-            result = await self.toolbox.call("weather", json.dumps({"place": "未指定"}, ensure_ascii=False), asked)
-            trace.append(ToolCall("weather", "{}", len(result.text), (self.clock() - t0) * 1000, result.ok))
+            result = await self._call(name, args, asked)
+            trace.append(ToolCall(name, args[:200], len(result.text), (self.clock() - t0) * 1000, result.ok))
             if result.ask:
                 return Advice(kind="answer", say=(Segment(tag="query", text=result.ask),), latency_ms=(self.clock() - start) * 1000,
                               model=self.spec.name, route=route, tools=tuple(trace), needs=True)
-            call = {"id": "auto_weather", "type": "function", "function": {"name": "weather", "arguments": "{}"}}
+            call = {"id": f"auto_{name}", "type": "function", "function": {"name": name, "arguments": args}}
             msgs += [{"role": "assistant", "content": "", "tool_calls": [call]},
-                     {"role": "tool", "tool_call_id": "auto_weather", "content": _data("weather", result.text)}]
-            if result.ok and (note := beyond_forecast(query, result.text)):
+                     {"role": "tool", "tool_call_id": f"auto_{name}", "content": _data(name, result.text)}]
+            if result.ok and name == "weather" and (note := beyond_forecast(query, result.text)):
                 return Advice(kind="answer", say=(Segment(tag="report", text=note),), latency_ms=(self.clock() - start) * 1000,
                               model=self.spec.name, route=route, tools=tuple(trace))
             if result.ok:
-                rounds = 0  # 天氣查到了就直接寫回答
+                rounds = 0  # 天氣、匯率查到了就直接寫回答
         for n in range(rounds):
             if self.clock() - start > self.config.tools_deadline or not self._fits_another_round(used, first=not trace):
                 break
@@ -702,7 +737,7 @@ class Agent:
                     # 這一個呼叫最多能用多少：留下最後一步，剩下的和這一輪還沒做的呼叫平分
                     room = (self.spec.context - pending - self._final_need()) // (len(step.calls) - i)
                     args = without_unsaid_years(fn["name"], fn["arguments"], query)
-                    result = REPEATED if key in done else await self.toolbox.call(fn["name"], args, asked, room)
+                    result = REPEATED if key in done else await self._call(fn["name"], args, asked, room)
                 done.add(key)
                 trace.append(ToolCall(fn["name"][:40], args[:200], len(result.text), (self.clock() - t0) * 1000, result.ok))
                 if fn["name"] == "search_wiki" and result.ok:
@@ -736,7 +771,7 @@ class Agent:
             pages = []
             for name in unread:
                 t0 = self.clock()
-                result = await self.toolbox.call("tldr", json.dumps({"cmd": name}), asked)
+                result = await self._call("tldr", json.dumps({"cmd": name}), asked)
                 trace.append(ToolCall("tldr(check)", json.dumps({"cmd": name}), len(result.text), (self.clock() - t0) * 1000, result.ok))
                 pages.append(_data("tldr", result.text))
             check = {"role": "user", "content": CHECK.format(names="、".join(unread)) + "\n\n" + "\n\n".join(pages)}
@@ -750,7 +785,7 @@ class Agent:
         """由程式代為呼叫一個工具，結果照工具結果的格式接在對話後面（同 _web_fallback）。"""
         args = json.dumps(arguments, ensure_ascii=False)
         t0 = self.clock()
-        result = await self.toolbox.call(name, args, asked)
+        result = await self._call(name, args, asked)
         trace.append(ToolCall(name, args[:200], len(result.text), (self.clock() - t0) * 1000, result.ok))
         call = {"id": f"auto_{name}", "type": "function", "function": {"name": name, "arguments": args}}
         return [{"role": "assistant", "content": "", "tool_calls": [call]},
@@ -762,7 +797,7 @@ class Agent:
         這時由程式用原句查一次網路，結果當成工具結果給最後一步——不靠模型自己決定要不要查。"""
         args = json.dumps({"query": query}, ensure_ascii=False)
         t0 = self.clock()
-        result = await self.toolbox.call("web_search", args, asked)
+        result = await self._call("web_search", args, asked)
         trace.append(ToolCall("web_search", args[:200], len(result.text), (self.clock() - t0) * 1000, result.ok))
         call = {"id": "auto_web", "type": "function", "function": {"name": "web_search", "arguments": args}}
         return [{"role": "assistant", "content": "", "tool_calls": [call]},

@@ -84,6 +84,8 @@ class ToolResult:
     ok: bool
     # 工具缺一個只有使用者知道的值（天氣的地點）：工具模式就此停下，Pod 自己用這句問，不讓模型寫（#69：模型提了 `echo '請問您…'`）
     ask: str | None = None
+    # 給 UI 畫的圖表（plugin 的 figure，已經檢查過格式）：工具模式收集起來，brain 開圖表面板（design.md §4.8）
+    figure: Any = None
 
 
 @dataclass(frozen=True)

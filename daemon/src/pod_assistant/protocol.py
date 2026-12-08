@@ -96,13 +96,28 @@ class Indicator(_Message):
     on: bool
 
 
+class ChartSeries(_Message):
+    label: str = Field(max_length=40)
+    points: list[tuple[str, float]] = Field(min_length=2, max_length=400)
+
+
+class Chart(_Message):
+    """圖表面板（kind chart）的內容：折線圖，x 是標籤（日期），y 是數值。plugin 的 figure 照這個格式（plugins.py 檢查）。"""
+
+    title: str = Field(max_length=60)
+    unit: str = Field(default="", max_length=20)
+    series: list[ChartSeries] = Field(min_length=1, max_length=3)
+    source: str = Field(default="", max_length=80)
+    digits: int = Field(default=2, ge=0, le=6)
+
+
 class Panel(_Message):
     """開一個浮動面板（design.md §4.8）。kind editor：content 是可以修改的純文字，使用者送出 panel_submit 或 panel_cancel。
-    kind document：唯讀的純文字（長的解說），使用者看完關掉，不回任何訊息。"""
+    kind document：唯讀的純文字（長的解說），使用者看完關掉，不回任何訊息。kind chart：content 是 Chart 的 JSON，UI 畫成折線圖，不回訊息。"""
 
     type: Literal["panel"] = "panel"
     id: str
-    kind: Literal["editor", "document"]
+    kind: Literal["editor", "document", "chart"]
     title: str
     content: str
 

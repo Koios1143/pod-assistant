@@ -29,7 +29,7 @@ pod-daemon 是 server；Quickshell UI、`pod` CLI 都是 client。
 | `say` | `turn`、`segments`、選填 `options` | Pod 要說的話。`segments` 是 `[{tag, text, source?, note?}]`（`source`：`model` 本地模型、`bunker` 地堡寫的；沒有就是 Pod 自己；`note`：前綴旁的小字附註，例如「判斷：…」；design.md §4.5），tag 同 recipe 的 `say`（report／proposal／alert／query）。有 `options` 時，UI 在最後一段之後顯示選項並等待 `choose` |
 | `state` | `pod` | Pod 的狀態，決定動畫：`idle`、`thinking`、`working`、`report`、`alert` |
 | `error` | `message` | daemon 端的錯誤（不是 Pod 的台詞） |
-| `panel` | `id`、`kind`（`editor` \| `document`）、`title`、`content` | 開一個浮動面板（design.md §4.8）。`document`：唯讀的純文字（長的 ▸ 解說），看完關掉，不回訊息。`editor`：`content` 是可以修改的純文字，使用者回 `panel_submit` 或 `panel_cancel`。同時送的 `say` 選項只有 `cancel`（對話框裡也能取消）；`id` 不是 daemon 正在等的面板時，daemon 只回 `state: idle` |
+| `panel` | `id`、`kind`（`editor` \| `document` \| `chart`）、`title`、`content` | 開一個浮動面板（design.md §4.8）。`document`：唯讀的純文字（長的 ▸ 解說），看完關掉，不回訊息。`chart`：`content` 是 `Chart` 的 JSON（`title`、`unit`、`series`：最多 3 條 `{label, points: [[x, y], …]}`、`source`、`digits`），UI 畫成折線圖，和同一輪的 `say` 一起出現（`panel` 先送），不回訊息。`editor`：`content` 是可以修改的純文字，使用者回 `panel_submit` 或 `panel_cancel`。同時送的 `say` 選項只有 `cancel`（對話框裡也能取消）；`id` 不是 daemon 正在等的面板時，daemon 只回 `state: idle` |
 | `indicator` | `kind`（`network` \| `record`）、`on` | 連網、錄影的 plugin 工作期間的可見指示（支柱 3，design.md §4.9）：`on: true` 之後一定有同一個 `kind` 的 `on: false`。UI 畫指示（Pod 旁的「⇅ 連網中」、螢幕右上角的紅點），plugin 自己關不掉 |
 
 - `turn` 由 daemon 指定，是字串。一個 turn 從一則 `query`（或 daemon 主動提醒）開始，

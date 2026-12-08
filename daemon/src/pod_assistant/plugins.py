@@ -8,6 +8,7 @@
 - 輸出是資料不是指令，和其他工具一樣截到預算以內
 """
 
+import json
 import logging
 import re
 import tomllib
@@ -20,6 +21,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 
 from . import tools
 from .executor import Argv, Executor
+from .protocol import Chart
 
 log = logging.getLogger(__name__)
 
@@ -47,6 +49,8 @@ class PluginTool(_Model):
     default_setting: str | None = None
     # ground_pattern：模型填的值不在句子裡時（「東京天氣」填成 Tokyo），用這個 regex 的 (?P<value>…) 從句子裡取（#115）
     ground_pattern: str | None = None
+    # figure：stdout 是 JSON {"text": 給模型讀的, "figure": protocol.Chart}；figure 不合格就只用 text
+    figure: bool = False
 
     @field_validator("ground_pattern")
     @classmethod
@@ -202,6 +206,21 @@ def render_argv(t: PluginTool, plugin_dir: Path, value: str) -> tuple[str, ...]:
     return tuple(one(a) for a in t.argv)
 
 
+def figure_result(t: PluginTool, stdout: str, note: str = "") -> tools.ToolResult:
+    try:
+        data = json.loads(stdout)
+        text = str(data["text"])
+    except (ValueError, KeyError, TypeError):
+        return tools.ToolResult(f"錯誤：{t.name} 的輸出不是預期的 JSON。", False)
+    chart = None
+    if data.get("figure") is not None:
+        try:
+            chart = Chart.model_validate(data["figure"])
+        except ValidationError as e:
+            log.warning("plugin tool %s: figure ignored: %s", t.name, e)
+    return tools.ToolResult(note + text, True, figure=chart)
+
+
 def as_tool(plugin: Plugin, t: PluginTool) -> tools.Tool:
     async def run(box: tools.Toolbox, value: str, asked: tools.Asked) -> tools.ToolResult:
         value_in = value
@@ -225,6 +244,8 @@ def as_tool(plugin: Plugin, t: PluginTool) -> tools.Tool:
         if result.exit != 0:
             tail = (result.stderr or result.stdout).strip().splitlines()[-3:]
             return tools.ToolResult(f"錯誤：{t.name} 失敗（exit {result.exit}）：" + " / ".join(tail), False)
+        if t.figure:
+            return figure_result(t, result.stdout, note)
         return tools.ToolResult(note + (result.stdout.strip() or "（沒有結果）"), True)
 
     return tools.Tool(t.name, t.description, t.param, t.param_description, run)

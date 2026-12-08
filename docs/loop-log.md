@@ -148,6 +148,24 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #263 圖表卡片（匯率走勢）、面板改成對話框上方的小卡片
+
+- 使用者回饋（19:20）：圖表比文字好、面板太佔空間、UI 偏 boring；之後（19:30）又加：manim 短片、讓 Pod 先到旁邊待命的快捷鍵（運算中也可以，處理好要看得出來）。
+- 情境（測試 daemon 19:26–19:33，dry-run，寫進了 routing.jsonl）：「日幣匯率走勢」「美金現在多少」「最近三個月歐元的走勢」「日幣這半年的走勢」
+  （experiments/ux/charts.jsonl）。原本：模型去 web_search，答不出數字或抄網頁。另外 routing.jsonl 裡使用者自己問了「這一週 0050 的走勢」「sin 函數的形狀」——都是該畫圖的。
+- 做了：
+  - `plugins/exchange-rate`（fx.py，jsDelivr 上的 fawazahmed0/currency-api，免金鑰、有台幣；台銀會擋、frankfurter 沒台幣）：幣別與期間從句子讀，
+    最多 45 個點平行抓（約 0.9 秒），輸出 text＋figure。
+  - plugin 工具 `figure = true`；`protocol.Chart`；`ToolResult.figure` → `Advice.figures`（agent 用 ContextVar 收集）→ brain 在 say 之前送 `panel kind="chart"`。
+  - `agent._first_tool`：天氣與匯率都由程式先查（asks_fx）；匯率查到就不再自動 web_search（_found_nothing）。
+  - UI：`PodChart.qml`（Canvas 折線、漸層面積、最新值放大、漲跌、hover 讀值）；`PodPanel` 改成卡片（對話框右端上方、最多 620×440、半透明、標題列 32 px），
+    圖表卡片不拿鍵盤；開著圖表時 log／文件卡片排在左邊。
+- 評分（docs/ui-rubric.md）：Ctrl+L 面板 前 3.55（VH 4、IE 3、Read 4、I&U 3、VC 4；Space Management 2：畫面中間 45%×55%）→
+  後 4.05（VH 4、IE 4、Read 4、I&U 4、VC 4.5；Space Management 4）。匯率問答 前 2.6（文字、常查不到）→ 後 4.25。
+- 驗證：pytest 1615 passed；eval 總代價 7；ux 回歸 0；測試實例截圖（rubric/chart-a.png、log-card2.png）。
+- 下一步：(1) 待命快捷鍵＋「處理好了」的狀態（使用者 19:30 要求；即 ✋19）；(2) 股價（0050）與函數圖（sin）也畫圖；
+  (3) 圖片卡片：網頁截圖（zen-browser --headless --screenshot）、搜尋到的圖；(4) manim 短片：系統的 cairo、pango、ffmpeg 都有，manim 可以裝在獨立的 venv（不是系統套件），先試一段 sin 的動畫。
+
 ### 2026-12-08 使用者回饋：圖表、圖片、面板不要蓋過畫面、UI 多嘗試（計畫）
 
 - 使用者 19:20：希望 Pod 能展示圖片、畫圖表（例：問日幣匯率走勢，圖表比文字好）；web search 可以抓圖片或截圖找到的網頁再呈現；

@@ -224,6 +224,7 @@ class Reply:
 
     def __init__(self) -> None:
         self.segments: list[Segment] = []
+        self.panels: list[Panel] = []  # 和這一輪一起開的面板（圖表）：在 say 之前送，對話框說的話指向它
 
     def add(self, tag: str, text: str) -> None:
         self.segments.append(Segment(tag=tag, text=text))  # type: ignore[arg-type]
@@ -806,6 +807,8 @@ class RouterBrain:
             if note := rf.unseen_note(self.private):
                 reply.segments.append(Segment(tag="report", text=note, note="更新"))
                 rf.mark_seen(self.private)
+        for panel in reply.panels:
+            await self._send(panel)
         if reply.segments:
             mood = "alert" if any(s.tag == "alert" for s in reply.segments) else "report"
             await self._send(State(pod=mood))
@@ -939,6 +942,8 @@ class RouterBrain:
     ) -> TaskState:
         # 模型常在 say 裡重複指令；指令由下面的提案或警告顯示一次就好。模型寫的段落標上 source（閒聊不標，§4.5）
         said = [s for s in advice.say if advice.command is None or advice.command not in s.text]
+        for i, chart in enumerate(advice.figures):
+            reply.panels.append(Panel(id=f"{turn}-chart{i}", kind="chart", title=chart.title, content=chart.model_dump_json()))
         reply.segments.extend(s if advice.kind == "chat" else s.model_copy(update={"source": source}) for s in said)
         explain = Explain(concept=MODEL_EXPLAIN + advice.explain) if advice.explain else None
         if vetted is None:

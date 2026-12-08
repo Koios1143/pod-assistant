@@ -55,7 +55,7 @@ Scope {
             fly.to = 1; fly.restart();
             break;
         case "leaving":
-            log = []; logOpen = false; logPanel.reset(); docOpen = false; docPanel.reset(); draftId = ""; draftPanel.reset();
+            log = []; logOpen = false; logPanel.reset(); docOpen = false; docPanel.reset(); draftId = ""; draftPanel.reset(); chart = null; chartPanel.reset();
             client.dismiss();
             pod.leave();
             break;
@@ -175,6 +175,7 @@ Scope {
         }
     }
     function submit(text) {
+        chart = null;  // a chart belongs to the answer it came with
         logAdd({ who: "user", text: text });
         client.query(text, summonContext);
         box.clearInput();
@@ -280,6 +281,13 @@ Scope {
     }
     function closeDocument() { docOpen = false; takeKeyboard(); }
 
+    // A chart (panel kind chart, protocol.Chart): a card above the box while its answer is read; the box keeps
+    // the keyboard. The next question or Esc closes it.
+    property var chart: null
+    function openChart(content) {
+        try { chart = JSON.parse(content); } catch (e) { chart = null; }
+    }
+
     // The bunker preview (design.md §4.10): what would be sent, editable, in a floating panel. Nothing
     // leaves the machine until 送出 there; the daemon cancels on 取消 in either place.
     property string draftId: ""
@@ -322,6 +330,7 @@ Scope {
         onPanel: (id, kind, title, content) => {
             if (kind === "editor") root.openDraft(id, title, content);
             else if (kind === "document") root.openDocument(title, content);
+            else if (kind === "chart") root.openChart(content);
         }
     }
 
@@ -393,6 +402,7 @@ Scope {
         }
         function resetPositions(): void { spots.reset(); }
         // Dev only: show or hide an indicator as if the daemon had sent it.
+        function debugChart(content: string): void { root.openChart(content); }
         function debugIndicator(kind: string, on: bool): void { root.indicators = Object.assign({}, root.indicators, { [kind]: on }); }
         function spotsJson(): string {
             return JSON.stringify({ active: spots.active, docked: spots.docked, custom: spots.custom });
@@ -565,8 +575,30 @@ Scope {
         }
     }
 
+    // Where the dialog box is on screen: the cards sit above its right end.
+    readonly property rect boxRect: Qt.rect((win.width - boxWin.implicitWidth) / 2, win.height - boxWin.margins.bottom - boxWin.implicitHeight,
+                                            boxWin.implicitWidth, boxWin.implicitHeight)
+
+    PodPanel {
+        id: chartPanel
+        screen: win.screen
+        visible: root.chart !== null && (root.mode === "active" || root.mode === "away")
+        title: root.chart ? root.chart.title : ""
+        chart: root.chart
+        takesKeys: false
+        dock: root.boxRect
+        wide: 0.3; maxWidth: 560; tall: 320
+        presence: root.presence
+        onDismissed: root.chart = null
+    }
+
+    // The other cards go left of an open chart, so both stay readable.
+    readonly property rect cardRect: chart === null ? boxRect
+        : Qt.rect(boxRect.x, boxRect.y, boxRect.width - chartPanel.pw - 14, boxRect.height)
+
     PodPanel {
         id: logPanel
+        dock: root.cardRect
         screen: win.screen
         visible: root.logOpen && (root.mode === "active" || root.mode === "away")
         title: "這次的對話（Ctrl+L 關閉）"
@@ -578,6 +610,7 @@ Scope {
 
     PodPanel {
         id: draftPanel
+        dock: root.cardRect
         screen: win.screen
         editable: true
         visible: root.draftId !== "" && (root.mode === "active" || root.mode === "away")
@@ -589,6 +622,7 @@ Scope {
 
     PodPanel {
         id: docPanel
+        dock: root.cardRect
         screen: win.screen
         visible: root.docOpen && (root.mode === "active" || root.mode === "away")
         title: root.docTitle + "（Esc 關閉）"
