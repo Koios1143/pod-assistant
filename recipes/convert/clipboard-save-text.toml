@@ -1,0 +1,48 @@
+schema  = 1
+id      = "convert/clipboard-save-text"
+kind    = "command"
+title   = "把剪貼簿的文字存成檔案"
+summary = "把剪貼簿裡的文字原樣存成文件資料夾的一個 .txt（檔名帶時間），存好告訴你幾行、存在哪"
+tags    = ["clipboard", "text", "files"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+# 2026-12-08 #255：「幫我把剪貼簿的文字存成檔案」交給模型，只說「可以用 wl-paste 讀取再寫入檔案」，沒有提案
+[match]
+examples = ["幫我把剪貼簿的文字存成檔案", "把複製的文字存成 txt", "剪貼簿的內容存下來", "剛剛複製的那段字存成檔案", "save the clipboard text to a file"]
+keywords = ["剪貼簿", "複製", "文字", "txt", "存成", "存下來"]
+negative = ["剪貼簿的圖片存起來"]
+
+[requires]
+cmd = ["wl-paste"]
+pkg = ["wl-clipboard"]
+
+[run]
+argv = ["sh", "-c", '''
+types=$(wl-paste --list-types 2>/dev/null)
+printf '%s\n' "$types" | grep -qE '^(text/plain|UTF8_STRING|TEXT|STRING)' || {
+  if printf '%s\n' "$types" | grep -q '^image/'; then echo "剪貼簿裡是圖片，不是文字；要存圖片說「把剪貼簿的圖片存起來」。"; else echo "剪貼簿裡沒有文字。"; fi; exit 0; }
+d=$(xdg-user-dir DOCUMENTS 2>/dev/null); [ -n "$d" ] && [ "$d" != "$HOME" ] || d="$HOME/Documents"
+mkdir -p "$d" || exit 1
+f="$d/剪貼簿-$(date +%Y%m%d-%H%M%S).txt"
+wl-paste --no-newline --type text/plain > "$f" 2>/dev/null || wl-paste --no-newline > "$f" || exit 1
+[ -s "$f" ] || { rm -f "$f"; echo "剪貼簿裡的文字是空的。"; exit 0; }
+lines=$(wc -l < "$f"); chars=$(wc -m < "$f")
+echo "存好了：${f#"$HOME"/}（$((lines+1)) 行、$chars 個字元）。"
+'''] 
+
+[risk]
+level   = "write"
+confirm = "never"   # 新建一個檔案，不覆寫任何東西
+
+[explain]
+concept = """
+wl-paste 讀出 Wayland 剪貼簿的內容；--type text/plain 指定拿純文字、--no-newline 不在最後多加換行。
+檔名帶日期時間，不會蓋掉之前存的。"""
+alternatives = [
+  { tool = "wl-paste > 檔名.txt", when = "想自己決定檔名與位置" },
+  { tool = "wl-paste >> 筆記.txt", when = "接在一個既有的檔案後面" },
+]
+see_also = ["man:wl-paste(1)"]
