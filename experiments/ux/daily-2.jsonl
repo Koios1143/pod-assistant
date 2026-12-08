@@ -125,3 +125,5 @@
 {"id": "d325", "query": "python 是什麼版本", "intent": "fact", "expect": "pacman-installed-check", "note": "#171 之前模型說這台裝的是 3.12（實際 3.14.8）"}
 {"id": "d326", "query": "git 的使用者名稱是什麼", "intent": "fact", "expect": "dev/git-identity", "note": "#171 之前提案執行 git config --global user.name '使用者名稱'"}
 {"id": "d327", "query": "把 git 使用者名稱改成 pod", "intent": "do", "expect": "none", "note": "#171：判斷拒絕 navi set（slot 沒抽到），模型提案正確但說「已無法直接修改」"}
+{"id": "d328", "query": "git email 設成 pod@example.com", "intent": "do", "expect": "navi/denisidoro-cheats-code-git/set-global-git-user-email", "note": "#172"}
+{"id": "d329", "query": "rust 最新版本是多少", "intent": "realtime", "expect": "none", "note": "#172：網路回答說 1.100.1「於 2026 年 12 月 24 日發布」，日期在今天之後"}

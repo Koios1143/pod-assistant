@@ -361,6 +361,29 @@ def test_a_program_named_in_the_query_must_appear_in_an_imported_pick():
     assert judge.unrelated_word("rust 最新版本是多少", parse_recipe(CONVERT)) is None  # curated 不檢查
 
 
+def test_a_word_the_model_took_as_a_slot_value_is_the_users_data():
+    """2026-12-08 #172：「把 git 使用者名稱改成 pod」的 pod 是要設定的值，不會出現在 recipe 裡。"""
+    git = parse_recipe("""schema = 1
+id = "navi/git/set-global-git-user-name"
+kind = "command"
+title = "Set global git user name"
+summary = "Set global git user name"
+trust = "imported"
+[source]
+type = "navi"
+[match]
+examples = ["Set global git user name"]
+keywords = ["git"]
+[slots.name]
+type = "string"
+[run]
+argv = ["git", "config", "--global", "user.name", "{name}"]
+""")
+    assert judge.unrelated_word("把 git 使用者名稱改成 pod", git) == "pod"
+    assert judge.unrelated_word("把 git 使用者名稱改成 pod", git, {"name": "pod"}) is None
+    assert judge.unrelated_word("rust 最新版本是多少", parse_recipe(RKHUNTER), {}) == "rust"
+
+
 def test_the_judge_drops_an_imported_pick_that_misses_the_named_program():
     j, _ = http(reply(json.dumps({"choice": "1", "slots": {}})))
     v = j.judge("rust 最新版本是多少", {}, [parse_recipe(RKHUNTER)])

@@ -257,7 +257,7 @@ class HttpJudge:
         usage = resp.get("usage")
         prompt_tokens = usage.get("prompt_tokens") if isinstance(usage, dict) else None
         picked = next((r for r in candidates if r.id == choice), None)
-        word = unrelated_word(query, picked) if allow_none and picked is not None else None
+        word = unrelated_word(query, picked, slots) if allow_none and picked is not None else None
         if word is not None:
             return Verdict(None, {}, latency, prompt_tokens, rejected=f"{choice}（句子裡的「{word}」不在這份 recipe 裡）")
         if allow_none and picked is not None and (bad := pattern_mismatch(picked, slots)) is not None:
@@ -324,14 +324,16 @@ class JudgeLeg:
 LATIN_WORD = re.compile(r"[A-Za-z][A-Za-z0-9+#._-]*[A-Za-z0-9+#]")
 
 
-def unrelated_word(query: str, recipe: RecipeBase) -> str | None:
+def unrelated_word(query: str, recipe: RecipeBase, slots: Mapping[str, Any] | None = None) -> str | None:
     """模型很願意選「看起來相關」的匯入 recipe（2026-12-07：「rust 最新版本是多少」→ rkhunter 的 Display version，
     還給了一條 sudo 指令；#6 的「firefox 最新版本」→ fc-cache）。句子裡的英文詞多半是程式、格式或硬體的名稱：
     imported／draft 的 recipe 的 id、標題、說明、例句、關鍵字、指令都沒有提到它時，就不是那份 recipe 要做的事。
-    只檢查 imported／draft（curated 的例句由人寫，中文說法不一定帶英文詞）。回傳沒對上的詞，都對上就是 None。"""
+    只檢查 imported／draft（curated 的例句由人寫，中文說法不一定帶英文詞）。回傳沒對上的詞，都對上就是 None。
+    模型抽成 slot 值的詞是使用者給的資料，不算（#172：「把 git 使用者名稱改成 pod」的 pod 是 name，不會出現在 recipe 裡）。"""
     if recipe.trust not in ("imported", "draft"):
         return None
-    words = {w.lower() for w in LATIN_WORD.findall(query) if len(w) >= 3}
+    given = {w.lower() for v in (slots or {}).values() for w in LATIN_WORD.findall(str(v))}
+    words = {w.lower() for w in LATIN_WORD.findall(query) if len(w) >= 3} - given
     if not words:
         return None
     dump = recipe.model_dump(exclude_none=True)
