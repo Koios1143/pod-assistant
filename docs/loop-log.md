@@ -148,6 +148,12 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #306 有中文的公式也用 TeX 的樣子
+
+- #304 之後，只有 \text{中文} 的式子還是無襯線的 Plex（Computer Modern 沒有中文），和其他式子不一致。
+- 做了：這類式子改用 custom fontset：\text 的字用襯線的 Noto Serif CJK TC（這台已有），變數與符號用 Computer Modern（cmmi10、cmb10、fallback cm）；沒有 Noto Serif CJK TC 時才退回 Plex。快取換版本 v8。
+- 驗證：「\text{速度} = \frac{d}{t}」畫出來是明體＋CM 斜體（scratchpad cjk-final.png）；pytest、eval（關卡）。
+
 ### 2026-12-08 #305 對話紀錄裡的公式照字級縮小
 
 - 使用者 22:07 又測了「KL Divergence 的定義是什麼」（6.4 秒）。截圖 Ctrl+L：公式圖照對話框 20 px 的字畫，對話紀錄的字是 16 px，n、n − 1 顯得大、位置偏高。
