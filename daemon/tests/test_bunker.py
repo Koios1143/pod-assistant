@@ -6,6 +6,7 @@ import pytest
 from test_brain import FakeExecutor, option_ids, say_of, texts
 from test_fallback import FakeServer, harness
 
+from conftest import simp
 from pod_assistant import bunker
 from pod_assistant.protocol import Indicator, Panel, PanelCancel, PanelSubmit, Segment, State
 
@@ -72,7 +73,7 @@ def test_ask_accepts_json_wrapped_in_prose_and_converts_to_taiwan_terms():
 
     def post(url, body, headers):
         seen.update(url=url, auth=headers["Authorization"], system=body["messages"][0]["content"])
-        content = '好的：\n```json\n{"kind": "answer", "say": [{"tag": "report", "text": "打开文件的权限不足。"}]}\n```'
+        content = '好的：\n```json\n{"kind": "answer", "say": [{"tag": "report", "text": "' + simp("打開文件的權限不足。") + '"}]}\n```'
         return {"choices": [{"message": {"content": content}}]}
 
     advice = bunker.ask(CFG, "問題", post, key="k")

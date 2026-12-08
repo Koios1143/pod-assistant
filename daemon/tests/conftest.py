@@ -129,3 +129,13 @@ def write(tmp_path: Path):
         return path
 
     return _write
+
+
+import opencc as _opencc
+
+_T2S = _opencc.OpenCC("t2s")
+
+
+def simp(text: str) -> str:
+    """測試要的簡體輸入：原始碼裡只寫繁體字，執行時才轉成簡體（#286，使用者：程式碼裡也不能有簡體字）。"""
+    return _T2S.convert(text)

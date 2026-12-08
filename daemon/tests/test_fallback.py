@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 from test_brain import DIRECT, FakeExecutor, Harness, option_ids, say_of, texts
 
+from conftest import simp
 from pod_assistant import fallback as fb
 from pod_assistant.executor import Argv, Shell
 from pod_assistant.protocol import State
@@ -62,7 +63,7 @@ def test_the_prompt_quotes_no_reply_the_model_could_copy():
 
 @pytest.mark.asyncio
 async def test_chat_is_said_in_pods_voice_without_the_model_disclaimer(tmp_path):
-    server = FakeServer({"kind": "chat", "say": [{"tag": "report", "text": "已确认使用者疲劳状态。"}, {"tag": "proposal", "text": "休息。"}]})
+    server = FakeServer({"kind": "chat", "say": [{"tag": "report", "text": simp("已確認使用者疲勞狀態。")}, {"tag": "proposal", "text": "休息。"}]})
     h = harness(tmp_path, server)
     msgs = await h.query("今天好累")
     assert msgs[0] == State(pod="thinking")
@@ -76,7 +77,7 @@ async def test_chat_is_said_in_pods_voice_without_the_model_disclaimer(tmp_path)
 
 @pytest.mark.asyncio
 async def test_answer_says_it_came_from_the_model_and_labels_the_explanation(tmp_path):
-    server = FakeServer({"kind": "answer", "say": [{"tag": "report", "text": "用 ip addr 看。"}], "explain": "默认网卡\n第二行"})
+    server = FakeServer({"kind": "answer", "say": [{"tag": "report", "text": "用 ip addr 看。"}], "explain": simp("默認網卡\n第二行")})
     h = harness(tmp_path, server)
     say = say_of(await h.query("怎麼看 IP"))
     assert texts(say) == ["report:用 ip addr 看。"]
@@ -514,8 +515,8 @@ async def test_invented_value_is_a_warning(tmp_path):
 
 
 def test_command_is_not_converted_but_prose_is():
-    advice = fb.parse_reply(json.dumps(propose("echo 默认") | {"say": [{"tag": "report", "text": "默认"}]}, ensure_ascii=False))
-    assert advice.command == "echo 默认" and advice.say[0].text == "預設"
+    advice = fb.parse_reply(json.dumps(propose("echo " + simp("默認")) | {"say": [{"tag": "report", "text": simp("默認")}]}, ensure_ascii=False))
+    assert advice.command == "echo " + simp("默認") and advice.say[0].text == "預設"
 
 
 def test_request_body_shapes():
@@ -909,3 +910,14 @@ async def test_formulas_in_a_long_explanation_are_rendered_for_the_panel(tmp_pat
     say = say_of(await h.query("一元二次方程式有幾個根"))
     [panel] = [m for m in await h.choose(say.turn, "explain") if isinstance(m, Panel)]
     assert list(panel.math) == [r"$\Delta = b^2 - 4ac$"]
+
+
+@pytest.mark.asyncio
+async def test_no_simplified_chinese_reaches_the_user_even_from_pods_own_text(tmp_path):
+    """#286：plugin、網頁、Wiki 標題寫的（pod_said，不經模型的轉換）也不能有簡體字。"""
+    class Own:
+        def advise(self, query, context, references, history):
+            return fb.Advice(kind="answer", say=(fb.Segment(tag="report", text=simp("維基百科的條目：龍骨瓣莕菜。")),), pod_said=True)
+    h = Harness(tmp_path, FakeExecutor(), DIRECT, fallback=fb.FallbackLeg(Own()))
+    say = say_of(await h.query("水蓮長怎樣"))
+    assert texts(say) == ["report:維基百科的條目：龍骨瓣莕菜。"]
