@@ -508,7 +508,8 @@ Clarify 含正解 1），四種模式各自掃門檻後的最低點：
 - `path`、`string`、沒有固定選項的 `enum`（`choices_cmd` 或沒寫 choices）：值要**逐字出現在使用者的句子，或 `Query.context` 的某個字串值裡**，
   否則丟掉。模型選對了 recipe 之後，仍可能編一個「看起來合理」的路徑或字串（例如存在的 `~/.ssh/id_rsa`）送進指令
 - `int`、`float`、`bool`、有固定選項的 `enum`：走和使用者回答一樣的 `parse_value`（int 要能解析、enum 要在 choices 裡）；
-  `int` 還要是句子或情境裡出現過的數字（阿拉伯數字或中文數字「三十」「一半」）：「哪個 port 有在聽」曾被抽成 port=3000，那是 recipe 例句裡的數字（2026-12-08 #179）
+  `int` 還要是句子或情境裡出現過的數字（阿拉伯數字或中文數字「三十」「一半」）：「哪個 port 有在聽」曾被抽成 port=3000，那是 recipe 例句裡的數字（2026-12-08 #179）；
+  有固定選項的 `enum`（必填、選填都一樣）要是句子或情境裡提到的選項：「整理下載資料夾」曾被填成 kind=pdf、to=文件，直接提案搬檔案（#189）。沒填的照常問
 - 有 glob 的 path 還要通過 `parse_value`：存在且符合 glob
 - 不合格的丟掉（記在 routing.jsonl 的 `dropped`），照一般順序往下（情境 → default → ask）
 - **只要提案裡有任何一個 slot 值來自模型，這個動作就一定要確認**：即使 §5 的表會直接執行（curated／config、read、`confirm = "auto"`，

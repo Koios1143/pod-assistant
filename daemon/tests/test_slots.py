@@ -159,3 +159,14 @@ def test_a_word_taken_by_a_path_slot_is_not_also_the_string_value(tmp_path):
     slots = {"name": StringSlot(type="string", pattern="[^/\\s]+"), "parent": PathSlot(type="path", default="~")}
     got = from_sentence(slots, "在 Downloads 裡開一個 notes 資料夾", {"window.cwd": str(tmp_path)})
     assert got == {"parent": str(tmp_path / "Downloads"), "name": "notes"}
+
+
+def test_a_required_enum_value_the_sentence_never_mentions_is_dropped(tmp_path):
+    """2026-12-08 #189：「整理下載資料夾」被判斷填成 kind=pdf、to=文件，直接提案搬檔案。"""
+    from pod_assistant.recipe import EnumSlot
+    from pod_assistant.slots import accept
+    slots = {"kind": EnumSlot(type="enum", required=True, choices=["pdf", "jpg"]), "to": EnumSlot(type="enum", required=True, choices=["文件", "圖片"])}
+    ok, dropped = accept(slots, {"kind": "pdf", "to": "文件"}, tmp_path, ["整理下載資料夾"])
+    assert ok == {} and set(dropped) == {"kind", "to"}
+    ok, _ = accept(slots, {"kind": "pdf", "to": "文件"}, tmp_path, ["把 pdf 搬到文件"])
+    assert ok == {"kind": "pdf", "to": "文件"}

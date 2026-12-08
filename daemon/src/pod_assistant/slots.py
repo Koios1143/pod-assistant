@@ -281,8 +281,9 @@ def accept(slots: Mapping[str, Slot], raw: Mapping[str, Scalar], base: Path, wor
         if _free_text(slot) and not (text.strip() and any(text.strip() in w for w in words)):
             dropped[name] = "句子與情境裡找不到這個值"
             continue
-        # 選填、有固定選項的 enum：句子沒提到就不填（#112：「下載資料夾有幾個檔案」被填成 kind=pdf，還因為值來自模型而多問一次確認）
-        if isinstance(slot, EnumSlot) and slot.choices and not slot.required and not any(text.strip().lower() in w.lower() for w in words):
+        # 有固定選項的 enum：句子沒提到就不填（#112：「下載資料夾有幾個檔案」被填成 kind=pdf；
+        # #189：必填的也一樣，「整理下載資料夾」被填成 kind=pdf、to=文件，直接提案搬檔案。沒填的會問使用者）
+        if isinstance(slot, EnumSlot) and slot.choices and not any(text.strip().lower() in w.lower() for w in words):
             dropped[name] = "句子沒有提到這個選項"
             continue
         parsed = parse_value(slot, text, base)
