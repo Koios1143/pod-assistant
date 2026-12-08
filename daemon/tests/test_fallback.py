@@ -689,3 +689,19 @@ def test_the_model_is_told_the_current_time():
     from datetime import datetime
     msgs = fb.messages(fb.INSTRUCT, "早安", {}, [], now=datetime(2026, 12, 8, 5, 34))
     assert "現在：2026 年 12 月 8 日（星期二）05:34" in msgs[-1]["content"]
+
+
+def test_claims_of_done_work_are_dropped_from_tool_answers():
+    # #163：工具模式只能唯讀，「已複製」一定是假的
+    say = (fb.Segment(tag="report", text="目前時間已複製為 20261208_121538。"), fb.Segment(tag="proposal", text="可以用 date 指令。"))
+    out = fb.drop_done_claims(fb.Advice(kind="propose", say=say, command="date"))
+    assert [s.text for s in out.say] == ["可以用 date 指令。"]
+    state = (fb.Segment(tag="report", text="這台已安裝 ffmpeg，藍牙已開啟。"),)
+    assert fb.drop_done_claims(fb.Advice(kind="answer", say=state)).say == state  # 狀態描述不算
+    only = (fb.Segment(tag="report", text="已幫你刪除。"),)
+    assert fb.drop_done_claims(fb.Advice(kind="answer", say=only)).say == only  # 全部都是就留著
+
+
+def test_a_lone_done_claim_goes_when_a_command_is_proposed():
+    only = (fb.Segment(tag="report", text="目前的時間已複製為 20261208_121946。"),)
+    assert fb.drop_done_claims(fb.Advice(kind="propose", say=only, command="date")).say == ()
