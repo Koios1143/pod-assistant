@@ -4,3 +4,4 @@
 {"query": "幫我開 Firefox", "expect": "沒裝 Firefox；該提這台的瀏覽器是 Zen，而不是提 sudo pacman -S firefox（待改）"}
 {"query": "1 英里是幾公里", "expect": "規則換算（好）"}
 {"query": "我好累", "expect": "閒聊（好）"}
+{"query": "幫我開 Firefox", "expect": "open-app：沒有 Firefox，已安裝的瀏覽器 Zen（#283）"}

@@ -39,6 +39,7 @@ import os, re, subprocess, sys
 want = os.environ["APP"].strip().lower()
 dirs = [os.path.expanduser("~/.local/share/applications"), "/usr/share/applications"]
 found = dict()
+cats = dict()
 for d in dirs:
     for f in sorted(os.listdir(d)) if os.path.isdir(d) else []:
         if not f.endswith(".desktop") or f[:-8] in found:
@@ -49,6 +50,7 @@ for d in dirs:
             continue
         name = (re.search(r"^Name=(.*)$", main, re.M) or [None, f[:-8]])[1].strip()
         found[f[:-8]] = name
+        cats[f[:-8]] = (re.search(r"^Categories=(.*)$", main, re.M) or [None, ""])[1]
 def score(fid, name):
     ids = [fid.lower(), fid.lower().split(".")[-1]]
     if want in ids or want == name.lower():
@@ -58,8 +60,23 @@ def score(fid, name):
     return 0
 hits = sorted(((score(i, n), i, n) for i, n in found.items() if score(i, n)), reverse=True)
 best = [h for h in hits if h[0] == hits[0][0]] if hits else []
+# 2026-12-08 #283：「幫我開 Firefox」這台沒有 Firefox，回答提了 sudo pacman -S firefox；這台的瀏覽器是 Zen。常見程式的類別 → 先說同類已安裝的
+KINDS = {"WebBrowser": ("瀏覽器", ("firefox", "chrome", "chromium", "brave", "edge", "opera", "vivaldi", "safari", "zen")),
+         "TextEditor": ("文字編輯器", ("vscode", "code", "vim", "gedit", "sublime", "notepad", "kate")),
+         "Office": ("文書軟體", ("word", "excel", "powerpoint", "libreoffice", "onlyoffice", "wps")),
+         "Player": ("影音播放器", ("vlc", "mpv", "celluloid", "totem", "spotify")),
+         "TerminalEmulator": ("終端機", ("kitty", "alacritty", "foot", "wezterm", "konsole", "gnome-terminal", "terminal")),
+         "FileManager": ("檔案管理員", ("nautilus", "dolphin", "thunar", "nemo", "explorer"))}
 if not best:
-    print("找不到叫「%s」的已安裝程式（只找得到有桌面捷徑的程式）。要裝的話說「有沒有裝 %s」" % (os.environ["APP"], os.environ["APP"]))
+    print("這台沒有叫「%s」的已安裝程式（只找得到有桌面捷徑的程式）。" % os.environ["APP"])
+    for cat, (label, names) in KINDS.items():
+        if any(n in want or want in n for n in names):
+            same = [n for i, n in found.items() if cat in cats.get(i, "").split(";")]
+            if same:
+                print("已安裝的%s：%s；要開的話說「打開 %s」。" % (label, "、".join(sorted(set(same))[:5]), sorted(set(same))[0]))
+            break
+    else:
+        print("要裝的話說「有沒有裝 %s」。" % os.environ["APP"])
     sys.exit(0)
 if len(best) > 1:
     print("有好幾個像的：" + "、".join("%s（%s）" % (n, i) for _, i, n in best[:5]) + "；說清楚一點要開哪一個")

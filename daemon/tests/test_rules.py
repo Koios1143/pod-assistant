@@ -90,3 +90,11 @@ def test_kernel_version_rule(text, hit):
     """2026-12-08 #175：「我的核心是幾版」答成 CPU 核心數。"""
     got = rules.match(text)
     assert (got is not None and got.recipe == "system/kernel-version") == hit
+
+
+def test_opening_an_app_by_its_english_name_goes_to_open_app():
+    """#283：「幫我開 Firefox」交給模型 7 秒；「打開 vlc」被 tldr 的 kde-inhibit 範例接走。"""
+    assert rules.match("幫我開 Firefox") == rules.Hit("desktop/open-app", {"app": "Firefox"})
+    assert rules.match("打開 Zen Browser") == rules.Hit("desktop/open-app", {"app": "Zen Browser"})
+    for q in ("開 wifi", "打開藍牙", "打開 vlc 播放影片"):
+        assert rules.match(q) is None or rules.match(q).recipe != "desktop/open-app", q

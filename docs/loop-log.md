@@ -148,6 +148,15 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #283 「幫我開 Firefox」：沒裝時說這台同類的程式
+
+- 來源：#280 的情境——「幫我開 Firefox」交給模型 7 秒，提 sudo pacman -S firefox（這台的瀏覽器是 Zen）。再試：「打開 vlc」被 tldr 的 kde-inhibit 範例接走（提案 kde-inhibit --colorCorrect vlc）；「開一下 word」交給模型 6.4 秒。
+- 原因：open-app 的例句裡沒有這些英文名稱，召回抓不到。
+- 做了：rules.OPEN_APP（「幫我開／打開／開一下／啟動＋英文名稱」→ open-app 帶 app；wifi、藍牙、vpn 這類開關排除）；
+  open-app 找不到時看常見程式的類別（瀏覽器、文字編輯器、文書、播放器、終端機、檔案管理員），列出這台同類、已安裝的（.desktop 的 Categories）。
+- 結果（直接跑腳本）：Firefox → 「已安裝的瀏覽器：Zen Browser」；vlc → mpv；word → LibreOffice。測試 daemon 上三句都 0.0 秒走 open-app（dry-run 不執行，所以看不到輸出）。
+- 驗證：pytest 1640；eval 7；ux 0。
+
 ### 2026-12-08 #282 文件面板（長的解說）裡的 LaTeX
 
 - #281 只處理了對話框與對話紀錄；長的 ▸ 解說開在文件面板，裡面的式子仍是原文。
