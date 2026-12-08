@@ -148,6 +148,14 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #280 pacman 的 db.lck
+
+- 情境（測試 daemon 20:34–20:40，使用者在會議中，不開畫面）：六句（experiments/ux/everyday-4.jsonl）。
+  「pacman 卡在 lock 怎麼辦」→ 模型答「這台電腦未安裝 paccache」（無關）。另外記下：「什麼是 systemd」15.5 秒；「幫我開 Firefox」沒提這台的瀏覽器是 Zen，反而提 sudo pacman -S firefox。
+- 做了：`recipes/system/pacman-lock.toml`（read：鎖檔在不在、有沒有 pacman／yay／paru 在跑；都沒有才給 sudo rm 的指令，不代為執行）。
+- 驗證：index build；兩句 Direct 正確；eval 7；ux 0；pytest。
+- 下一步：要開沒裝的程式時，先說這台有的同類程式（瀏覽器 → Zen）；知識問答的速度。
+
 ### 2026-12-08 #279 「怎麼把螢幕錄下來」：Wayland 用 wf-recorder
 
 - 情境（測試 daemon 20:30–20:36，會議已結束但這批沒有用到畫面）：六句（experiments/ux/everyday-3.jsonl）。

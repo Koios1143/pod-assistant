@@ -1,0 +1,50 @@
+schema  = 1
+id      = "system/pacman-lock"
+kind    = "command"
+title   = "pacman 說資料庫被鎖住（db.lck）"
+summary = "看有沒有 pacman、yay 之類的還在跑；都沒有才是上次中斷留下的鎖，給出刪掉它的指令（要 sudo，Pod 不代為執行）"
+tags    = ["pacman", "lock", "update"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "pacman 卡在 lock 怎麼辦",
+  "unable to lock database",
+  "pacman 說資料庫被鎖住",
+  "更新的時候說 db.lck 存在",
+  "failed to init transaction unable to lock database",
+]
+keywords = ["db.lck", "lock database", "資料庫被鎖", "pacman 鎖", "unable to lock"]
+negative = ["螢幕怎麼鎖", "pacman 最近裝了什麼"]
+
+# 2026-12-08 #280：模型答「這台電腦未安裝 paccache」，和問題無關
+[run]
+argv = ["sh", "-c", '''
+lock=/var/lib/pacman/db.lck
+busy=$(ps -eo pid=,comm= | grep -Ew 'pacman|yay|paru|pamac|packagekitd|makepkg' | grep -v grep)
+if [ ! -e "$lock" ]; then
+  echo "現在沒有 $lock，資料庫沒有被鎖。如果剛才看到錯誤，可能那個程式已經跑完了，再試一次就好。"
+elif [ -n "$busy" ]; then
+  echo "$lock 存在，而且還有套件管理程式在跑："
+  printf '%s\\n' "$busy" | sed 's/^ */  PID /'
+  echo "等它跑完再更新；不要刪鎖檔（兩個 pacman 同時改資料庫會弄壞它）。"
+else
+  echo "$lock 存在，但沒有 pacman、yay、paru 之類的在跑（建立於 $(date -r "$lock" '+%m/%d %H:%M')），是上次中斷留下的鎖。"
+  echo "在終端機執行（要 sudo，Pod 不代為執行）：sudo rm $lock"
+fi
+''']
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+pacman 改資料庫前會建立 /var/lib/pacman/db.lck，結束時刪掉；同時有兩個 pacman 會互相擋住。
+更新被中斷（關機、斷電、Ctrl+C）時鎖檔會留下來，之後每次都說 unable to lock database。
+只有確定沒有套件管理程式在跑時才能刪；刪了之後如果上次更新中斷在一半，最好再跑一次 sudo pacman -Syu 把它完成。"""
+alternatives = [
+  { tool = "sudo rm /var/lib/pacman/db.lck", when = "確定沒有 pacman 在跑時" },
+]

@@ -1,0 +1,6 @@
+{"query": "pacman 卡在 lock 怎麼辦", "expect": "system/pacman-lock（#280；原本模型答「沒裝 paccache」）"}
+{"query": "什麼是 systemd", "expect": "知識問答；15.5 秒太慢（待查）"}
+{"query": "藍牙耳機連不上", "expect": "藍牙診斷（好，0.6 秒）"}
+{"query": "幫我開 Firefox", "expect": "沒裝 Firefox；該提這台的瀏覽器是 Zen，而不是提 sudo pacman -S firefox（待改）"}
+{"query": "1 英里是幾公里", "expect": "規則換算（好）"}
+{"query": "我好累", "expect": "閒聊（好）"}
