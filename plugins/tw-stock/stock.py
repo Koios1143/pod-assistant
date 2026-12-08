@@ -121,7 +121,9 @@ def main(argv: list[str]) -> int:
     ]
     figure = {"title": f"{label}　收盤價", "unit": "元", "series": [{"label": label, "points": points}],
               "source": "臺灣證券交易所", "digits": 2}
-    print(json.dumps({"text": "\n".join(lines), "figure": figure}, ensure_ascii=False))
+    say = [f"{label} {md(last[0])}收盤 {last[1]:g} 元。",
+           f"{md(first[0])}到現在{trend}（{change:+.1f}%），最高 {hi[1]:g}（{md(hi[0])}），最低 {lo[1]:g}（{md(lo[0])}）；走勢圖在旁邊（資料：證交所）。"]
+    print(json.dumps({"text": "\n".join(lines), "figure": figure, "say": say}, ensure_ascii=False))
     return 0
 
 

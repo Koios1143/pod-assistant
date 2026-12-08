@@ -151,7 +151,12 @@ def main(argv: list[str]) -> int:
         "source": "fawazahmed0/currency-api（市場參考中價）",
         "digits": digits,
     }
-    print(json.dumps({"text": "\n".join(lines), "figure": figure}, ensure_ascii=False))
+    say = [f"1 {name} = {f(last[1])} {qname}（{md(last[0])}的市場中價，不是銀行的買賣價）。"]
+    if (n := amount(text)) is not None and n > 1:
+        # 問的是金額：換算放第一句
+        say.insert(0, next(x for x in lines if x.startswith("使用者問的金額")).replace("使用者問的金額：", "") + "。")
+    say.append(f"最近 {days} 天{trend}（{change:+.1f}%），最高 {f(hi[1])}（{md(hi[0])}），最低 {f(lo[1])}（{md(lo[0])}）；走勢圖在旁邊。")
+    print(json.dumps({"text": "\n".join(lines), "figure": figure, "say": say}, ensure_ascii=False))
     return 0
 
 

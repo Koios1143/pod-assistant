@@ -784,3 +784,16 @@ async def test_clip_questions_need_a_known_topic_and_an_ask_for_how_it_works():
         assert agent.wants_clip(q) is not None, q
     for q in ("一個 sin 函數的形狀會長什麼樣子呢", "幫我排序這個資料夾的檔案", "ls 怎麼排序"):
         assert agent.wants_clip(q) is None, q
+
+
+async def test_a_plugin_that_writes_its_own_sentences_skips_the_model(tmp_path):
+    """#276：匯率、股價的句子是 plugin 算好的；模型改寫要多 4.5 秒，還可能抄錯數字。"""
+    async def rate(box, value, asked):
+        return tools.ToolResult("資料", True, say=("1 日圓 = 0.2054 新台幣。", "最近 30 天下跌（-0.7%）。"))
+    async def search(query, k):
+        return []
+    box = tools.Toolbox(search, FakeExecutor(), tldr_roots=(tmp_path,), home=tmp_path, extra=(tools.Tool("exchange_rate", "匯率", "request", "幣別", rate),))
+    script = Script(steps=[], finals=[ANSWER])
+    advice = await agent.Agent(box, transport=script).advise("日幣匯率走勢", {}, [], route="knowledge")
+    assert script.of("final") == [] and advice.pod_said
+    assert [s.text for s in advice.say] == ["1 日圓 = 0.2054 新台幣。", "最近 30 天下跌（-0.7%）。"]

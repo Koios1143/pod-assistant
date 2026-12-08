@@ -223,7 +223,8 @@ def figure_result(t: PluginTool, stdout: str, note: str = "") -> tools.ToolResul
     if isinstance(figure, ImageFigure) and not image_ok(figure.path):
         log.warning("plugin tool %s: image %s ignored (not a file under %s)", t.name, figure.path, IMAGE_DIR)
         figure = None
-    return tools.ToolResult(note + text, True, figure=figure)
+    say = tuple(str(x)[:300] for x in data.get("say") or () if str(x).strip())[:4]
+    return tools.ToolResult(note + text, True, figure=figure, say=say)
 
 
 # 圖片卡片只顯示這個目錄底下的檔案（plugin 的輸出；tmpfs，關機清掉）：UI 不會因為 plugin 寫錯路徑去讀別的檔案
