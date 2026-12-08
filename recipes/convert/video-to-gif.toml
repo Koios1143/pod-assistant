@@ -1,0 +1,73 @@
+schema  = 1
+id      = "video-to-gif"
+kind    = "command"
+title   = "影片轉 GIF"
+summary = "把一段影片轉成 GIF 動畫（每秒 12 張、預設寬 640，先算調色盤所以顏色不會花）"
+tags    = ["video", "convert", "gif", "ffmpeg"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "把這個影片轉成 gif",
+  "mp4 轉 gif",
+  "怎麼把 mp4 轉成 gif",
+  "做成動圖",
+  "螢幕錄影轉成 gif",
+  "convert video to gif",
+]
+keywords = ["gif", "動圖", "mp4", "影片", "ffmpeg"]
+negative = ["gif 轉 mp4", "影片壓小一點", "把螢幕錄成影片"]
+
+[requires]
+cmd = ["ffmpeg"]
+pkg = ["ffmpeg"]
+
+[slots.input]
+type     = "path"
+required = true
+glob     = "*.mp4"
+from     = ["selection.file", "clipboard.file", "window.cwd_pick"]
+ask      = "要轉哪個影片？（拖進來或貼上路徑）"
+
+[slots.width]
+type    = "int"
+default = 640
+
+[slots.output]
+type    = "path"
+default = "{input|dir}/{input|stem}.gif"
+
+# 2026-12-08 #140：「怎麼把 mp4 轉成 gif」交給模型，給 `ffmpeg -i input.mp4 … output.gif`（範例檔名，#133）。
+# palettegen／paletteuse：先算這段影片的 256 色調色盤再上色，GIF 才不會滿是雜點；-n 不覆蓋已有的檔案（-y 以外 ffmpeg 會停下來問）
+[run]
+argv = [
+  "ffmpeg", "-hide_banner", "-loglevel", "error", "-n",
+  "-i", "{input}",
+  "-vf", "fps=12,scale={width}:-1:flags=lanczos,split[a][b];[a]palettegen[p];[b][p]paletteuse",
+  "-loop", "0",
+  "{output}",
+]
+
+[risk]
+level = "write"
+undo  = ["rm", "--", "{output}"]
+
+[explain]
+concept = """
+GIF 最多只有 256 色、沒有聲音，而且檔案通常比原影片大很多：所以要降低每秒張數（fps=12）和寬度（scale）。
+palettegen 先看過整段影片挑出最適合的 256 色，paletteuse 再用這組顏色上色，比直接轉好看得多。
+長影片轉出來會很大：只要一小段的話，先剪短（ffmpeg 的 -ss 開始時間、-t 長度）。"""
+args = { "-vf" = "影像濾鏡：fps 張數、scale 寬度（-1 = 高度照比例）、palettegen／paletteuse 調色盤", "-loop" = "0 = 無限重播", "-n" = "輸出檔已存在就停下來，不覆蓋" }
+alternatives = [
+  { tool = "ffmpeg -ss 5 -t 3 -i 影片 …", when = "只要其中幾秒" },
+  { tool = "gifski", when = "要更好的畫質（要另外安裝）" },
+]
+see_also = ["man:ffmpeg(1)", "archwiki:FFmpeg"]
+
+[after]
+check   = { exists = "{output}" }
+say     = [{ tag = "report", text = "已輸出 {output|name}。" }]
+on_fail = "escalate"

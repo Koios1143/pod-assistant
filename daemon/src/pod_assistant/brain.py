@@ -371,6 +371,16 @@ def _is_pod_own(recipe: RecipeBase) -> bool:
     return recipe.id.startswith("pod/") and recipe.trust == "curated"
 
 
+CONVERSION = re.compile(r"(?P<a>[A-Za-z0-9]+|影片|圖片|文件)\s*(?:轉成|轉為|轉|換成|to)\s*(?P<b>[A-Za-z0-9]+|影片|圖片|文件)", re.IGNORECASE)
+
+
+def _reversed_conversion(recipe: RecipeBase, text: str) -> bool:
+    """「gif 轉 mp4」被 video-to-gif（標題「影片轉 GIF」）直接採用（#140）：句子的來源格式是 recipe 的輸出格式，方向相反。
+    階段一直接採用時判斷模型不會看到，所以在這裡擋，交給後面的層。"""
+    q, t = CONVERSION.search(text), CONVERSION.search(recipe.title)
+    return q is not None and t is not None and q["a"].lower() == t["b"].lower() != q["b"].lower()
+
+
 def _judged_howto_needs_slots(recipe: RecipeBase, judged: Values, text: str) -> bool:
     """判斷模型選的匯入作法（tldr），句子是問作法、必填的值卻沒有（#122）：「怎麼讓 zsh 有自動補全」→ 判斷選了
     pueue-completions，再問「要填什麼？（範例是 /usr/share/zsh/site-functions）」。這時交給模型回答（帶著參考），不問範例的佔位。
@@ -712,6 +722,8 @@ class RouterBrain:
         final = NoMatch() if chatting else judging.resolve(stage1, verdict)
         if isinstance(final, Direct) and self.feedback is not None and self.feedback.excluded(q.text, final.recipe_id):
             final = NoMatch()  # 使用者說過這句用這份是錯的（feedback.py）
+        if isinstance(final, Direct) and _reversed_conversion(self.recipes[final.recipe_id], q.text):
+            final = NoMatch()
         self._last_route = (q.text, final.recipe_id if isinstance(final, Direct) else None)
         judged: Values = {}
         dropped: dict[str, str] = {}
