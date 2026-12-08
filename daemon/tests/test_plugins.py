@@ -381,3 +381,9 @@ def test_this_month_starts_on_the_first():
     stock = _load(lint.find_repo_root() / "plugins" / "tw-stock" / "stock.py")
     assert stock.period_days("鴻海這個月") == max(5, dt.date.today().day - 1)
     assert stock.period_days("本月的走勢") == max(5, dt.date.today().day - 1)
+
+
+def test_a_figure_tool_can_hand_pod_its_own_sentences():
+    t = plugins.PluginTool(name="exchange_rate", description="d", param="request", param_description="p", argv=["x"], figure=True)
+    r = plugins.figure_result(t, json.dumps({"text": "t", "say": ["一句。", "", "兩句。"]}, ensure_ascii=False))
+    assert r.say == ("一句。", "兩句。")

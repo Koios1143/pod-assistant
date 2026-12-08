@@ -86,6 +86,8 @@ class ToolResult:
     ask: str | None = None
     # 給 UI 畫的圖表（plugin 的 figure，已經檢查過格式）：工具模式收集起來，brain 開圖表面板（design.md §4.8）
     figure: Any = None
+    # Pod 直接說的句子（plugin 輸出的 say，#276）：數字由程式算好，不讓模型改寫（匯率、股價）
+    say: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

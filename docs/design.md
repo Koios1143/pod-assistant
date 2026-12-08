@@ -501,6 +501,7 @@ active 或 away 時按 **Ctrl+L**（或 `qs -p ui ipc call pod log`）開關一�
   游標移到線上顯示那一天的值。下一句或 Esc 關掉。
 - 資料由 plugin 給：plugin 工具宣告 `figure = true` 時 stdout 是 `{"text", "figure"}`，figure 照 `protocol.Chart` 檢查，
   不合格就只用 text。模型不畫圖、不產生數字，只用 text 寫一兩句。
+- plugin 可以輸出 `say`（#276）：程式算好的句子由 Pod 直接說（`pod_said`），不經模型改寫。匯率、股價用它（6 → 1.8 秒、3.8 → 1.0 秒，數字不會被抄錯）；函數圖的形狀描述仍由模型寫。
 - 第一個用到的是匯率（`plugins/exchange-rate`）：問匯率時程式先查（像天氣，`agent._first_tool`），台銀牌告會擋自動抓取，
   所以用 fawazahmed0/currency-api 的市場參考中價，回答與圖表都標出來源與「不是銀行買賣價」。
 

@@ -763,6 +763,10 @@ class Agent:
                 url = json.loads(args)["url"]
                 return Advice(kind="answer", say=(Segment(tag="report", text=f"{url} 的第一個畫面在旁邊的卡片。要整理網頁的內容，說「讀一下 {url}」。"),),
                               latency_ms=(self.clock() - start) * 1000, model=self.spec.name, route=route, tools=tuple(trace), pod_said=True)
+            if result.ok and result.say:
+                # plugin 寫好的句子（匯率、股價，#276）：數字是算好的，模型改寫只會更慢（約 4.5 秒）、還可能抄錯
+                return Advice(kind="answer", say=tuple(Segment(tag="report", text=t) for t in result.say),
+                              latency_ms=(self.clock() - start) * 1000, model=self.spec.name, route=route, tools=tuple(trace), pod_said=True)
             if result.ok and name == "explain_clip":
                 # 範本寫好的說明（或「還沒有範本」「沒裝 manim」）：Pod 直接說
                 say = tuple(Segment(tag="report", text=line) for line in result.text.splitlines() if line.strip())
