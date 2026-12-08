@@ -25,6 +25,8 @@ class Segment(_Message):
     note: str | None = None
     # 這一段裡的 LaTeX 式子：原文（含 $ 等符號）→ 畫好的 PNG（mathtex.py）；UI 把原文換成圖片
     math: dict[str, str] | None = None
+    # 每張公式圖的高度（px）：字比較小的地方（對話紀錄 16 px）照比例縮小（#305）
+    math_h: dict[str, int] | None = None
 
 
 class Option(_Message):

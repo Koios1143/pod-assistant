@@ -83,3 +83,12 @@ def test_old_formula_images_are_pruned(tmp_path, monkeypatch):
     os.utime(old, (1000, 1000)); os.utime(new, (100000, 100000))
     mathtex.prune(now=100000 + 10)
     assert not old.exists() and new.exists()
+
+
+def test_annotate_also_reports_each_formula_height(tmp_path, monkeypatch):
+    """#305：對話紀錄的字是 16 px，UI 用高度照比例縮小公式圖。"""
+    from matplotlib import image
+    monkeypatch.setattr(mathtex, "DIR", tmp_path)
+    seg = mathtex.annotate(Segment(tag="report", text=r"面積 $\pi r^2$"))
+    [(src, path)] = seg.math.items()
+    assert seg.math_h[src] == image.imread(path).shape[0]
