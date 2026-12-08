@@ -72,3 +72,7 @@
 {"id": "d272", "query": "合併 pdf", "intent": "do", "expect": "pdf-merge", "note": "#141 問資料夾"}
 {"id": "d273", "query": "影片太大傳不上去", "intent": "do", "expect": "video-compress", "note": "#142（也是例句）"}
 {"id": "d274", "query": "zip 解開", "intent": "do", "expect": "unzip-extract", "note": "#147（也是例句）"}
+{"id": "d275", "query": "怎麼改滑鼠速度", "intent": "howto", "expect": "desktop/mouse-speed", "note": "#148 之前模型提 nvidia-settings -a MouseSpeed=0.5（X11、和 Hyprland 無關）"}
+{"id": "d276", "query": "滑鼠太慢了", "intent": "howto", "expect": "desktop/mouse-speed", "note": "#148"}
+{"id": "d277", "query": "中文字型是哪個", "intent": "fact", "expect": "desktop/fonts-cjk", "note": "#149 之前模型沒查就建議安裝、編了 noto-fonts-wqy；這台的預設中文無襯線是 Symbols Nerd Font、襯線是 KR 版"}
+{"id": "d278", "query": "我之前怎麼設定 tailscale 的", "intent": "fact", "expect": "none", "note": "#148 看到的：模型提 tailscale up（r049 shell-history-search 沒寫）"}

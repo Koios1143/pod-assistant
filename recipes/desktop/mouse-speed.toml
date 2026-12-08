@@ -1,0 +1,61 @@
+schema  = 1
+id      = "desktop/mouse-speed"
+kind    = "command"
+title   = "滑鼠速度（靈敏度）現在是多少、怎麼改"
+summary = "顯示 Hyprland 目前的滑鼠靈敏度與加速設定、接著的滑鼠，附上暫時與永久修改的方法"
+tags    = ["desktop", "mouse", "input", "hyprland"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "怎麼改滑鼠速度",
+  "滑鼠太慢了",
+  "游標移動太快",
+  "觸控板速度調整",
+  "mouse sensitivity",
+]
+keywords = ["滑鼠", "靈敏度", "游標速度", "觸控板", "sensitivity", "accel"]
+negative = ["游標太小", "滑鼠沒反應", "換滑鼠游標主題"]
+
+[requires]
+cmd = ["hyprctl", "python3"]
+pkg = ["hyprland", "python"]
+
+# 2026-12-08 #148：模型答 `nvidia-settings -a MouseSpeed=0.5`（和 Wayland 的滑鼠無關）。速度由 Hyprland 的 input.sensitivity（-1～1）決定
+[run]
+shell = '''python3 -c '
+import json, subprocess
+def get(opt):
+    out = subprocess.run(["hyprctl", "getoption", opt, "-j"], capture_output=True, text=True).stdout
+    try:
+        d = json.loads(out)
+    except ValueError:
+        return None
+    return d.get("float", d.get("str", d.get("int")))
+sens, accel = get("input:sensitivity"), get("input:accel_profile")
+print("目前靈敏度：%s（-1 最慢、0 不調整、1 最快）" % ("%g" % sens if isinstance(sens, float) else "不明"))
+print("加速曲線：%s" % (accel if accel and accel != "[[EMPTY]]" else "預設（adaptive，移動越快游標走越遠）"))
+devs = json.loads(subprocess.run(["hyprctl", "devices", "-j"], capture_output=True, text=True).stdout or "[]")
+mice = [m["name"] for m in devs.get("mice", [])] if isinstance(devs, dict) else []
+if mice:
+    print("接著的滑鼠／觸控板：" + "、".join(mice[:5]))
+print("暫時改（重新載入設定就恢復）：hyprctl eval \"hl.config({input = {sensitivity = 0.3}})\"")
+print("永久改：~/.config/hypr/hyprland.lua 的 input 區塊裡 sensitivity = 0.3")
+' '''
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+Wayland 下滑鼠速度由 compositor 決定；Hyprland 的 input.sensitivity 從 -1（最慢）到 1（最快），0 是不調整。
+accel_profile 是加速曲線：adaptive（預設，甩得快游標走得遠）或 flat（固定倍率，玩遊戲、畫圖比較好控制）。
+只想改某一支滑鼠：在 hyprland.lua 加 hl.device({ name = "裝置名稱", sensitivity = -0.3 })，名稱用 hyprctl devices 看。
+nvidia-settings、xset 是 X11 的工具，在 Hyprland 下沒有作用。"""
+alternatives = [
+  { tool = "hyprctl devices", when = "想看每個輸入裝置的名稱（per-device 設定要用）" },
+]
+see_also = ["archwiki:Hyprland"]

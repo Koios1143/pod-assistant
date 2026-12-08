@@ -1,0 +1,46 @@
+schema  = 1
+id      = "desktop/fonts-cjk"
+kind    = "command"
+title   = "中文字型：裝了哪些、預設用哪個"
+summary = "列出裝好的中文字型家族，以及繁體中文的預設無襯線、襯線、等寬各會用到哪個字型；預設不是中文字型或是韓、日版時提醒"
+tags    = ["desktop", "fonts", "cjk", "fontconfig"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "中文字型是哪個",
+  "有哪些中文字型",
+  "中文字看起來怪怪的",
+  "預設字型是什麼",
+  "which chinese fonts are installed",
+]
+keywords = ["字型", "字體", "fontconfig", "fc-list", "fc-match", "中文字"]
+negative = ["游標太小", "終端機字型大小"]
+
+[requires]
+cmd = ["fc-list", "fc-match"]
+pkg = ["fontconfig"]
+
+# 2026-12-08 #149：模型沒查就建議安裝、還編了套件名稱 noto-fonts-wqy。只讀 fontconfig；不改設定檔
+[run]
+shell = '''echo "裝好的繁體中文字型家族："; fc-list :lang=zh-tw family | cut -d, -f1 | sort -u | head -12 | sed 's/^/  /'; warn=""; for kind in sans-serif serif monospace; do m=$(fc-match -f '%{family[0]}' "$kind:lang=zh-tw"); case "$kind" in sans-serif) k="無襯線（介面、網頁）";; serif) k="襯線（明體）";; monospace) k="等寬（終端機、程式碼）";; esac; echo "預設的$k：$m"; if ! fc-list ":family=$m:lang=zh-tw" family | grep -q .; then warn="$warn
+  $k用的「$m」不是中文字型，中文會退到別的字型（可能和設定的不同）"; fi; case "$m" in *" KR"|*" JP"|*" SC"|*" K"|*" J") warn="$warn
+  $k用的「$m」是韓／日／簡中版，部分漢字的字形會和台灣的寫法不同";; esac; done; [ -n "$warn" ] && printf '要注意：%s\n' "$warn"; echo "（字型的優先順序由 fontconfig 決定：~/.config/fontconfig/fonts.conf，▸ 解說有範例）"'''
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+Linux 的「預設字型」由 fontconfig 決定：程式要「sans-serif、繁體中文」時，fontconfig 照設定的優先順序挑第一個有中文字的字型。
+Noto Sans CJK 同一個檔案裡有 TC（台灣）、HK、SC（簡中）、JP、KR 幾種版本，同一個漢字的寫法不一樣（例如「骨」「直」），台灣用 TC 版最準。
+要指定：在 ~/.config/fontconfig/fonts.conf 為 sans-serif、serif、monospace 各加一個 <alias><family>sans-serif</family><prefer><family>Noto Sans CJK TC</family></prefer></alias>，
+存檔後 fc-cache -f，再重開程式。"""
+alternatives = [
+  { tool = "fc-match -s 'sans-serif:lang=zh-tw'", when = "想看完整的候選順序" },
+  { tool = "fc-list :lang=zh-tw", when = "想看每個字型檔的路徑與樣式" },
+]
+see_also = ["archwiki:Font configuration", "archwiki:Localization/Chinese"]
