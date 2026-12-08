@@ -64,6 +64,12 @@ Item {
         return m ? esc(m[1]) + '<font face="' + Theme.mono + '">' + esc(m[2]) + "</font>" : figures(esc(s))
     }
     function clearInput() { input.text = "" }
+    // What the input method is composing in a KeySink while the pointer is on the Pod or a card (#313): shown after the text
+    property string strayPreedit: ""
+    // Keys that reached another Pod window (shell.strayKey, #313)
+    function insertText(t) { input.insert(input.cursorPosition, t) }
+    function backspace() { if (input.cursorPosition > 0) input.remove(input.cursorPosition - 1, input.cursorPosition) }
+    function submitInput() { if (input.text.trim() !== "") root.submitted(input.text.trim()) }
     // Small and muted beside the prefix, so the answer still starts on the first line (design.md §4.5).
     function note() {
         return sourceNote === "" ? "" : '<span style="font-size:14px"><font color="' + Theme.muted + '">〔' + esc(sourceNote) + "〕</font></span>"
@@ -159,9 +165,15 @@ Item {
             Item {
                 width: parent.width - ask.width - 10; height: ask.height
                 Text {
-                    visible: input.text.length === 0 && input.preeditText.length === 0
+                    visible: input.text.length === 0 && input.preeditText.length === 0 && root.strayPreedit.length === 0
                     text: "請輸入需求"; color: Theme.muted
                     font.family: Theme.face; font.pixelSize: 20
+                }
+                Text {
+                    x: input.cursorRectangle.x + 2
+                    visible: root.strayPreedit.length > 0
+                    text: root.strayPreedit; font.underline: true
+                    color: Theme.ink; font.family: Theme.face; font.pixelSize: 20
                 }
                 TextInput {
                     id: input

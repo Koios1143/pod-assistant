@@ -2,7 +2,7 @@ schema  = 1
 id      = "pod/history"
 kind    = "answer"
 title   = "跟 Pod 的對話紀錄在哪"
-summary = "這次的對話按 Ctrl+L 看；Esc 退場時清掉。Pod 另外在這台留了路由與操作紀錄（private_data/history/），只在本機"
+summary = "這次的對話按 Ctrl+H 看；Esc 退場時清掉。Pod 另外在這台留了路由與操作紀錄（private_data/history/），只在本機"
 tags    = ["pod", "history", "log"]
 trust   = "curated"
 
@@ -22,7 +22,7 @@ negative = ["上次開機是什麼時候", "最近裝了哪些套件"]
 # 2026-12-08 #207：「我跟 Pod 的對話紀錄在哪」答成叫出 Pod 的快捷鍵；「Pod 會記得我說過的話嗎」答「沒有記憶功能」（不完全對）
 [answer]
 say = [
-  { tag = "report", text = "這次叫出 Pod 以來的對話按 Ctrl+L 看；按 Esc 退場時清掉，下次叫出從頭開始（待命不會清）。" },
+  { tag = "report", text = "這次叫出 Pod 以來的對話按 Ctrl+H 看；按 Esc 退場時清掉，下次叫出從頭開始（待命不會清）。" },
   { tag = "report", text = "另外 Pod 在這台記了每句話走了哪條路、執行過的指令：private_data/history/ 的 routing.jsonl 與 actions.jsonl，只在本機、不上傳。" },
 ]
 

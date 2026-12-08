@@ -124,14 +124,14 @@ Scope {
         box.clearInput();
         focusTimer.restart();
     }
-    // The box shows at most this many lines of a segment; the full text is in the log panel (Ctrl+L,
+    // The box shows at most this many lines of a segment; the full text is in the log panel (Ctrl+H,
     // design.md §4.8). Without the cap a 15-line status report pushed the box off the bottom of the screen.
     readonly property int boxLines: 8
     function fitBox(seg) {
         const lines = seg.text.split("\n");
         if (lines.length <= boxLines) return seg;
         const rest = lines.length - (boxLines - 1);
-        return Object.assign({}, seg, { text: lines.slice(0, boxLines - 1).join("\n") + "\n…（還有 " + rest + " 行，Ctrl+L 看完整的）" });
+        return Object.assign({}, seg, { text: lines.slice(0, boxLines - 1).join("\n") + "\n…（還有 " + rest + " 行，Ctrl+H 看完整的）" });
     }
     function onSay(t, segs, opts) {
         logAdd({ who: "pod", segments: segs });
@@ -156,13 +156,14 @@ Scope {
         if (phase !== "wait") return;
         client.ack(turn, segIndex);
         if (segIndex + 1 < segments.length) { segIndex++; shown = 0; phase = "typing"; typer.restart(); }
-        else startInput();
+        else { chart = null; startInput(); }  // read to the end: the card has been seen (#314); Ctrl+H can open it again
     }
     function choose() {
         const id = options[optionIndex].id;
         logAdd({ who: "choice", text: options[optionIndex].label });
         if (draftId !== "") draftId = "";  // 取消 in the box while the bunker draft is open: the daemon cancels it
         if (id === "run" || id === "confirm") pod.confirm();
+        if (id === "ok") chart = null;  // 了解: the card has been seen (#314); Ctrl+H can open it again
         client.choose(turn, id);
         options = []; phase = "busy";
     }
@@ -230,15 +231,16 @@ Scope {
     // gives it back. Hyprland only hands an OnDemand layer the keyboard when it maps (2026-12-07:
     // switching Exclusive → OnDemand on a mapped window drops focus), so a summon maps it again.
     property bool remapping: false
-    readonly property bool focused: stage.Window.active || logPanel.focused || draftPanel.focused || docPanel.focused
+    readonly property bool focused: stage.Window.active || podSink.Window.active || chartPanel.focused || logPanel.focused || draftPanel.focused || docPanel.focused
     // Opening or closing the log moves the keyboard between our own windows; the box loses it a moment
     // before the panel gets it, so blur waits.
     //
     // The pointer on the Pod or on one of its cards counts as being with Pod (#313, user: 「當滑鼠在 pod 3D model、
     // pod 叫出的畫面上的時候並不會被認為是 focus 在 pod 系統上」). Hyprland's focus follows the mouse (follow_mouse = 1):
-    // the box takes the keyboard back on hover, but the Pod and the cards take no keys, and on the way to them the
-    // pointer crosses the gap above the box, over the window below, which takes the keyboard. So blur waits a little
-    // longer, and the pointer reaching the Pod or a card hands the keyboard back to the box, as a click on the Pod does.
+    // a layer that takes no keys never gets the keyboard on hover, and on the way to it the pointer crosses the gap
+    // above the box, over the window below, which does. So while Pod is up its window and the cards take the keyboard
+    // on hover too (OnDemand) and pass every key to the box (KeySink → strayKey / strayText); blur waits a little,
+    // so a quick pass over the gap does not flash the box translucent.
     onFocusedChanged: {
         if (focused) { blurTimer.stop(); send("focus"); }
         else if (!remapping) blurTimer.restart();
@@ -246,23 +248,42 @@ Scope {
     Timer {
         id: blurTimer
         interval: 250
-        onTriggered: {
-            if (root.focused || root.remapping) return;
-            if (root.pointerOnPod && (root.mode === "active" || root.mode === "away")) root.takeKeyboard(); else root.send("blur");
+        onTriggered: if (!root.focused && !root.remapping) root.send("blur")
+    }
+    // The box's keys, wherever they were typed.
+    function boxKey(event) {
+        const k = event.key, ctrl = (event.modifiers & Qt.ControlModifier) !== 0;
+        if (k === Qt.Key_Escape) { send("dismiss"); event.accepted = true; return; }
+        if (ctrl && k === Qt.Key_H) { toggleLog(); event.accepted = true; return; }
+        if (ctrl && k === Qt.Key_D) { send("dock"); event.accepted = true; return; }
+        if (phase === "input") return;
+        if (k === Qt.Key_Return || k === Qt.Key_Enter) {
+            if (phase === "options") choose(); else advance();
+            event.accepted = true;
+        } else if (phase === "options" && (k === Qt.Key_Up || k === Qt.Key_Left)) {
+            optionIndex = Math.max(0, optionIndex - 1); event.accepted = true;
+        } else if (phase === "options" && (k === Qt.Key_Down || k === Qt.Key_Right || k === Qt.Key_Tab)) {
+            optionIndex = Math.min(options.length - 1, optionIndex + 1); event.accepted = true;
         }
     }
-    readonly property bool pointerOnPod: podHover.hovered || chartPanel.hovered || logPanel.hovered || draftPanel.hovered || docPanel.hovered
-    onPointerOnPodChanged: {
-        if (!pointerOnPod || focused || remapping) return;
-        if (mode === "away") send("summon");          // like a click on the Pod: back to active, box takes the keys
-        else if (mode === "active") { blurTimer.stop(); takeKeyboard(); }
+    // A key that reached the Pod's window or a card: the box's keys, and while asking, typing goes into the box.
+    function strayKey(event) {
+        boxKey(event);
+        if (event.accepted || phase !== "input") { event.accepted = true; return; }
+        const k = event.key;
+        if (k === Qt.Key_Return || k === Qt.Key_Enter) { box.submitInput(); event.accepted = true; }
+        else if (k === Qt.Key_Backspace) { box.backspace(); event.accepted = true; }
+        // other keys: text arrives through the sink's own input (strayText), committed input-method text included
     }
+    function strayText(t) {
+        box.strayPreedit = "";
+        if (phase === "input" && (mode === "active" || mode === "away")) box.insertText(t); }
     function takeKeyboard() {
         remapping = true;
         Qt.callLater(() => { remapping = false; focusTimer.restart(); });
     }
     // The full log of this summon (pillar 8, proposals.md P4): what the UI sent and was told, kept in
-    // memory and dropped on Esc like the daemon's conversation (§4.7). Ctrl+L or `ipc call pod log`.
+    // memory and dropped on Esc like the daemon's conversation (§4.7). Ctrl+H or `ipc call pod log`.
     property var log: []
     property bool logOpen: false
     function logAdd(entry) { log = log.concat([entry]); }
@@ -300,6 +321,10 @@ Scope {
                 if (!first) rows.push('<hr style="background-color:' + Theme.rail + '; height:1px; border:none">');
                 rows.push('<p style="margin-top:6px; margin-bottom:8px">' + label("你", Theme.muted) + "&nbsp;&nbsp;"
                     + '<span style="color:' + Theme.selInk + '; font-size:18px">' + esc(e.text) + "</span></p>");
+            } else if (e.who === "panel") {
+                // The card that came with this answer: closed once read (#314), opened again from here
+                rows.push('<p style="margin-left:18px; margin-bottom:6px"><a href="panel:' + log.indexOf(e) + '" style="color:' + Theme.accent
+                    + '; text-decoration:none">' + label("▸ 再看一次：" + esc(e.title), Theme.accent) + "</a></p>");
             } else if (e.who === "choice") {
                 rows.push('<p style="margin-left:18px; margin-bottom:6px">' + label("▸ " + esc(e.text), Theme.muted) + "</p>");
             } else for (const g of e.segments) {
@@ -340,9 +365,13 @@ Scope {
     // the keyboard. The next question or Esc closes it.
     property var chart: null
     property string chartKind: "chart"
-    function openChart(content) {
+    function panelTitle(f) {
+        return f.kind === "image" || f.kind === "video" ? (f.caption || "圖片") : f.kind === "weather" ? f.place + "　天氣" : f.title;
+    }
+    function openChart(content, again) {
         let next = null;
         try { next = JSON.parse(content); } catch (e) { next = null; }
+        if (next && !again) logAdd({ who: "panel", content: content, title: panelTitle(next) });
         // A picture and a chart want different card sizes: switching kinds starts from the default size again.
         const kindOf = f => f.kind === "image" || f.kind === "video" ? "image" : f.kind === "weather" ? "weather" : "chart";
         if (next && chartKind !== kindOf(next)) { chartKind = kindOf(next); chartPanel.tall = chartKind === "image" ? 400 : chartKind === "weather" ? 330 : 320; chartPanel.reset(); }
@@ -483,7 +512,8 @@ Scope {
         anchors { top: true; bottom: true; left: true; right: true }
         exclusionMode: ExclusionMode.Ignore
         WlrLayershell.layer: WlrLayer.Overlay
-        WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+        // While Pod is up, the pointer on it takes the keyboard (#313, KeySink); docked or hidden, never.
+        WlrLayershell.keyboardFocus: root.mode === "active" || root.mode === "away" ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
         WlrLayershell.namespace: "pod-assistant"
         // Only the Pod takes input here (the box is its own window), so a click anywhere else reaches
         // that window. While the Pod is held, the whole window does, so a fast drag never slips off the body.
@@ -494,6 +524,7 @@ Scope {
         readonly property int bottomInset: Hyprland.monitorFor(screen)?.lastIpcObject?.reserved?.[3] ?? 0
 
         Item { id: nothing; width: 0; height: 0 }
+        KeySink { id: podSink; onKey: event => root.strayKey(event); onTyped: t => root.strayText(t); onComposing: t => box.strayPreedit = t }
 
         Item { id: outside; anchors.fill: parent }
 
@@ -598,7 +629,6 @@ Scope {
             width: pod.bodyW * pod.scale; height: pod.bodyH * pod.scale
             x: pod.x + (pod.width - width) / 2
             y: pod.y + (pod.height - height) / 2
-            HoverHandler { id: podHover }
 
             MouseArea {
                 anchors.fill: parent
@@ -637,21 +667,10 @@ Scope {
             focus: true
 
             Keys.onEscapePressed: root.send("dismiss")
-            Shortcut { sequence: "Ctrl+L"; onActivated: root.toggleLog() }
-            // Ctrl+D: to the corner, even mid-answer; the answer waits there (readyNote).
+            // Ctrl+H: the log (history) of this summon; Ctrl+D: to the corner, even mid-answer; the answer waits there (readyNote).
+            Shortcut { sequence: "Ctrl+H"; onActivated: root.toggleLog() }
             Shortcut { sequence: "Ctrl+D"; onActivated: root.send("dock") }
-            Keys.onPressed: event => {
-                if (root.phase === "input") return;
-                const k = event.key;
-                if (k === Qt.Key_Return || k === Qt.Key_Enter) {
-                    if (root.phase === "options") root.choose(); else root.advance();
-                    event.accepted = true;
-                } else if (root.phase === "options" && (k === Qt.Key_Up || k === Qt.Key_Left)) {
-                    root.optionIndex = Math.max(0, root.optionIndex - 1); event.accepted = true;
-                } else if (root.phase === "options" && (k === Qt.Key_Down || k === Qt.Key_Right || k === Qt.Key_Tab)) {
-                    root.optionIndex = Math.min(root.options.length - 1, root.optionIndex + 1); event.accepted = true;
-                }
-            }
+            Keys.onPressed: event => root.boxKey(event)
 
             DialogBox {
                 id: box
@@ -684,8 +703,7 @@ Scope {
         id: chartPanel
         screen: win.screen
         visible: root.chart !== null && (root.mode === "active" || root.mode === "away")
-        title: root.chart ? ((root.chart.kind === "image" || root.chart.kind === "video") ? root.chart.caption
-            : root.chart.kind === "weather" ? root.chart.place + "　天氣" : root.chart.title) : ""
+        title: root.chart ? root.panelTitle(root.chart) : ""
         chart: root.chart && root.chart.kind !== "image" && root.chart.kind !== "video" && root.chart.kind !== "weather" ? root.chart : null
         weather: root.chart && root.chart.kind === "weather" ? root.chart : null
         image: root.chart && (root.chart.kind === "image" || root.chart.kind === "video") ? root.chart : null
@@ -694,6 +712,9 @@ Scope {
         wide: 0.3; maxWidth: 560; tall: 320
         presence: root.presence
         onDismissed: root.chart = null
+        onStrayKey: event => root.strayKey(event)
+        onStrayText: t => root.strayText(t)
+        onStrayPreedit: t => box.strayPreedit = t
     }
 
     // The other cards go left of an open chart, so both stay readable.
@@ -705,11 +726,20 @@ Scope {
         dock: root.cardRect
         screen: win.screen
         visible: root.logOpen && (root.mode === "active" || root.mode === "away")
-        title: "這次的對話（Ctrl+L 關閉）"
+        title: "這次的對話（Ctrl+H 關閉）"
         body: root.logText
         presence: root.presence
         onDismissed: root.toggleLog()
-        Shortcut { sequence: "Ctrl+L"; onActivated: root.toggleLog() }
+        Shortcut { sequence: "Ctrl+H"; onActivated: root.toggleLog() }
+        onLinkActivated: link => {
+            const m = /^panel:(\d+)$/.exec(link);
+            if (m && root.log[+m[1]] && root.log[+m[1]].who === "panel") {
+                root.openChart(root.log[+m[1]].content, true);
+                // beside the log, not on top of it
+                chartPanel.py = logPanel.py;
+                chartPanel.px = Math.max(0, logPanel.px - chartPanel.pw - 14);
+            }
+        }
     }
 
     PodPanel {

@@ -79,7 +79,7 @@ level = "read"
 [explain]
 concept = """
 瀏覽器下載的檔案預設放在下載資料夾（xdg-user-dir DOWNLOAD，通常是 ~/Downloads）。
-這裡依修改時間排序，最新的在前；用 Ctrl+L 可以看完整的列表，複製檔名。"""
+這裡依修改時間排序，最新的在前；用 Ctrl+H 可以看完整的列表，複製檔名。"""
 alternatives = [
   { tool = "ls -lt ~/Downloads | head", when = "在終端機自己看時" },
   { tool = "find ~/Downloads -name '*.pdf' -newermt 2026-12-01", when = "要找某個日期之後的檔案時（日期寫成 YYYY-MM-DD）" },
