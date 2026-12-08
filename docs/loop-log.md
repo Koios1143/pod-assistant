@@ -138,6 +138,19 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #143 外接螢幕沒畫面（monitor-not-detected 放棄；hdmi 解說補充）
+
+**目標**：r019「外接螢幕沒有畫面」（預期 monitor-not-detected，沒寫）。
+**查到的**：這台的 HDMI／DP 接在 NVIDIA（card0），內建螢幕在 Intel（card1）；`~/.config/hypr/gpu.lua` 只在 envycontrol 是 hybrid／nvidia 時把
+NVIDIA 加進 AQ_DRM_DEVICES——integrated 模式下外接埠完全不能用（目前是 hybrid）。
+**試的**：read 診斷（各接頭 status 與所在的卡、envycontrol 模式、hyprctl monitors all，結論分 integrated／沒接上／Hyprland 沒用它／被停用），本身跑起來正確。
+但 r017「怎麼接 HDMI 分享螢幕」被拉走：7 → 9（判斷 none）、拿掉 HDMI 字 → 10（判斷改選它）、negative 加改寫的「要怎麼接投影機分享畫面」→ 10。
+依約定放棄（同 #29、#135、#138 的 wifi）：判斷在相近的候選之間不穩。
+**留下的**：hdmi-extend-display 的解說補上「外接螢幕完全沒畫面時」：接在獨顯、integrated 模式不能用、看 /sys/class/drm/…/status
+（解說不進 embedding，eval 仍 7）。
+**觀察**：判斷不穩已經讓四件事放棄（#29、#135、#138、#143），都是「新的診斷 recipe 和既有的設定 recipe 很像」。值得做一件專門的事：
+判斷時把候選順序打亂問兩次、不一致就當 Clarify 讓使用者選——要先量對評估代價的影響。
+
 ### 2026-12-08 #142 影片壓小（feat/video-compress）
 
 **情境**：r039「影片壓小一點，太大傳不上去」（預期 video-compress，沒寫）。
