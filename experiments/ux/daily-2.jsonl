@@ -168,3 +168,5 @@
 {"id": "d368", "query": "日幣現在多少", "intent": "realtime", "expect": "none", "note": "#190"}
 {"id": "d369", "query": "好無聊", "intent": "chat", "expect": "none", "note": "#191 之前：「時間是 14:20，星期二，2026 年 12 月 8 日。」"}
 {"id": "d370", "query": "我心情不好", "intent": "chat", "expect": "none", "note": "#191 之前：「Pod 沒有查到當前的系統狀態或情緒資料，僅依語句回應。」"}
+{"id": "d371", "query": "這台用的是什麼 shell", "intent": "fact", "expect": "system/shell-info", "note": "#193 之前模型只跑 which bash 就答 zsh（碰巧對：kitty 設 zsh、登入 shell 是 bash）"}
+{"id": "d372", "query": "外接螢幕的解析度是多少", "intent": "fact", "expect": "none", "note": "#193：hyprctl monitors 正常；沒接外接螢幕時照實說"}

@@ -24,7 +24,19 @@ negative = ["python 裝在哪", "zsh 的設定檔是哪個"]
 # Pod 是 systemd 的使用者服務，它自己的 PATH 和終端機不同；從使用者的登入 shell 讀（-l 讀 profile、-i 讀 rc）
 [run]
 argv = ["sh", "-c", '''
-sh_=$(getent passwd "$(id -un)" | cut -d: -f7); sh_=${sh_:-/bin/sh}
+term_shell() {
+  for f in "$HOME/.config/kitty/kitty.conf:^shell[[:space:]]" "$HOME/.config/foot/foot.ini:^shell[[:space:]]*=" "$HOME/.config/ghostty/config:^command[[:space:]]*="; do
+    file=${f%%:*}; pat=${f#*:}
+    [ -f "$file" ] || continue
+    v=$(grep -E "$pat" "$file" | tail -1 | sed -E 's/^[a-z]+[[:space:]]*=?[[:space:]]*//; s/[[:space:]].*$//')
+    [ -n "$v" ] && { echo "$v ${file##*/.config/}"; return; }
+  done
+  f="$HOME/.config/alacritty/alacritty.toml"
+  [ -f "$f" ] && v=$(grep -A3 '^\[terminal.shell\]\|^\[shell\]' "$f" | sed -n 's/^program *= *"\(.*\)"/\1/p' | head -1) && [ -n "$v" ] && echo "$v alacritty/alacritty.toml"
+}
+# #193：終端機設定的 shell 優先（kitty.conf 的 shell /usr/bin/zsh；登入 shell 是 bash 時 PATH 可能不同）
+set -- $(term_shell)
+sh_=${1:-$(getent passwd "$(id -un)" | cut -d: -f7)}; sh_=${sh_:-/bin/sh}
 p=$(timeout 5 "$sh_" -lic 'printf "%s" "$PATH"' 2>/dev/null </dev/null | tail -n 1)
 src="終端機（${sh_##*/}）"
 [ -n "$p" ] || { p=$PATH; src="Pod 自己"; }
