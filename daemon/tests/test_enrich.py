@@ -216,3 +216,9 @@ def test_shi_zhi_is_not_turned_into_the_measure_word(text):
 @pytest.mark.parametrize("text, taiwan", [("滑鼠遊標大小", "滑鼠游標大小"), ("Hyprland 窗體管理器", "Hyprland 視窗管理器"), ("旅遊標準", "旅遊標準")])
 def test_cursor_and_window_manager(text, taiwan):
     assert enrich.taiwan_text(text) == taiwan
+
+
+def test_mainland_words_from_page_summaries_become_taiwanese():
+    """#269：read_webpage 的摘要「Linux 分發版」「包管理倉」，404 的「無法訪問」。"""
+    out = enrich.to_taiwan("輕量的 Linux 分发版，社區的包管理仓，目前无法访问，按回车键")
+    assert out == "輕量的 Linux 發行版，社群的套件庫，目前無法連上，按 Enter 鍵"
