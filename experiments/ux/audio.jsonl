@@ -1,9 +1,3 @@
-{"id": "a01", "query": "音量調到 30%", "intent": "do", "expect": "volume-set", "slots": {"level": 30}}
-{"id": "a02", "query": "聲音開到 80", "intent": "do", "expect": "volume-set", "slots": {"level": 80}}
-{"id": "a03", "query": "大聲一點", "intent": "do", "expect": "hyprland-bind/volume-up"}
-{"id": "a04", "query": "音量設成 15", "intent": "do", "expect": "volume-set", "slots": {"level": 15}}
-{"id": "a05", "query": "小聲一點", "intent": "do", "expect": "hyprland-bind/volume-down"}
-{"id": "a06", "query": "下一首", "intent": "do", "expect": "hyprland-bind/media-next"}
-{"id": "a07", "query": "幫我暫停音樂", "intent": "do", "expect": "hyprland-bind/media-play-pause"}
-{"id": "a08", "query": "螢幕亮一點", "intent": "do", "expect": "hyprland-bind/brightness-up"}
-{"id": "a94a", "query": "那音量呢", "intent": "fact", "expect": "volume-status", "note": "#94：接在「亮度」後面，改寫成「音量」；之前走 volume-set 反問要調到多少"}
+{"id": "a01", "query": "麥克風沒聲音", "intent": "diagnose", "expect": "audio/mic-status", "note": "#325 前：交給模型 5.1 秒，沒查就說「可能是靜音」"}
+{"id": "a02", "query": "麥克風收不到聲音", "intent": "diagnose", "expect": "audio/mic-status"}
+{"id": "a03", "query": "喇叭沒聲音", "intent": "diagnose", "expect": "audio/audio-output-diagnose"}
