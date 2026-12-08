@@ -56,6 +56,7 @@ def test_phrase_rules(text, recipe):
 
 @pytest.mark.parametrize("text, package", [
     ("node 版本", "node"), ("python 的版本是多少", "python"), ("我的 hyprland 是哪一版", "hyprland"),
+    ("python 是什麼版本", "python"), ("git 現在是幾版", "git"), ("ffmpeg 裝的是哪個版本", "ffmpeg"), ("node 版本是什麼", "node"),
     ("kernel 版本", None), ("hyprland 最新版本是幾版", None), ("版本", None), ("怎麼看 node 版本", None),
 ])
 def test_version_rule(text, package):
