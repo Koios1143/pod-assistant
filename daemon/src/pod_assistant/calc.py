@@ -70,6 +70,13 @@ UNITS: dict[str, tuple[str, float]] = {
     "公斤": ("重量", 1), "kg": ("重量", 1), "磅": ("重量", 0.45359237), "lb": ("重量", 0.45359237), "lbs": ("重量", 0.45359237),
     "公克": ("重量", 0.001), "克": ("重量", 0.001), "g": ("重量", 0.001), "盎司": ("重量", 0.028349523125), "oz": ("重量", 0.028349523125),
 }
+# 容量（#326：「1TB 等於幾 GB」交給模型 11.2 秒，答 1024 GB）：KB／MB／GB／TB 是 1000 進位（硬碟、SI），KiB／MiB／GiB／TiB 是 1024 進位
+for _i, _p in enumerate("KMGTP", start=1):
+    for _name in (_p + "B", _p.lower() + "b"):
+        UNITS[_name] = ("容量", 1000.0 ** _i)
+    for _name in (_p + "iB", _p.lower() + "ib"):
+        UNITS[_name] = ("容量", 1024.0 ** _i)
+UNITS["B"] = UNITS["byte"] = UNITS["位元組"] = ("容量", 1.0)
 TEMP = {"攝氏": "C", "°C": "C", "℃": "C", "度C": "C", "C": "C", "華氏": "F", "°F": "F", "℉": "F", "度F": "F", "F": "F"}
 _NUM = r"(?P<n>-?\d+(?:\.\d+)?)"
 _UNIT = "|".join(sorted(map(re.escape, UNITS), key=len, reverse=True))
@@ -87,7 +94,13 @@ def convert(text: str) -> str | None:
         a, b = UNITS[m["a"]] if m["a"] in UNITS else UNITS[m["a"].lower()], UNITS[m["b"]] if m["b"] in UNITS else UNITS[m["b"].lower()]
         if a[0] != b[0] or m["a"] == m["b"]:
             return None
-        return f"{m['n']} {m['a']} ≈ {_round(float(m['n']) * a[1] / b[1])} {m['b']}"
+        value = float(m["n"]) * a[1] / b[1]
+        exact = abs(float(_round(value).replace(",", "")) - value) <= 1e-9 * max(1.0, abs(value))
+        out = f"{m['n']} {m['a']} {'=' if exact else '≈'} {_round(value)} {m['b']}"
+        if a[0] == "容量" and ("i" in m["a"]) == ("i" in m["b"]) and "i" not in m["a"] and m["a"].upper() != "B":
+            # 兩邊都是 1000 進位：補一句系統顯示的 1024 進位，這是「1 TB 硬碟只剩 931 GB」的原因
+            out += f"（硬碟標示用 1000 進位；Linux 和 Windows 常顯示 1024 進位，{m['n']} {m['a']} ≈ {_round(float(m['n']) * a[1] / UNITS[m['b'][0].upper() + 'iB'][1])} {m['b'][0].upper()}iB）"
+        return out
     if m := TEMP_Q.fullmatch(t):
         src = TEMP.get(m["a1"] or "") or TEMP.get((m["a2"] or "").upper().replace("℃", "°C").replace("℉", "°F")) or TEMP.get(m["a2"] or "")
         dst = TEMP.get(m["b1"] or "") or TEMP.get((m["b2"] or "").upper()) or TEMP.get(m["b2"] or "")
