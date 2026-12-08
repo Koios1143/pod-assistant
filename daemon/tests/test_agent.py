@@ -223,7 +223,7 @@ async def test_chat_skips_the_tools(tmp_path):
     advice = await leg(tmp_path, script).ask("今天好累", {}, [])
     assert advice.kind == "chat" and advice.route == "chat" and advice.tools == ()
     assert [k for k, _ in script.bodies] == ["route", "final"]
-    assert script.of("final")[0]["messages"][0]["content"] == fb.SYSTEM
+    assert script.of("final")[0]["messages"][0]["content"] == fb.CHAT_SYSTEM  # 閒聊用短提示（#262）
 
 
 async def test_continuing_a_chat_does_not_classify(tmp_path):
