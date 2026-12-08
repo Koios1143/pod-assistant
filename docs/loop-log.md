@@ -143,6 +143,16 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #176 SSH 金鑰；閒聊不編天氣（feat/round-176）
+
+- 情境（13:17–13:19 測試 daemon）：「我的 ssh key 在哪」交給模型：~/.ssh 在沙箱裡被遮住，模型說「實際內容需由使用者自行檢查」，再反問要不要看私鑰檔；
+  「早安」→「今天是星期二，天氣應該還不錯」（沒查天氣）；「我的硬碟健康嗎」回了用量；「ssh 連不上」說已連上 Wi-Fi、又說 NetworkManager 沒啟動；
+  提醒、錄影、桌布、流量正常（流量沒有 vnstat 時照實說）。
+- 做了什麼：新增 curated `network/ssh-keys`（`ssh-keygen -l` 讀 .pub：類型、長度、指紋、註解、私鑰在不在；ssh-agent 載入幾把；不輸出任何金鑰本體）；
+  `fallback.CHAT_CLAIM` 加「天氣…不錯／很熱／晴…」；補 #175 `asks_latest_out_there` 的單元測試。
+- 驗證：pytest 1531 過；eval 代價 7；ux 回歸 0（104 句）；dry-run：ssh key 列出兩把、早安沒有天氣。
+- 下一步：「ssh 連不上」的矛盾（NetworkManager 實際是 active）；「我的硬碟健康嗎」至少該說用量不是健康、SMART 要 root（`sudo smartctl -a`，只顯示指令）。
+
 ### 2026-12-08 #175 「最新的…」問市面上的；核心版本（feat/latest-is-online）
 
 - 情境（13:12–13:15 測試 daemon）：「nvidia 最新的顯卡是哪張」階段一 Clarify，判斷選了本機的 fact/gpu，回這台的顯卡；
