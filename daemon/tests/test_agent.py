@@ -655,3 +655,37 @@ async def test_numbers_about_this_machine_must_come_from_what_the_model_saw():
     assert "沒有查到" in none.say[0].text
     ok = fb.Advice(kind="answer", say=(fb.Segment(tag="report", text="負載 2.22，記憶體 31.1 GB。"),))
     assert agent.drop_ungrounded_numbers(ok, "load 2.22 2.39\n共 31.1 GB") == ok
+
+
+async def test_weather_questions_call_the_weather_tool_before_the_model_picks(tmp_path):
+    async def taipei(box, value, asked):
+        return tools.ToolResult("地點：台北\n明天 12 月 9 日：最高降雨機率 55%", True)
+    async def search(query, k):
+        return []
+    weather = tools.Tool("weather", "天氣", "place", "地點", taipei)
+    box = tools.Toolbox(search, FakeExecutor(), tldr_roots=(tmp_path,), home=tmp_path, extra=(weather,))
+    script = Script(steps=[calls(("web_search", {"query": "台北明天會下雨嗎"}))], finals=[ANSWER])
+    advice = await agent.Agent(box, transport=script).advise("台北明天會下雨嗎", {}, [], route="knowledge")
+    assert [t.name for t in advice.tools] == ["weather"]  # 沒有再交給模型挑工具
+    assert script.of("step") == []
+    assert "55%" in json.dumps(script.of("final")[0]["messages"], ensure_ascii=False)
+    # 沒說地點：weather 工具要問，模型不寫
+    script = Script(steps=[calls(("web_search", {"query": "明天會下雨嗎"}))], finals=[ANSWER])
+    advice = await agent.Agent(place_box(tmp_path), transport=script).advise("明天會下雨嗎", {}, [], route="knowledge")
+    assert advice.needs and advice.say[0].tag == "query" and script.of("final") == []
+
+
+async def test_temperature_of_hardware_is_not_a_weather_question():
+    assert agent.asks_weather("明天會下雨嗎") and agent.asks_weather("外面幾度")
+    assert not agent.asks_weather("CPU 現在幾度") and not agent.asks_weather("獨顯現在幾度")
+
+
+async def test_days_past_the_forecast_are_said_to_be_unknown():
+    weather = ("地點：新竹\n今天 12 月 8 日（星期二）：22–28°C，最高降雨機率 45%。清晨 陰天\n"
+               "明天 12 月 9 日（星期三）：20–25°C，最高降雨機率 55%。\n後天 12 月 10 日（星期四）：19–21°C，最高降雨機率 70%。")
+    note = agent.beyond_forecast("新竹這週末天氣如何", weather)
+    assert note is not None and "週末的還查不到" in note and "12 月 10 日（星期四）" in note
+    assert agent.beyond_forecast("新竹下週會下雨嗎", weather) is not None
+    assert agent.beyond_forecast("新竹明天天氣", weather) is None
+    friday = weather.replace("（星期四）", "（星期六）")
+    assert agent.beyond_forecast("新竹這週末天氣如何", friday) is None
