@@ -148,6 +148,15 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #279 「怎麼把螢幕錄下來」：Wayland 用 wf-recorder
+
+- 情境（測試 daemon 20:30–20:36，會議已結束但這批沒有用到畫面）：六句（experiments/ux/everyday-3.jsonl）。
+  「怎麼把螢幕錄下來」模型提案 `ffmpeg -f x11grab …`（X11 的做法，在 Hyprland 上錄不到）。「推薦我一部電影」把《小丑》說成輕鬆幽默（模型品質，記下）。
+- 做了：`recipes/media/screen-record.toml`（answer：wf-recorder、slurp 框選、Ctrl+C 停止、OBS；解說講 x11grab 為什麼不行）。
+  id 用評估資料裡 r037「把螢幕錄成影片」預期的 `screen-record`：它就是處理錄螢幕的 recipe；只教怎麼做、不代為開始錄影——錄影要有看得見的指示，
+  錄影 plugin 仍在等使用者決定（✋）。第一次用別的 id 時 r037 從 NoMatch 變成 Direct 錯誤（eval 7 → 10），改 id 後回到 7（標記沒改）。
+- 驗證：index build；eval 7；ux 回歸 0（加兩句）；pytest。
+
 ### 2026-12-08 #278 「上禮拜下載的 pdf」與「這週有什麼行程」
 
 - 情境（測試 daemon 20:27–20:33，不開畫面——使用者在會議中）：六句日常（experiments/ux/everyday-2.jsonl）。四句好；兩句有問題：
