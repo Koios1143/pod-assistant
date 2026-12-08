@@ -37,9 +37,10 @@ type    = "enum"
 choices = ["最大"]
 
 # 2026-12-08 #231：「幫我找昨天下載的檔案」列了今天的、上週的，沒說昨天到底有沒有。說了今天／昨天就先講那天有沒有
+# #278：「幫我找上禮拜下載的 pdf」列了今天的；週也算一段（週一到週日）
 [slots.day]
 type    = "enum"
-choices = ["今天", "昨天"]
+choices = ["今天", "昨天", "上禮拜", "上週", "上星期", "這禮拜", "這週", "本週"]
 
 # 2026-12-07 #53：「幫我找昨天下載的 pdf」→ 模型用 find -mtime -1 查、照實說沒有，但使用者其實想找「最近那個 pdf」（12/2 下載的）。
 # 直接列最新的，日期自己看；下載資料夾從 xdg-user-dir 取（中文環境可能是「下載」）
@@ -51,9 +52,16 @@ d=$(xdg-user-dir DOWNLOAD 2>/dev/null); [ -n "$d" ] && [ "$d" != "$HOME" ] || d=
 [ -d "$d" ] || { echo "找不到下載資料夾（$d）。"; exit 0; }
 ext=; order=; day=; for a in "$@"; do case "$a" in kind=*) ext=${a#kind=};; order=*) order=${a#order=};; day=*) day=${a#day=};; esac; done
 if [ -n "$day" ]; then
-  [ "$day" = 昨天 ] && on=$(date -d yesterday +%F) || on=$(date +%F)
-  hits=$(find "$d" -maxdepth 1 -type f ${ext:+-iname "*.$ext"} -newermt "$on 00:00" ! -newermt "$on 23:59:59" -printf '%TH:%TM  %f\n' 2>/dev/null | sort -r)
-  label="$day（$(date -d "$on" +%m/%d)）"
+  mon=$(date -d "-$(( $(date +%u) - 1 )) days" +%F)
+  case "$day" in
+    昨天) from=$(date -d yesterday +%F); to=$from; fmt='%TH:%TM  %f\n' ;;
+    上禮拜|上週|上星期) from=$(date -d "$mon -7 days" +%F); to=$(date -d "$mon -1 day" +%F); fmt='%Tm/%Td %TH:%TM  %f\n' ;;
+    這禮拜|這週|本週) from=$mon; to=$(date +%F); fmt='%Tm/%Td %TH:%TM  %f\n' ;;
+    *) from=$(date +%F); to=$from; fmt='%TH:%TM  %f\n' ;;
+  esac
+  hits=$(find "$d" -maxdepth 1 -type f ${ext:+-iname "*.$ext"} -newermt "$from 00:00" ! -newermt "$to 23:59:59" -printf "$fmt" 2>/dev/null | sort -r)
+  [ "$from" = "$to" ] && span=$(date -d "$from" +%m/%d) || span="$(date -d "$from" +%m/%d)–$(date -d "$to" +%m/%d)"
+  label="$day（$span）"
   if [ -n "$hits" ]; then echo "$label下載了 $(printf '%s\n' "$hits" | grep -c .) 個${ext:+ $ext }檔案："; printf '%s\n' "$hits" | head -10 | sed 's/^/  /'; exit 0; fi
   echo "$label沒有下載${ext:+ $ext }檔案；最近的在下面。"
 fi
