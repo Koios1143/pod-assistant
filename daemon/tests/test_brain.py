@@ -913,3 +913,10 @@ async def test_ways_of_saying_the_answer_was_wrong(text, wrong):
     """2026-12-08 #198：使用者實際說「我要問的不是這個」，被當成新問題交給模型。"""
     from pod_assistant.feedback import is_wrong
     assert is_wrong(text) is wrong
+
+
+async def test_an_answer_that_restates_the_request_is_not_appended_again():
+    """2026-12-08 #199：「今天天氣」問地點，回「台北天氣今天天氣」→ 變成「台北天氣今天天氣今天天氣」。"""
+    from pod_assistant.brain import _restates
+    assert _restates("台北天氣今天天氣", "今天天氣")
+    assert not _restates("台北", "明天天氣如何") and not _restates("新竹", "今天天氣")

@@ -176,3 +176,5 @@
 {"id": "d376", "query": "現在時間", "intent": "fact", "expect": "none", "note": "#198 真實紀錄 12-08 14:26：被 desktop/copy-datetime 接走（把時間複製到剪貼簿）；10:57 交給模型。現在走規則層"}
 {"id": "d377", "query": "我要問的不是這個", "intent": "followup", "expect": "none", "note": "#198 真實紀錄 14:29：沒被當成回饋，交給模型"}
 {"id": "d378", "query": "讓 pod 暫時待在旁邊的快捷鍵是什麼", "intent": "howto", "expect": "pod/dock", "note": "#198 真實紀錄 14:28：答成叫出 Pod 的 Super + /"}
+{"id": "d379", "query": "台北天氣今天天氣", "intent": "realtime", "expect": "none", "note": "#199 真實紀錄 13:46：接在「今天天氣」（問地點）之後被接成「台北天氣今天天氣今天天氣」"}
+{"id": "d380", "query": "台式蛋餅的由來是什麼", "intent": "knowledge", "expect": "none", "note": "#199：「擴充套件為更廣泛的日常早餐」"}
