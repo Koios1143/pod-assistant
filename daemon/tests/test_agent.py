@@ -776,3 +776,11 @@ async def test_a_url_to_read_goes_straight_to_read_webpage():
     assert json.loads(agent.wants_page("幫我整理 https://a.example/x 的重點")[1]) == {"url": "https://a.example/x"}
     assert agent.wants_page("幫我看一下 https://archlinux.org 長怎樣") is None  # 截圖
     assert agent.wants_page("讀一下這篇") is None
+
+
+async def test_clip_questions_need_a_known_topic_and_an_ask_for_how_it_works():
+    """#268 說明短片：範本裡的概念＋要動畫或問原理才算；「sin 長什麼樣子」仍然是函數圖。"""
+    for q in ("用動畫說明 sin", "泡泡排序怎麼運作", "二分搜尋的原理"):
+        assert agent.wants_clip(q) is not None, q
+    for q in ("一個 sin 函數的形狀會長什麼樣子呢", "幫我排序這個資料夾的檔案", "ls 怎麼排序"):
+        assert agent.wants_clip(q) is None, q

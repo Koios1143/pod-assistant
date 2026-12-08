@@ -885,3 +885,14 @@ async def test_a_chart_from_a_tool_opens_a_chart_panel_before_the_answer(tmp_pat
     panels = [m for m in msgs if isinstance(m, Panel)]
     assert [p.kind for p in panels] == ["chart"] and Chart.model_validate_json(panels[0].content) == chart
     assert msgs.index(panels[0]) < msgs.index(say_of(msgs))
+
+
+@pytest.mark.asyncio
+async def test_pods_own_sentences_are_not_labelled_as_the_models(tmp_path):
+    """#268：說明短片的範本、截圖的說明是寫好的，不標「本地模型・未經確認」。"""
+    class Own:
+        def advise(self, query, context, references, history):
+            return fb.Advice(kind="answer", say=(fb.Segment(tag="report", text="動畫在旁邊。"),), pod_said=True)
+    h = Harness(tmp_path, FakeExecutor(), DIRECT, fallback=fb.FallbackLeg(Own()))
+    say = say_of(await h.query("泡泡排序怎麼運作"))
+    assert [s.source for s in say.segments] == [None]

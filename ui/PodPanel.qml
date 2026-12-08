@@ -1,4 +1,5 @@
 import QtQuick
+import QtMultimedia
 import Quickshell
 import Quickshell.Wayland
 
@@ -23,6 +24,7 @@ PanelWindow {
     property bool followEnd: true        // keep the last line in view as body grows
     property var chart: null             // protocol.Chart: drawn by PodChart instead of the text
     property var image: null             // protocol.ImageFigure: a local picture, its caption and where it came from
+    readonly property bool video: image !== null && image.kind === "video"   // an explain-clips animation: muted, looping
     property bool takesKeys: true
     // The dialog box in screen px (x, y, width, height): the card's default spot is above its right end.
     property rect dock: Qt.rect(0, 0, 0, 0)
@@ -124,15 +126,30 @@ PanelWindow {
                 x: pic.x + (pic.width - pic.paintedWidth) / 2 - 1; y: pic.y + (pic.height - pic.paintedHeight) / 2 - 1
                 width: pic.paintedWidth + 2; height: pic.paintedHeight + 2
                 color: Theme.sel; border.color: Theme.rail; border.width: 1
-                visible: pic.status === Image.Ready
+                visible: pic.status === Image.Ready && !root.video
             }
             Image {
                 id: pic
                 anchors { top: parent.top; left: parent.left; right: parent.right; bottom: caption.top; bottomMargin: 8 }
-                source: root.image ? "file://" + root.image.path : ""
+                visible: !root.video
+                source: root.image && !root.video ? "file://" + root.image.path : ""
                 fillMode: Image.PreserveAspectFit
                 asynchronous: true
                 smooth: true; mipmap: true
+            }
+            // A clip loops without sound; a click pauses or plays it.
+            Video {
+                id: clip
+                visible: root.video
+                anchors.fill: pic
+                source: root.video ? "file://" + root.image.path : ""
+                fillMode: VideoOutput.PreserveAspectFit
+                muted: true
+                loops: MediaPlayer.Infinite
+                autoPlay: true
+                // autoPlay only covers the first source; a second clip in the same card has to be started.
+                onSourceChanged: if (source != "") Qt.callLater(play)
+                MouseArea { anchors.fill: parent; onClicked: clip.playbackState === MediaPlayer.PlayingState ? clip.pause() : clip.play() }
             }
             Item {
                 id: caption
@@ -142,7 +159,7 @@ PanelWindow {
                     anchors { left: parent.left; verticalCenter: parent.verticalCenter }
                     width: parent.width - openLink.width - 16
                     elide: Text.ElideMiddle
-                    text: root.image ? root.image.source : ""
+                    text: root.image ? (root.video ? root.image.source + "（點畫面暫停／播放）" : root.image.source) : ""
                     color: Theme.muted; font.family: Theme.face; font.pixelSize: 12
                 }
                 Text {

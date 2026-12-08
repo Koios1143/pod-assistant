@@ -300,7 +300,8 @@ Scope {
         let next = null;
         try { next = JSON.parse(content); } catch (e) { next = null; }
         // A picture and a chart want different card sizes: switching kinds starts from the default size again.
-        if (next && (chartKind !== (next.kind === "image" ? "image" : "chart"))) { chartKind = next.kind === "image" ? "image" : "chart"; chartPanel.tall = chartKind === "image" ? 400 : 320; chartPanel.reset(); }
+        const kindOf = f => f.kind === "image" || f.kind === "video" ? "image" : "chart";
+        if (next && chartKind !== kindOf(next)) { chartKind = kindOf(next); chartPanel.tall = chartKind === "image" ? 400 : 320; chartPanel.reset(); }
         chart = next;
     }
 
@@ -346,7 +347,7 @@ Scope {
         onPanel: (id, kind, title, content) => {
             if (kind === "editor") root.openDraft(id, title, content);
             else if (kind === "document") root.openDocument(title, content);
-            else if (kind === "chart" || kind === "image") root.openChart(content);
+            else if (kind === "chart" || kind === "image" || kind === "video") root.openChart(content);
         }
     }
 
@@ -637,9 +638,9 @@ Scope {
         id: chartPanel
         screen: win.screen
         visible: root.chart !== null && (root.mode === "active" || root.mode === "away")
-        title: root.chart ? (root.chart.kind === "image" ? root.chart.caption : root.chart.title) : ""
-        chart: root.chart && root.chart.kind !== "image" ? root.chart : null
-        image: root.chart && root.chart.kind === "image" ? root.chart : null
+        title: root.chart ? ((root.chart.kind === "image" || root.chart.kind === "video") ? root.chart.caption : root.chart.title) : ""
+        chart: root.chart && root.chart.kind !== "image" && root.chart.kind !== "video" ? root.chart : null
+        image: root.chart && (root.chart.kind === "image" || root.chart.kind === "video") ? root.chart : null
         takesKeys: false
         dock: root.boxRect
         wide: 0.3; maxWidth: 560; tall: 320
