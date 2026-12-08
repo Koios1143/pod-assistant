@@ -1,0 +1,66 @@
+schema  = 1
+id      = "files/automount-drive"
+kind    = "command"
+title   = "讓硬碟（外接或另一顆）開機自動掛載"
+summary = "列出接著、但還沒寫進 /etc/fstab 的分割區，替每個產生一行用 UUID、加 nofail 的 fstab 設定（要 root 才能改，Pod 只顯示）"
+tags    = ["disk", "mount", "fstab", "files"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+# 2026-12-08 #258：「怎麼設定開機自動掛載外接硬碟」模型提案 nano /etc/fstab（沒有 sudo、只能複製），還要使用者自己提供 sda1、ext4
+[match]
+examples = ["怎麼設定開機自動掛載外接硬碟", "讓另一顆硬碟開機自動掛上", "外接硬碟每次都要自己掛載", "開機自動掛載 ntfs 分割區", "automount a drive at boot"]
+keywords = ["自動掛載", "掛載", "fstab", "開機", "mount"]
+
+[requires]
+cmd = ["lsblk", "python3"]
+pkg = ["util-linux", "python"]
+
+[run]
+argv = ["python3", "-c", '''
+import json, re, subprocess
+fstab = open("/etc/fstab").read() if __import__("os").path.exists("/etc/fstab") else ""
+d = json.loads(subprocess.run(["lsblk", "-J", "-o", "NAME,UUID,FSTYPE,LABEL,MOUNTPOINT,TRAN,SIZE"], capture_output=True, text=True).stdout or "{}")
+OPTS = {"ntfs": "ntfs3", "vfat": "vfat", "exfat": "exfat"}
+rows = []
+for disk in d.get("blockdevices", []):
+    for p in disk.get("children", []) or []:
+        uuid, fs = p.get("uuid"), p.get("fstype")
+        if not uuid or not fs or fs in ("swap", "crypto_LUKS", "LVM2_member") or uuid in fstab:
+            continue
+        if p.get("mountpoint") in ("/", "/boot", "/boot/efi", "/efi", "/home"):
+            continue
+        if fs == "vfat" and (p.get("size") or "").endswith("M"):
+            continue  # EFI 分割區
+        name = re.sub(r"[^A-Za-z0-9_-]", "", p.get("label") or "") or p["name"]
+        kind = OPTS.get(fs, fs)
+        extra = ",uid=%d,gid=%d" % (__import__("os").getuid(), __import__("os").getgid()) if kind in ("ntfs3", "vfat", "exfat") else ""
+        where = "外接（%s）" % disk.get("tran") if disk.get("tran") == "usb" else "內建"
+        rows.append((p["name"], p.get("size"), fs, p.get("label") or "", where,
+                     "UUID=%s  /mnt/%s  %s  defaults,nofail,x-systemd.automount%s  0 0" % (uuid, name, kind, extra)))
+if not rows:
+    print("沒有找到還沒寫進 /etc/fstab 的分割區。外接硬碟要先插上，再問一次。")
+else:
+    print("還沒設定開機掛載的分割區：")
+    for n, size, fs, label, where, line in rows:
+        print("  %s（%s，%s%s，%s）" % (n, size, fs, "，標籤 " + label if label else "", where))
+        print("    fstab 一行：" + line)
+    print("加法（要 root，Pod 不代為執行）：sudo mkdir -p /mnt/名稱，用 sudoedit /etc/fstab 把那一行貼在最後，存檔後 sudo systemctl daemon-reload，再 sudo mount -a 試試看。")
+    print("nofail：開機時硬碟沒插也不會卡住；x-systemd.automount：第一次用到才掛上。")
+'''] 
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+/etc/fstab 一行一個要掛載的分割區：裝置（用 UUID，換 USB 孔也不會變）、掛載點、檔案系統、選項、dump、fsck 順序。
+外接硬碟一定要加 nofail，不然沒插的時候開機會等 90 秒再進救援模式。NTFS 用核心內建的 ntfs3 驅動；uid／gid 讓你的使用者能寫入。
+只想插上時自動出現在檔案管理員，不需要 fstab：udisks2 加檔案管理員就會掛在 /run/media/使用者名稱/ 底下。"""
+alternatives = [
+  { tool = "lsblk -f", when = "自己看每個分割區的 UUID 與檔案系統" },
+  { tool = "udisksctl mount -b /dev/sdX1", when = "不用 root、只掛這一次" },
+]
+see_also = ["archwiki:Fstab", "archwiki:NTFS"]

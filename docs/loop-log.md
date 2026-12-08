@@ -148,6 +148,15 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #259 開機自動掛載硬碟：替每個分割區產生 fstab 一行（files/automount-drive）
+
+- 情境（#258 看到）：「怎麼設定開機自動掛載外接硬碟」模型提案 `nano /etc/fstab`（互動式、沒 sudo，只能複製），還要使用者自己提供 sda1、ext4。
+- 做了什麼：`recipes/files/automount-drive.toml`（唯讀）：lsblk 找出接著、但 UUID 還沒出現在 /etc/fstab 的分割區（排除 swap、LUKS、EFI、系統掛載點），
+  每個產生一行 `UUID=…  /mnt/名稱  檔案系統  defaults,nofail,x-systemd.automount[,uid,gid]  0 0`（NTFS 用 ntfs3，uid／gid 取目前使用者），
+  加法（sudoedit、daemon-reload、mount -a）只顯示。沒有就請使用者先插上外接硬碟。這台現在列出三個內建的 NTFS 分割區（Windows）。
+- 驗證：pytest 1606 passed；eval route --judge 總代價 7；scratch ux 0（新增 f259-1）。
+- 下一步：繼續挑情境。
+
 ### 2026-12-08 #258 誰登入過這台、有沒有遠端登入（system/login-history）
 
 - 情境（dry-run 測試 daemon，19:02–19:08，寫進 routing.jsonl）：誰在用 port 54321、誰登入過這台電腦、開機自動掛載外接硬碟、git 使用者名稱、docker 容器、晚安。
