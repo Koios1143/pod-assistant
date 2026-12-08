@@ -46,7 +46,15 @@ def main(argv: list[str]) -> int:
         last = dt.date.fromisoformat(days[-1]["date"])
         # #217：「新竹這週末天氣」（星期二問）模型把星期四的預報說成週末
         out.append(f"預報只到 {last.month} 月 {last.day} 日（星期{WEEKDAYS[last.weekday()]}）；更後面的日子（例如週末、下週）這裡查不到，要照實說。")
-    print("\n".join(out))
+    # 只問「今天天氣」這類時，Pod 直接說這兩句（#277：模型改寫要 4–5 秒）；問明天、週末、要不要帶傘時 agent 不用它，照舊交給模型
+    gap = " " if place[-1:].isascii() else ""  # 設定的預設城市常是英文（Taipei）：「Taipei 現在」
+    say = [f"{place}{gap}現在{desc(c)}，{c['temp_C']}°C（體感 {c['FeelsLikeC']}°C）。"]
+    if days:
+        t = days[0]
+        rain = max(int(h["chanceofrain"]) for h in t["hourly"])
+        tip = "，出門帶把傘" if rain >= 50 else ""
+        say.append(f"今天 {t['mintempC']}–{t['maxtempC']}°C，降雨機率最高 {rain}%{tip}。")
+    print(json.dumps({"text": "\n".join(out), "say": say}, ensure_ascii=False))
     return 0
 
 

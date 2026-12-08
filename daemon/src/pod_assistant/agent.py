@@ -241,6 +241,10 @@ def already_installed(query: str, box: Toolbox) -> str | None:
     return f"{names[0]} 這台已經裝了（{where}），不用再裝。要看怎麼用，說「{names[0]} 怎麼用」。"
 
 
+# 天氣問得具體（別的日子、時段、要不要帶傘）時交給模型讀預報；只問今天、現在的天氣時 Pod 直接說 plugin 的兩句（#277）
+WEATHER_DETAIL = re.compile(r"明天|後天|明早|明晚|週|周|禮拜|星期|晚上|早上|上午|下午|中午|傍晚|半夜|帶傘|雨傘|會不會|要不要|適合|穿|幾點")
+
+
 def asks_weather(query: str) -> bool:
     return WEATHER_QUESTION.search(query) is not None and _HARDWARE.search(query) is None
 
@@ -763,7 +767,7 @@ class Agent:
                 url = json.loads(args)["url"]
                 return Advice(kind="answer", say=(Segment(tag="report", text=f"{url} 的第一個畫面在旁邊的卡片。要整理網頁的內容，說「讀一下 {url}」。"),),
                               latency_ms=(self.clock() - start) * 1000, model=self.spec.name, route=route, tools=tuple(trace), pod_said=True)
-            if result.ok and result.say:
+            if result.ok and result.say and (name != "weather" or not WEATHER_DETAIL.search(query)):
                 # plugin 寫好的句子（匯率、股價，#276）：數字是算好的，模型改寫只會更慢（約 4.5 秒）、還可能抄錯
                 return Advice(kind="answer", say=tuple(Segment(tag="report", text=t) for t in result.say),
                               latency_ms=(self.clock() - start) * 1000, model=self.spec.name, route=route, tools=tuple(trace), pod_said=True)

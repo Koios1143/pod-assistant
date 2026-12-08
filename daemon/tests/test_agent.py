@@ -797,3 +797,17 @@ async def test_a_plugin_that_writes_its_own_sentences_skips_the_model(tmp_path):
     advice = await agent.Agent(box, transport=script).advise("日幣匯率走勢", {}, [], route="knowledge")
     assert script.of("final") == [] and advice.pod_said
     assert [s.text for s in advice.say] == ["1 日圓 = 0.2054 新台幣。", "最近 30 天下跌（-0.7%）。"]
+
+
+async def test_plain_weather_is_said_from_the_plugin_but_specific_questions_go_to_the_model(tmp_path):
+    """#277：「今天天氣」Pod 直接說 plugin 的兩句；「明天要帶傘嗎」要讀預報，交給模型。"""
+    async def taipei(box, value, asked):
+        return tools.ToolResult("預報…", True, say=("台北現在多雲，24°C。", "今天 22–28°C，降雨機率最高 20%。"))
+    async def search(query, k):
+        return []
+    box = tools.Toolbox(search, FakeExecutor(), tldr_roots=(tmp_path,), home=tmp_path, extra=(tools.Tool("weather", "天氣", "place", "地點", taipei),))
+    script = Script(steps=[], finals=[ANSWER])
+    plain = await agent.Agent(box, transport=script).advise("今天天氣", {}, [], route="knowledge")
+    assert plain.pod_said and script.of("final") == []
+    detail = await agent.Agent(box, transport=script).advise("明天要帶傘嗎", {}, [], route="knowledge")
+    assert not detail.pod_said and len(script.of("final")) == 1
