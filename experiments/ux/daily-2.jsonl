@@ -150,3 +150,6 @@
 {"id": "d350", "query": "那 GPU 呢", "intent": "followup", "expect": "temperatures", "note": "#181：追問只問 GPU，仍列出全部溫度"}
 {"id": "d351", "query": "那硬碟呢", "intent": "followup", "expect": "temperatures", "note": "#182：接在「那 GPU 呢」之後，改寫依據是「那 GPU 呢」而不是「GPU 溫度」，落到模型（8 秒）"}
 {"id": "d352", "query": "大概還能用多久", "intent": "followup", "expect": "battery-status", "note": "#183：接在「電池還剩多少」之後；充飽時之前只回 100%、已充飽，沒有正面回答"}
+{"id": "d353", "query": "怎麼讓某個程式開機自動啟動", "intent": "howto", "expect": "desktop/autostart-app", "note": "#184 之前被 pod/autostart 接走，回答 Pod 自己"}
+{"id": "d354", "query": "我的環境變數 PATH 有哪些", "intent": "fact", "expect": "system/path-env", "note": "#184 之前 tldr 提案 `echo PATH`（少了 $）"}
+{"id": "d355", "query": "怎麼改開機的 grub 選單等待時間", "intent": "howto", "expect": "none", "note": "#184 正常：讀到 GRUB_TIMEOUT=10，sudo 只顯示"}

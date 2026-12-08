@@ -143,6 +143,16 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #184 讓程式自動啟動；PATH（feat/autostart-path）
+
+- 情境（13:49–13:52 測試 daemon；找設定、研究問題）：「怎麼讓某個程式開機自動啟動」被 pod/autostart 接走（回答 Pod 自己會自動啟動）；
+  「我的環境變數 PATH 有哪些」接到 tldr 的 echo，提案 `echo PATH`（少了 $）；Hyprland 設定檔、grub 等待時間、zsh 設定檔、服務 log、fcitx5 切換正常。
+- 做了什麼：新增 curated `desktop/autostart-app`（讀 hyprland.lua 的 `hl.on("hyprland.start", …)` 區塊：第幾行、目前自動啟動的程式、怎麼加；
+  舊的 hyprland.conf 讀 exec-once；背景服務建議 systemd 使用者服務）與 `system/path-env`（從使用者的登入 shell 讀 PATH——
+  Pod 是 systemd 服務，自己的 PATH 和終端機不同；一行一個，標出不存在與重複的）。
+- 驗證：pytest 1541 過；eval 代價 7；ux 回歸 0（「怎麼讓 Pod 開機自動啟動」仍是 pod/autostart）；dry-run 兩句都 Direct。
+- 下一步：繼續找情境。
+
 ### 2026-12-08 #183 充飽時「還能用多久」照實說（feat/battery-on-ac）
 
 - 情境：#181 的「電池還剩多少」→「大概還能用多久」：充飽（current_now = 0）時只回「100%，已充飽」，沒有回答問題。

@@ -1,0 +1,58 @@
+schema  = 1
+id      = "desktop/autostart-app"
+kind    = "command"
+title   = "讓程式在登入桌面時自動啟動"
+summary = "指出 Hyprland 設定裡自動啟動的區塊在哪一行、目前會自動開哪些程式，以及怎麼加新的；也說明 systemd 使用者服務的作法"
+tags    = ["autostart", "hyprland", "startup", "desktop"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "怎麼讓某個程式開機自動啟動",
+  "登入後自動打開 discord",
+  "有哪些程式會自動啟動",
+  "開機自動執行的程式在哪設定",
+  "how to autostart an app on login",
+]
+keywords = ["自動啟動", "開機", "登入", "autostart", "exec-once", "啟動時"]
+negative = ["怎麼讓 Pod 開機自動啟動", "開機要多久"]
+
+# 2026-12-08 #184：「怎麼讓某個程式開機自動啟動」被 pod/autostart 接走，回答的是 Pod 自己。
+# 這台的 Hyprland 設定是 Lua（hyprland.lua）：hl.on("hyprland.start", function() hl.exec_cmd("…") end)；舊的 hyprland.conf 用 exec-once
+[run]
+argv = ["sh", "-c", '''
+d="$HOME/.config/hypr"
+if [ -f "$d/hyprland.lua" ]; then
+  f="$d/hyprland.lua"; start=$(grep -n '^[^-]*hl.on("hyprland.start"' "$f" | head -1 | cut -d: -f1)
+  if [ -n "$start" ]; then
+    echo "登入桌面時自動啟動的程式寫在 ~/.config/hypr/hyprland.lua 第 $start 行起的 hl.on(\"hyprland.start\", …) 裡，目前有："
+    awk -v s="$start" -v home="$HOME" 'NR > s && /^end\)|^\}\)|^end *\)/ { exit } NR > s && /hl.exec_cmd\(/ && !/^[[:space:]]*--/ { line=$0; sub(/.*hl.exec_cmd\("/, "", line); sub(/"\).*/, "", line); gsub(home, "~", line); if (length(line) > 70) line = substr(line, 1, 69) "…"; print "  " line }' "$f"
+    echo "要加一個，在那個區塊裡多寫一行 hl.exec_cmd(\"程式名稱\")，下次登入生效（不用重開機）。"
+  else
+    echo "~/.config/hypr/hyprland.lua 裡沒有 hl.on(\"hyprland.start\", …) 區塊；可以照設定檔裡註解的範例加一個。"
+  fi
+elif [ -f "$d/hyprland.conf" ]; then
+  echo "自動啟動寫在 ~/.config/hypr/hyprland.conf 的 exec-once 行，目前有："
+  grep -n '^[[:space:]]*exec-once' "$d/hyprland.conf" | sed 's/^/  /'
+  echo "要加一個，多寫一行 exec-once = 程式名稱，下次登入生效。"
+else
+  echo "找不到 Hyprland 的設定檔（~/.config/hypr/）。"
+fi
+echo "要開機就在背景跑、當掉會自己重啟的（不需要畫面的服務），寫成 systemd 使用者服務再 systemctl --user enable。"
+'''
+]
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+桌面程式（聊天軟體、輸入法、狀態列）放在 Hyprland 的啟動區塊：登入桌面後依序執行。
+背景服務（同步、伺服器）比較適合 systemd 使用者服務：開機就跑、當掉會重啟、可以用 journalctl --user 看紀錄。"""
+alternatives = [
+  { tool = "systemctl --user enable --now 服務名稱", when = "已經有 .service 檔的背景服務" },
+]
+see_also = ["archwiki:Hyprland", "archwiki:Systemd/User"]
