@@ -173,3 +173,6 @@
 {"id": "d373", "query": "tar.gz 怎麼解壓縮", "intent": "howto", "expect": "none", "note": "#194 之前提案 `tar xzf tar.gz`（格式名稱當檔名）；之後模型解說 xzf"}
 {"id": "d374", "query": "怎麼把多張圖合成一個 pdf", "intent": "howto", "expect": "none", "note": "#194：被 pdf-merge（合併 PDF）接走，問的是圖片轉 PDF"}
 {"id": "d375", "query": "把這個資料夾的照片做成 pdf", "intent": "do", "expect": "convert/images-to-pdf", "note": "#197"}
+{"id": "d376", "query": "現在時間", "intent": "fact", "expect": "none", "note": "#198 真實紀錄 12-08 14:26：被 desktop/copy-datetime 接走（把時間複製到剪貼簿）；10:57 交給模型。現在走規則層"}
+{"id": "d377", "query": "我要問的不是這個", "intent": "followup", "expect": "none", "note": "#198 真實紀錄 14:29：沒被當成回饋，交給模型"}
+{"id": "d378", "query": "讓 pod 暫時待在旁邊的快捷鍵是什麼", "intent": "howto", "expect": "pod/dock", "note": "#198 真實紀錄 14:28：答成叫出 Pod 的 Super + /"}
