@@ -205,6 +205,34 @@ def _section_arg(section: str) -> str:
     return "" if section.strip() in ("（導言）", "導言") else section.strip()
 
 
+# 這台的數字（#215）：「電池跟溫度狀況如何」local 路線一個工具都沒呼叫，寫出「電池 82%、健康度 98%、CPU 48°C」（實際 100%、68%、64°C）。
+# 帶單位的數字或小數，要在模型看過的東西（本機狀態、工具結果）裡出現過；沒出現過的是編的，拿掉那個子句
+MEASURE = re.compile(r"(?<![\d.])(\d+(?:\.\d+)?)\s*(?:%|％|°C|度|GB|MB|KB|TB|GiB|MiB|RPM|rpm|W|瓦|小時|分鐘|秒|Mbit/s|MHz|GHz)")
+
+
+def _seen(number: str, evidence: str) -> bool:
+    return re.search(rf"(?<![\d.]){re.escape(number)}(?![\d])", evidence) is not None
+
+
+def drop_ungrounded_numbers(advice: Advice, evidence: str) -> Advice:
+    say: list[Segment] = []
+    changed = False
+    for seg in advice.say:
+        clauses = re.findall(r"[^，,。；;！!？?]+[，,。；;！!？?]?", seg.text)
+        kept = [c for c in clauses if all(_seen(m.group(1), evidence) for m in MEASURE.finditer(c))]
+        if len(kept) == len(clauses):
+            say.append(seg)
+            continue
+        changed = True
+        if text := "".join(kept).strip(" ，,"):
+            say.append(seg.model_copy(update={"text": text if text[-1] in "。！？!?" else text + "。"}))
+    if not changed:
+        return advice
+    if not say:
+        say = [Segment(tag="report", text="Pod 這次沒有查到這台的實際數字；可以換個說法再問，或直接問單一項目（例如「電池還剩多少」）。")]
+    return replace(advice, say=tuple(say))
+
+
 def _found_nothing(trace: Sequence["ToolCall"]) -> bool:
     """沒有讀到任何內容：沒成功讀過 Wiki 章節、沒查過網路、沒讀過網頁、沒讀過 tldr（只做了搜尋清單或什麼都沒查）。"""
     return not any(c.ok and c.name in ("read_section", "tldr", *WEB_TOOLS) for c in trace)
@@ -614,6 +642,8 @@ class Agent:
         advice = parse_reply(content)
         if route == "local" and facts is not None:
             advice, content = await self._check_missing(advice, content, msgs, final, post, query, facts, used, trace)
+        if route == "local":
+            advice = drop_ungrounded_numbers(advice, "\n".join(str(m.get("content") or "") for m in msgs))
         read = {_tldr_arg(args) for name, args in done if name == "tldr"}
         unread = [w for w in named_programs(advice) if w not in read and self.toolbox.has_page(w)][: self.config.check_pages]
         if unread and self._fits_another_round(used + estimate_tokens(content)):
