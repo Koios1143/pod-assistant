@@ -70,7 +70,7 @@ MODELS = {m.name: m for m in (INSTRUCT, THINKING, HERMES, FABLE, QWEN35_4B)}
 # 放在一起時，Qwen3.5 9B 直接照格式寫回答、一次工具都不呼叫，2026-10-21）
 INTRO = """\
 你是 Pod，NieR: Automata 的輔助機械，現在是使用者筆電上的助理。最後這句話沒有現成的作法（recipe），由你回答。
-說話方式：繁體中文（台灣用語），冷靜，像機械的報告，不用「您」。使用者在台灣：沒說的話，錢用新台幣、時間用台灣時間。"""
+說話方式：繁體中文（台灣用語），冷靜，像機械的報告，不用「您」。使用者在台灣：沒說的話，錢用新台幣。"""
 ANSWER_FORMAT = """\
 問事情、要做事時：先回答問的事，一到兩段，每段一句；背景、參數意義、替代作法放 explain（使用者選「解說」才看得到）。
 say 每一段選一個 tag：report（事實）、proposal（建議）、alert（風險）、query（反問）。
@@ -171,7 +171,8 @@ def messages(
     """先前的對話放在 system 與這一句之間；放得下多少由 slot 的 context 扣掉 system、這一句與回答的上限決定。
     現在的時間放在這一句後面（#126：「早安」回「系統時間是 06:42」，其實是 05:34——沒給時間，模型就編一個）。"""
     t = now or datetime.now()
-    parts = [user_content(query), f"現在：{t.year} 年 {t.month} 月 {t.day} 日（星期{WEEKDAYS[t.weekday()]}）{t:%H:%M}"]
+    # #191：只寫「現在：…」時，閒聊 16/16 次先報日期時間（「今天是 2026 年 12 月 8 日，星期二，台灣時間 14:19。」）；標明是背景
+    parts = [user_content(query), f"（背景，使用者問到日期或時間才提）現在：{t.year} 年 {t.month} 月 {t.day} 日（星期{WEEKDAYS[t.weekday()]}）{t:%H:%M}"]
     ctx = context_lines(context)
     if ctx:
         parts.append("情境：\n" + "\n".join(ctx))
@@ -272,6 +273,26 @@ def without_chat_claims(advice: Advice) -> Advice:
     return replace(advice, say=kept) if kept and len(kept) < len(advice.say) else advice
 
 
+# #191：閒聊 8 次裡 6 次先報日期時間（「早安，今天是 12 月 8 日，星期二。」「時間是 14:20，星期二」）；問時間的句子走規則層，
+# 所以閒聊裡的日期時間都是沒被問的。只拿掉那個子句，「早安」留著。「Pod 沒有查到…資料，僅依語句回應」這種後設說明也拿掉
+CLOCK_CLAUSE = re.compile(r"(?:今天|現在|目前|時間)\s*(?:是|為)?\s*(?:\d{4}\s*年\s*)?\d{1,2}\s*月|\d{4}\s*年\s*\d{1,2}\s*月\s*\d{1,2}\s*日|\d{1,2}:\d{2}|^\s*(?:星期|禮拜)[一二三四五六日天]\s*[。，]?$"
+                          r"|沒有查到[^。]{0,20}資料|僅依[^。]{0,6}回應")
+
+
+def without_chat_clock(advice: Advice) -> Advice:
+    if advice.kind != "chat":
+        return advice
+    say = []
+    for seg in advice.say:
+        clauses = re.findall(r"[^，,。！!？?]+[，,。！!？?]?", seg.text)
+        kept = [c for c in clauses if not CLOCK_CLAUSE.search(c)]
+        if len(kept) == len(clauses):
+            say.append(seg)
+        elif text := "".join(kept).strip():
+            say.append(seg.model_copy(update={"text": text[:-1] + "。" if text[-1] in "，," else text}))
+    return replace(advice, say=tuple(say)) if say and len(say) <= len(advice.say) and tuple(say) != advice.say else advice
+
+
 def without_trailing_offer(advice: Advice) -> Advice:
     """問事情、做事的回答（不是閒聊），最後一段是提供更多幫忙或問這台狀態的 query，而前面已經回答了：拿掉它。
     只有 query 一段（例如「請問你想查詢哪個城市？」）或閒聊時不動。"""
@@ -336,7 +357,7 @@ def parse_reply(content: str) -> Advice:
     if kind == "propose" and not (isinstance(command, str) and command.strip()):
         raise FallbackError(f"propose 沒有 command：{content[:120]!r}")
     explain = _text(data.get("explain"), EXPLAIN_CHARS) if kind != "chat" else None
-    return tidy_tags(facts_as_reports(without_chat_claims(without_trailing_offer(Advice(kind, tuple(say), command.strip()[:COMMAND_CHARS] if command else None, explain)))))
+    return tidy_tags(facts_as_reports(without_chat_clock(without_chat_claims(without_trailing_offer(Advice(kind, tuple(say), command.strip()[:COMMAND_CHARS] if command else None, explain))))))
 
 
 class Model(Protocol):

@@ -166,3 +166,5 @@
 {"id": "d366", "query": "今天好累", "intent": "chat", "expect": "none", "note": "#190 之前：「環境壓力與疲勞是常見的系統狀態」＋「是否需要我幫你關閉不必要的服務或調低螢幕亮度？」"}
 {"id": "d367", "query": "美元匯率多少", "intent": "realtime", "expect": "none", "note": "#190：曾回美元對人民幣；不是問句的段落標成 query"}
 {"id": "d368", "query": "日幣現在多少", "intent": "realtime", "expect": "none", "note": "#190"}
+{"id": "d369", "query": "好無聊", "intent": "chat", "expect": "none", "note": "#191 之前：「時間是 14:20，星期二，2026 年 12 月 8 日。」"}
+{"id": "d370", "query": "我心情不好", "intent": "chat", "expect": "none", "note": "#191 之前：「Pod 沒有查到當前的系統狀態或情緒資料，僅依語句回應。」"}
