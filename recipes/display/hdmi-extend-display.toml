@@ -45,7 +45,9 @@ Hyprland 的螢幕設定寫在 hyprland.lua require 的 monitors.lua（nwg-displ
 每個輸出一段 hl.monitor{ output, mode, position, scale }，鏡像時多一行 mirror = "另一個輸出"。
 延伸模式時兩個螢幕各自有位置（例如 HDMI 的 position = "1920x0" 放在右邊），視窗可以拖過去。
 鏡像要兩邊用同一張卡的畫面；內顯與獨顯各接一個螢幕時，畫面要在兩張卡之間複製，同步不好就會閃。
-nwg-displays 按 Apply 會重寫 monitors.lua，手動改的內容會被蓋掉。"""
+nwg-displays 按 Apply 會重寫 monitors.lua，手動改的內容會被蓋掉。
+外接螢幕完全沒畫面時：這台的 HDMI／DP 接在 NVIDIA 獨顯上，~/.config/hypr/gpu.lua 只在 envycontrol 是 hybrid 或 nvidia 時讓 Hyprland 使用獨顯，
+integrated 模式下外接埠不能用（切回 hybrid 要重開機）；cat /sys/class/drm/card*-HDMI-A-1/status 看接頭有沒有偵測到螢幕。"""
 alternatives = [
   { tool = "hyprctl monitors", when = "只想看現在接了哪些螢幕、解析度與位置時" },
 ]
