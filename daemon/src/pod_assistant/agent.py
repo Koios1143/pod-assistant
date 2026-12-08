@@ -23,6 +23,7 @@ from datetime import date
 from typing import Any, Literal
 
 from . import facts as machine
+from . import tools
 from .conversation import MESSAGE_OVERHEAD, Exchange, estimate_tokens, history_messages, user_content
 from .fallback import (
     ANSWER_FORMAT, CONTEXT_MARGIN, DEFAULT_URL, HABITS, INSTRUCT, INTRO, MACHINE, RISK_RULE, SITUATION, SITUATION_WEB, Advice, FallbackError, ModelSpec, Route,
@@ -223,6 +224,20 @@ def beyond_forecast(query: str, weather: str) -> str | None:
         return None
     last = days[-1]
     return f"天氣預報只查得到 {last[2]} 月 {last[3]} 日（星期{'一二三四五六日'[last[1]]}），{asked}的還查不到。最近的一天：{last[0]}。"
+
+
+# 「docker 怎麼裝」「rust 要怎麼安裝」：這台已經裝了就先說（#235：模型提案 docker --version、講 cargo 怎麼開專案，沒說已經有了）
+INSTALL_QUESTION = re.compile(r"(?:怎麼|如何|怎樣|要怎麼)(?:安裝|裝)|(?:安裝|裝)(?:方法|方式|步驟)|how to install", re.IGNORECASE)
+_PROGRAM = re.compile(r"[A-Za-z][A-Za-z0-9._+-]*")
+
+
+def already_installed(query: str, box: Toolbox) -> str | None:
+    if not INSTALL_QUESTION.search(query):
+        return None
+    names = [w for w in _PROGRAM.findall(query) if w.lower() not in ("how", "to", "install")]
+    if len(names) != 1 or (where := tools.installed(box, names[0].lower())) is None:
+        return None
+    return f"{names[0]} 這台已經裝了（{where}），不用再裝。要看怎麼用，說「{names[0]} 怎麼用」。"
 
 
 def asks_weather(query: str) -> bool:
@@ -629,6 +644,9 @@ class Agent:
         wiki_hits = ""  # 最後一次 search_wiki 的結果：模型沒讀就收手時，由程式讀第一筆（#213）
         nudged = retried = False
         rounds = self.config.max_rounds
+        if route != "chat" and (have := already_installed(query, self.toolbox)) is not None:
+            return Advice(kind="answer", say=(Segment(tag="report", text=have),), latency_ms=(self.clock() - start) * 1000,
+                          model=self.spec.name, route=route, tools=tuple(trace))
         if route != "local" and "weather" in self.toolbox.tools and asks_weather(query):
             t0 = self.clock()
             result = await self.toolbox.call("weather", json.dumps({"place": "未指定"}, ensure_ascii=False), asked)

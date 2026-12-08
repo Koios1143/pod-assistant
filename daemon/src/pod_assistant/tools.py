@@ -239,6 +239,22 @@ async def _which(box: Toolbox, raw: str, asked: Asked) -> ToolResult:
     return ToolResult(f"{name}：已安裝" + (f"（{path}）" if path else "") + NEXT_TLDR.replace("其中的程式", "它"), True)
 
 
+def installed(box: "Toolbox", name: str) -> str | None:
+    """有裝的話是「套件 版本」（或 PATH 上的指令路徑），沒裝是 None。#235：「docker 怎麼裝」這台早就裝了。"""
+    if not NAME.fullmatch(name):
+        return None
+    try:
+        dirs = [d.name for d in box.pacman_local.glob(f"{glob.escape(name)}-*") if d.is_dir() and d.name.rsplit("-", 2)[0] == name]
+    except OSError:
+        dirs = []
+    if dirs:
+        pkg, ver, rel = dirs[0].rsplit("-", 2)
+        return f"{pkg} {ver}-{rel}"
+    if box.executor.has_command(name):
+        return shutil.which(name) or name
+    return None
+
+
 def _package_installed(name: str, local: Path) -> bool:
     """pacman 的本機資料庫有沒有這個套件（目錄名是 名稱-版本-發行，名稱本身可以有 -）。"""
     try:

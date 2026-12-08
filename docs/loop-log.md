@@ -148,6 +148,16 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #235 「X 怎麼裝」而這台已經裝了：先說已經裝了（feat/already-installed）
+
+- 情境（dry-run 測試 daemon，17:38–17:45，寫進 routing.jsonl）：docker 怎麼裝、rust 怎麼安裝、怎麼裝 nodejs、要怎麼安裝 obsidian。
+- 問題（#234 看到）：三個都已經裝了，模型卻提案 `docker --version`、講 cargo 怎麼開專案、或去網路查 rustup（6–12 秒）。
+- 做了什麼：`agent.already_installed`（工具模式開始前）：問安裝（怎麼／如何／要怎麼＋安裝／裝、安裝方法…）、句子裡只有一個英文名稱、
+  而 pacman 本機資料庫有這個套件（或 PATH 上有這個指令）時，直接回「docker 這台已經裝了（docker 1:29.9.2-1），不用再裝。要看怎麼用，說「docker 怎麼用」」，
+  不呼叫模型（0.2 秒）。`tools.installed`：套件名稱與版本取自 /var/lib/pacman/local 的目錄名。沒裝的（obsidian）照舊交給模型（#234 的官方套件庫提示）。
+- 驗證：pytest 1598 passed；eval route --judge 總代價 7；scratch ux 0。
+- 下一步：繼續挑情境。
+
 ### 2026-12-08 #234 「怎麼安裝 X」先看官方套件庫；「docker 怎麼裝」不再被當成查指令歷史（feat/repo-packages）
 
 - 情境（dry-run 測試 daemon，17:34–17:45，寫進 routing.jsonl）：rust 怎麼安裝、怎麼裝 nodejs、要怎麼安裝 obsidian、docker 怎麼裝。
