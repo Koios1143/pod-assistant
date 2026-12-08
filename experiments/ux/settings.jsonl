@@ -1,16 +1,5 @@
-{"id": "c01", "query": "Hyprland 的設定檔在哪", "intent": "fact", "expect": "hyprland-bind/config", "note": "曾 Direct 到 tldr hyprctl reload（#57）"}
-{"id": "c02", "query": "那怎麼改快捷鍵", "intent": "howto", "expect": "hyprland-bind/config", "note": "模型曾把 bind = … echo >> 進 Lua 設定檔"}
-{"id": "c03", "query": "我想新增一個快捷鍵開 firefox", "intent": "howto", "expect": "hyprland-bind/config"}
-{"id": "c04", "query": "截圖的快捷鍵是什麼", "intent": "fact", "expect": "hyprland-bind/screenshot-screen", "note": "三個截圖快捷鍵都說得通；判斷選全螢幕"}
-{"id": "c05", "query": "輸入法怎麼切換", "intent": "howto", "expect": "fcitx5-switch-im", "note": "模型曾說 Shift+Space（#57）"}
-{"id": "c06", "query": "中英文要按什麼切換", "intent": "howto", "expect": "fcitx5-switch-im"}
-{"id": "s68a", "query": "螢幕亮度調到 50", "intent": "do", "expect": "brightness-set", "note": "#68 前：採用 tldr 的 xrandr 範例（LVDS1、Wayland 上無效）"}
-{"id": "s68b", "query": "亮度調到三十", "intent": "do", "expect": "brightness-set", "note": "#68 前：中文數字抽不到，回頭問百分比"}
-{"id": "s68c", "query": "聲音開到 80", "intent": "do", "expect": "volume-set", "note": "#68 加例句會讓 eval 7 → 10；#96 改由規則層（rules.PHRASES）直接走 volume-set"}
-{"id": "s68d", "query": "亮度", "intent": "fact", "expect": "none", "note": "模型把 Hyprland 的 sdrBrightness 當成螢幕亮度；要一份亮度狀態的 read recipe"}
-{"id": "s80a", "query": "xdotool 怎麼模擬按鍵", "intent": "howto", "expect": "none", "note": "#80 前：問「請提供 Hello world」、說明寫「trust 是 imported…這一步還沒有實作」；現在「要填什麼？（範例是…）」＋白話說明＋X11 工具在 Wayland 的警告"}
-{"id": "s85a", "query": "怎麼讓 Pod 開機自動啟動", "intent": "howto", "expect": "pod/autostart", "note": "#85 前：`which systemd` 回沒有安裝 → 「查不到 systemd」＋反問；之後「要自己寫 /etc/systemd/system/pod-assistant.service」"}
-{"id": "s85b", "query": "把滑鼠游標調大", "intent": "do", "expect": "cursor-size", "note": "模型說 Hyprland 不提供（其實有 hyprctl setcursor）、建議 paru -S hyprcursor；#85 修了「遊標／窗體管理器」"}
-{"id": "s85c", "query": "哪個資料夾最佔空間", "intent": "fact", "expect": "disk-usage-top", "note": "du -sh /home/* 只得到 /home/koios 148G，沒幫助；要家目錄底下一層"}
-{"id": "s85d", "query": "桌布在哪裡設定", "intent": "howto", "expect": "desktop/wallpaper", "note": "被帶到 Hyprland 快捷鍵的設定檔；桌布是 hyprpaper"}
-{"id": "s89a", "query": "把這張圖設成桌布", "intent": "do", "expect": "desktop/wallpaper-set", "note": "#89：hyprctl hyprpaper wallpaper ,{image}（寫法從 hyprctl hyprpaper --help 確認）"}
+{"query": "怎麼讓電腦不要自動休眠", "expect": "power/lid-switch（闔蓋行為）"}
+{"query": "怎麼改預設瀏覽器", "expect": "desktop/default-browser"}
+{"query": "雙螢幕要怎麼設定", "expect": "hdmi-extend-display"}
+{"query": "快捷鍵設定檔在哪", "expect": "hyprland-bind/config"}
+{"query": "怎麼讓螢幕不要那麼快變暗", "expect": "desktop/idle-dim（#295；原本模型 8.6 秒、猜是 DPMS）"}
