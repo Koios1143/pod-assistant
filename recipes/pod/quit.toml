@@ -1,0 +1,33 @@
+schema  = 1
+id      = "pod/quit"
+kind    = "answer"
+title   = "怎麼關掉 Pod"
+summary = "Esc 讓 Pod 退場（清掉這次的對話）；要整個停掉大腦用 systemctl --user stop pod-daemon.service"
+tags    = ["pod", "quit", "stop"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "怎麼關掉 Pod",
+  "Pod 怎麼退出",
+  "讓 Pod 消失",
+  "怎麼停掉 Pod 的服務",
+]
+keywords = ["關掉", "退出", "停掉", "消失", "pod"]
+negative = ["要怎麼讓 pod 變成待機狀態", "關機", "關掉螢幕"]
+
+# 2026-12-08 #207：「怎麼關掉 Pod」答成待命
+[answer]
+say = [
+  { tag = "report", text = "按 Esc：Pod 退場，這次的對話清掉；Super + / 再叫出來。只想先收到角落、保留對話是待命，不是退場。" },
+  { tag = "report", text = "要整個停掉（不佔記憶體）：systemctl --user stop pod-daemon.service；下次登入 Hyprland 會自動再啟動。" },
+]
+
+[explain]
+concept = """
+Pod 分兩塊：畫面（Quickshell，qs -p …/ui）與大腦（systemd 使用者服務 pod-daemon）。Esc 只是收起畫面；停掉服務之後 Super + / 叫出來會說連不上大腦。
+不想每次登入都啟動：把 ~/.config/hypr/hyprland.lua 自動啟動裡那兩行拿掉。"""
+see_also = ["archwiki:Systemd/User"]

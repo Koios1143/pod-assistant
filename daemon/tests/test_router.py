@@ -83,3 +83,14 @@ def test_hybrid_rescue_floor_keeps_very_low_cosine_as_no_match():
     th = replace(TH, fusion="hybrid", rescue="top1", rescue_c_floor=0.45)
     assert decide(Recall([("a", 10)], [("a", 0.40)]), th) == NoMatch()
     assert decide(Recall([("a", 10)], [("a", 0.46)]), th) == Clarify(("a",))
+
+
+def test_a_change_request_does_not_go_straight_to_a_lookup():
+    """2026-12-08 #207：「把 git 使用者名稱改成 pod」階段一直接採用了唯讀的 dev/git-identity。"""
+    from pod_assistant.router import Clarify, Direct, Recall, Thresholds, demote_lookup_for_change
+    rc = Recall([("look", 42.0), ("set", 20.0)], [("look", 0.76), ("set", 0.72)])
+    lookup = lambda rid: rid == "look"
+    d = demote_lookup_for_change(Direct("look"), rc, Thresholds(), "把名稱改成 pod", lookup)
+    assert isinstance(d, Clarify) and set(d.pool) >= {"look", "set"}
+    assert demote_lookup_for_change(Direct("look"), rc, Thresholds(), "名稱是什麼", lookup) == Direct("look")
+    assert demote_lookup_for_change(Direct("set"), rc, Thresholds(), "把名稱改成 pod", lookup) == Direct("set")

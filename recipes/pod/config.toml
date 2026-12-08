@@ -1,0 +1,31 @@
+schema  = 1
+id      = "pod/config"
+kind    = "answer"
+title   = "Pod 的設定檔在哪"
+summary = "個人設定 private_data/config.toml（天氣預設城市、網路搜尋）；自己的作法 private_data/recipes/；模型服務 config/llama-swap.yaml"
+tags    = ["pod", "config"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "Pod 的設定檔在哪",
+  "怎麼設定 Pod 預設的天氣城市",
+  "Pod 的設定要改哪裡",
+]
+keywords = ["設定檔", "設定", "config", "pod"]
+negative = ["Hyprland 的設定檔在哪", "zsh 的設定檔是哪個"]
+
+# 2026-12-08 #207：答成「pod 沒有裝（PATH 上找不到）」
+[answer]
+say = [
+  { tag = "report", text = "個人設定在 ~/pod-assistant/private_data/config.toml：[weather] city 是天氣的預設城市、[web-search] 是網路搜尋。" },
+  { tag = "report", text = "自己加的作法放 private_data/recipes/；模型服務的設定是 config/llama-swap.yaml，改完要 systemctl --user restart llama-swap.service。" },
+]
+
+[explain]
+concept = """
+private_data/ 是這台的個人資料（設定、學來的作法、紀錄），不進 repo；recipes/ 是通用的作法。同一個 id 時 private 的優先。
+改了 private_data/config.toml 不用重啟；改了 daemon 的程式要 systemctl --user restart pod-daemon.service。"""

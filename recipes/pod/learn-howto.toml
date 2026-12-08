@@ -1,0 +1,33 @@
+schema  = 1
+id      = "pod/learn-howto"
+kind    = "answer"
+title   = "怎麼教 Pod 新的作法"
+summary = "模型提的指令執行成功後選「記成作法」，下次同一句話就直接用；「列出學過的作法」「忘掉第 N 個作法」管理；也可以自己寫 recipe"
+tags    = ["pod", "learn", "recipe"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "怎麼教 Pod 新的指令",
+  "Pod 可以學新東西嗎",
+  "怎麼讓 Pod 記住這個作法",
+  "怎麼新增 recipe",
+]
+keywords = ["教", "學", "記住", "作法", "recipe", "新增"]
+negative = ["列出學過的作法", "忘掉第 1 個作法"]
+
+# 2026-12-08 #207：答成「Pod 沒有內建的指令學習機制」——有，design.md §4.11
+[answer]
+say = [
+  { tag = "report", text = "Pod 會學：本機模型提出的指令你執行成功後，選「記成作法」，下次同一句話就直接提出那個指令（執行前仍會先問你），不用再問模型。" },
+  { tag = "report", text = "說「列出學過的作法」看有哪些、「忘掉第 2 個作法」刪掉；要寫完整的作法（參數、確認、解說），在 private_data/recipes/ 放一份 TOML。" },
+]
+
+[explain]
+concept = """
+學來的作法存在 private_data/recipes/learned/，信任等級是 draft（每次執行前都會先問你）。
+recipe 的格式見 schema/recipe.md；寫好之後 pod-dev recipe lint 檢查、pod-dev index build 更新語意索引。"""
+see_also = ["file:schema/recipe.md"]

@@ -148,6 +148,19 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #207 問 Pod 自己的事；「改成…」不直接採用只會查看的 recipe（feat/pod-self-faq）
+
+- 情境（15:24 測試 daemon）：真實紀錄 15:11 使用者問了三種「你是哪個模型」（#205 合併前），現在都走 pod/about-model。另一批問 Pod 自己的事都答錯：
+  「對話紀錄在哪」→ 叫出 Pod 的快捷鍵；「怎麼關掉 Pod」→ 待命；「Pod 的設定檔在哪」→「pod 沒有裝」；「怎麼教 Pod 新的指令」→「沒有學習機制」（有，§4.11）；
+  「會不會把資料傳到網路上」→「全部在本機」（網路搜尋會送出查詢）。
+- 做了什麼：五份 curated answer：`pod/history`（Ctrl+L、Esc 清掉、private_data/history/）、`pod/privacy`（預設本機；網路搜尋只送查詢、有連網圖示；地堡要預覽同意）、
+  `pod/quit`（Esc 退場、systemctl --user stop pod-daemon.service）、`pod/config`（private_data/config.toml、private_data/recipes/、config/llama-swap.yaml）、
+  `pod/learn-howto`（記成作法、列出學過的作法、忘掉第 N 個；draft 每次仍會問）。事實都對過程式（learn.py 的 trust、UI 連不上時的訊息）。
+- 回歸：加了 5 份 pod/ recipe 之後，「把 git 使用者名稱改成 pod」的 FTS 第二名 pod/autostart 分數變低（「pod」的 IDF 變了），比值過 2 倍，
+  階段一直接採用唯讀的 dev/git-identity。修法：`router.demote_lookup_for_change`——句子有「改成／設成／換成…」，階段一卻要直接採用只會查看的 recipe
+  （command、read、沒有必填參數，`route_eval.lookup_only`）時降級成 Clarify 交給判斷；brain 與 eval route 都接上。
+- 驗證：pytest 1570 過；eval 代價 7；ux 回歸 0（132 句）；dry-run：改名 → navi set 提案、查名稱 → git-identity、關掉 Pod、隱私都對。
+
 ### 2026-12-08 #206 「唯讀指令 | grep」在沙箱外跑（feat/readonly-grep-pipe）
 
 - 情境（15:20 測試 daemon）：#202 的「滑鼠游標不見了」——模型的 `hyprctl clients | grep …`、`hyprctl devices | grep -E 'mouse|input'` 是管線，不在白名單，

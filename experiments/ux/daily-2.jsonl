@@ -187,3 +187,8 @@
 {"id": "d387", "query": "wifi 一直斷線", "intent": "diagnose", "expect": "network/wifi-drops", "note": "#203"}
 {"id": "d388", "query": "你是哪個 model backbone", "intent": "fact", "expect": "pod/about-model", "note": "#205 使用者回報：模型說自己不是 LLM，或反問「你是在問哪種深度學習模型」"}
 {"id": "d389", "query": "你是 LLM 嗎", "intent": "fact", "expect": "pod/about-model", "note": "#205"}
+{"id": "d390", "query": "我跟 Pod 的對話紀錄在哪", "intent": "fact", "expect": "pod/history", "note": "#207 之前答成叫出 Pod 的快捷鍵"}
+{"id": "d391", "query": "怎麼關掉 Pod", "intent": "howto", "expect": "pod/quit", "note": "#207 之前答成待命"}
+{"id": "d392", "query": "Pod 的設定檔在哪", "intent": "fact", "expect": "pod/config", "note": "#207 之前「pod 沒有裝」"}
+{"id": "d393", "query": "怎麼教 Pod 新的指令", "intent": "howto", "expect": "pod/learn-howto", "note": "#207 之前說沒有學習機制"}
+{"id": "d394", "query": "Pod 會不會把資料傳到網路上", "intent": "fact", "expect": "pod/privacy", "note": "#207 之前說全部在本機（網路搜尋會送查詢）"}

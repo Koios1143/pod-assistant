@@ -274,7 +274,7 @@ def _eval_route_judge(args, root, entries, recipes, idx, known, th, semantic, ac
             else:
                 judged_th = points[0].th
     base = route_eval.evaluate(entries, recalls, known, stage1_th, mode, accept=accept)
-    rows = route_eval.evaluate(entries, recalls, known, judged_th, mode, verdicts, accept, use_rules=args.rules)
+    rows = route_eval.evaluate(entries, recalls, known, judged_th, mode, verdicts, accept, use_rules=args.rules, is_lookup=route_eval.lookup_only({r.id: r for r in recipes}))
     print()
     print("\n".join(route_eval.render(base, stage1_th, verbose=False, mode=mode, label="（只有階段一）")))
     print()
@@ -282,7 +282,7 @@ def _eval_route_judge(args, root, entries, recipes, idx, known, th, semantic, ac
     print()
     print("\n".join(route_eval.render_diff(base, rows, "加上模型判斷", "只有階段一")))
     print()
-    all_judged = route_eval.evaluate(entries, recalls, known, th, mode, verdicts, accept, use_rules=args.rules)
+    all_judged = route_eval.evaluate(entries, recalls, known, th, mode, verdicts, accept, use_rules=args.rules, is_lookup=route_eval.lookup_only({r.id: r for r in recipes}))
     print("\n".join(route_eval.render_judge(all_judged, fresh_ms)))
 
     def extract(e, recipe):
