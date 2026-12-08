@@ -1,0 +1,59 @@
+schema  = 1
+id      = "pod/private-data"
+kind    = "command"
+title   = "Pod 的個人資料（private_data）裡有什麼"
+summary = "列出 private_data 每個資料夾的大小與用途：設定、recipe、索引、紀錄、增補、實驗；都只在這台"
+tags    = ["pod", "private", "data"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "目前 private data 的結構是怎樣的呢",
+  "private_data 裡面有什麼",
+  "Pod 的資料存在哪裡",
+  "Pod 在我電腦上存了哪些東西",
+  "private_data 佔多少空間",
+]
+keywords = ["private_data", "private data", "個人資料", "資料夾結構", "存了什麼"]
+negative = ["我的個人資料夾在哪", "家目錄有多大"]
+
+# 2026-12-08 #271：使用者問「目前 private data 的結構是怎樣的呢」，落到模型去查 Wiki 和網路（14.8 秒，答非所問）
+[run]
+argv = ["sh", "-c", '''
+d=${POD_PRIVATE_DATA:-$HOME/pod-assistant/private_data}
+[ -d "$d" ] || { echo "找不到 $d"; exit 1; }
+what() {
+  case "$1" in
+    config.toml) echo "個人設定（預設城市、搜尋、地堡）" ;;
+    recipes) echo "匯入的 recipe（tldr、navi、hyprland）與自己寫的；同 id 時優先" ;;
+    index) echo "搜尋用的索引與向量快取（可以刪掉重建）" ;;
+    history) echo "路由與操作紀錄（routing、actions）" ;;
+    enrich) echo "模型替匯入的 recipe 寫的中文說明" ;;
+    experiments) echo "評估與實驗的暫存（可以刪）" ;;
+    eval) echo "自己標記的評估資料" ;;
+    plugins) echo "自己加的 plugin" ;;
+    *) echo "" ;;
+  esac
+}
+echo "$d：共 $(du -sh "$d" | cut -f1)"
+for f in "$d"/*; do
+  n=$(basename "$f")
+  printf '  %-12s %6s  %s\n' "$n" "$(du -sh "$f" | cut -f1)" "$(what "$n")"
+done
+'''
+]
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+private_data 是這台的個人資料，不進 git（repo 的 .gitignore）；之後可以在裡面另開一個私人的 repo。
+最大的通常是 index（搜尋用的向量快取與 Arch Wiki 索引），刪掉之後 pod-dev index build／wiki build 可以重建，但要花時間。
+history 的紀錄只在本機，刪掉不影響 Pod 運作。"""
+alternatives = [
+  { tool = "du -sh ~/pod-assistant/private_data/*", when = "只看大小" },
+]

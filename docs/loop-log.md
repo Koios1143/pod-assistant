@@ -148,6 +148,13 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #271 「private data 的結構」用 recipe 回答
+
+- 來源：使用者 18:46 實際問「目前 private data 的結構是怎樣的呢」→ 模型查 Wiki 和網路，14.8 秒、答非所問（routing.jsonl）。
+- 做了：`recipes/pod/private-data.toml`（read；列出每個資料夾的大小與用途，解說講哪些可以刪掉重建）；index build。
+- 驗證：三句（含負例「我的個人資料夾在哪」）eval 全對（負例經判斷 → NoMatch）；eval 7；ux 回歸 0（加了兩句）；pytest。
+- 下一步：繼續看 routing.jsonl 裡使用者的真實句子。
+
 ### 2026-12-08 #270 說明短片多兩個範本：TCP 三次握手、git 分支與合併
 
 - scenes.py 加 TcpHandshake（時序圖：SYN → SYN-ACK → ACK）、GitBranch（main／feature 兩條線與 merge commit）；clip.py 的 TEMPLATES 與 agent.CLIP_TOPIC 跟著加。各約 3 秒算完。
