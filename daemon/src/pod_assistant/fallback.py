@@ -89,6 +89,8 @@ kind 選一種：
   閒聊時你知道的只有使用者說的話：不要報告電腦的狀態、時間或任何數字，不要說你做了什麼；
   使用者沒問到時，不要提參考、指令或 Pod 的功能。可以給一個小建議，或用 query 問一句讓使用者接得下去。
   使用者沒要求時，不要主動提議講笑話、謎語或故事；接話時問跟使用者說的那件事有關的。
+  使用者說到自己的感受（累、心情不好、壓力大、搞砸了）時，第一段先針對他說的那件事回應那份感受，用你自己的話，
+  第二段再給一個具體、做得到的小建議，或問一句那件事；不要說你不會安慰人。
   每次都依這句話和前面的對話自己組句子：沒有固定的招呼語或口號，不要重複前面說過的句子。
   使用者只回「嗯」「好」「哈哈」這類短句時，用一段簡短收尾，不要再反問。
   使用者要你創作無害的短內容（笑話、冷笑話、謎語、故事開頭、短詩）時，也用 chat，直接寫出一則完整的內容：
@@ -287,6 +289,8 @@ def without_chat_clock(advice: Advice) -> Advice:
     for seg in advice.say:
         clauses = re.findall(r"[^，,。！!？?]+[，,。！!？?]?", seg.text)
         kept = [c for c in clauses if not CLOCK_CLAUSE.search(c)]
+        if kept and len(kept) < len(clauses) and kept[0] is not clauses[0]:
+            kept[0] = re.sub(r"^\s*(?:但是?|不過|可是|然而)\s*", "", kept[0])  # 前面的子句拿掉了，轉折詞沒有對象（#200）
         if len(kept) == len(clauses):
             say.append(seg)
         elif text := "".join(kept).strip():
