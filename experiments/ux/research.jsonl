@@ -1,0 +1,4 @@
+{"query": "什麼是 Docker", "expect": "Arch Wiki 導言＋這台有裝（好）"}
+{"query": "推薦 Linux 上的筆記軟體", "expect": "推薦清單，不提案寫檔（#299）；模型把 Notion 說成 Linux 選項（沒有官方版，記下）"}
+{"query": "vim 要怎麼入門", "expect": "入門重點；「按 i 迴圈進入」用詞怪（記下）"}
+{"query": "Python 的 list 和 tuple 差在哪", "expect": "可變／不可變（好）"}
