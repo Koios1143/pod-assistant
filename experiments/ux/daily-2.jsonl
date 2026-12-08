@@ -97,4 +97,5 @@
 {"id": "d297", "query": "孤兒套件有哪些", "intent": "fact", "expect": "system/pacman-summary", "note": "#160 之前模型說沒有（實際 38 個）"}
 {"id": "d298", "query": "上次更新系統是什麼時候", "intent": "fact", "expect": "system/pacman-summary", "note": "#160 之前模型說沒有紀錄（pacman.log 有）"}
 {"id": "d299", "query": "幾個套件是我自己裝的", "intent": "fact", "expect": "system/pacman-summary", "note": "#160 之前接到 pacman-recent"}
-{"id": "d300", "query": "我的 nvim 設定檔在哪", "intent": "fact", "expect": "none", "note": "#160 看到的：模型說 ~/.config/nvim 不存在（對），但沒說 nvim 根本沒裝、vim 有裝而且有 ~/.vimrc"}
+{"id": "d300", "query": "我的 nvim 設定檔在哪", "intent": "fact", "expect": "files/config-location", "note": "#160 模型沒說 nvim 沒裝、vim 有 ~/.vimrc；#161 curated"}
+{"id": "d301", "query": "kitty 的設定檔放哪裡", "intent": "fact", "expect": "files/config-location", "note": "#161"}
