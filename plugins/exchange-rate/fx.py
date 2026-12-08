@@ -61,6 +61,9 @@ def amount(text: str) -> float | None:
 
 
 def period_days(text: str) -> int:
+    # 「這個月／本月」：從這個月 1 號開始（#275：原本當成最近 30 天）；1 號前幾天時至少 5 天
+    if re.search(r"這個?月|本月", text):
+        return max(5, dt.date.today().day - 1)
     if "半年" in text:
         return 182
     m = re.search(r"([0-9]+|[一兩二三四五六七八九十])\s*(?:個)?\s*(天|日|週|周|禮拜|星期|月|年)", text)

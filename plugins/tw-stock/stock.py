@@ -26,6 +26,9 @@ def get(url: str):
 def period_days(text: str) -> int:
     if re.search(r"(這|本|上)\s*(?:一)?\s*(週|周|禮拜|星期)", text):
         return 7
+    # 「這個月／本月」：從這個月 1 號開始（#275：原本當成最近 30 天）；1 號前幾天時至少 5 天
+    if re.search(r"這個?月|本月", text):
+        return max(5, dt.date.today().day - 1)
     if "半年" in text:
         return 182
     if "今年" in text:

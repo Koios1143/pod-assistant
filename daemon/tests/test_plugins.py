@@ -373,3 +373,11 @@ def test_exchange_rate_reads_the_amount_the_user_asked_about():
     assert fx.amount("三千美金是多少台幣") == 3000
     assert fx.amount("日幣匯率走勢") is None
     assert fx.currencies("比特幣現在多少") == ["btc"]
+
+
+def test_this_month_starts_on_the_first():
+    """#275：「鴻海這個月」原本是最近 30 天（11 月 9 日起）。"""
+    import datetime as dt
+    stock = _load(lint.find_repo_root() / "plugins" / "tw-stock" / "stock.py")
+    assert stock.period_days("鴻海這個月") == max(5, dt.date.today().day - 1)
+    assert stock.period_days("本月的走勢") == max(5, dt.date.today().day - 1)
