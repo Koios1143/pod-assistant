@@ -1,0 +1,52 @@
+schema  = 1
+id      = "system/crashes"
+kind    = "command"
+title   = "最近有沒有當機、程式閃退"
+summary = "看最近幾次開機是不是正常關機（沒有就是當機、斷電或強制關機）、核心有沒有出錯、這週有沒有程式崩潰（coredump），唯讀"
+tags    = ["crash", "system", "diagnose", "journal"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+# 2026-12-08 #255：「最近有沒有當機」模型答「沒有記錄到任何錯誤等級的系統訊息」——這次開機其實有 59 則錯誤；當機也不是看錯誤數，是看有沒有正常關機
+[match]
+examples = ["最近當機過嗎", "電腦上次是不是當掉了", "程式閃退過嗎", "上次為什麼突然關機", "did my computer crash recently"]
+keywords = ["當機", "當掉", "閃退", "崩潰", "crash", "coredump", "突然關機"]
+
+[requires]
+cmd = ["journalctl"]
+pkg = ["systemd"]
+
+[run]
+argv = ["sh", "-c", '''
+echo "最近幾次開機怎麼結束的："
+journalctl --list-boots --no-pager -q 2>/dev/null | tail -6 | head -5 | while read -r idx id rest; do
+  [ "$idx" = 0 ] && continue
+  end=$(journalctl -b "$idx" -n 40 --no-pager -o cat 2>/dev/null)
+  when=$(journalctl -b "$idx" -n 1 --no-pager -o short-iso 2>/dev/null | cut -c1-16 | tr T ' ')
+  if printf '%s\n' "$end" | grep -qE 'Unmounted /|Reached target (System )?(Shutdown|Power-Off|Reboot)|systemd-shutdown|Journal stopped'; then s="正常關機"; else s="沒有正常關機（當機、沒電或長按電源）"; fi
+  oops=$(journalctl -k -b "$idx" --no-pager -o cat 2>/dev/null | grep -E 'Kernel panic|Oops|BUG:|general protection fault' | grep -vc 'Registered')
+  echo "  $when 結束：$s${oops:+$( [ "$oops" -gt 0 ] && printf '，核心錯誤 %s 則' "$oops")}"
+done
+n=$(coredumpctl list --since=-7d --no-pager -q 2>/dev/null | grep -c .)
+if [ "$n" -gt 0 ]; then
+  echo "這 7 天有 $n 次程式崩潰（coredump）："
+  coredumpctl list --since=-7d --no-pager -q 2>/dev/null | tail -5 | awk '{print "  " $2 " " $3 "  " $NF}'
+else
+  echo "這 7 天沒有程式崩潰（沒有 coredump）。"
+fi
+'''] 
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+systemd 的日誌每次開機分開存（journalctl --list-boots）。正常關機時最後會有卸載檔案系統、「Reached target Power-Off」之類的紀錄；當機、沒電或長按電源鍵強制關機，紀錄會停在半路。
+程式崩潰時 systemd-coredump 會留下 coredump，coredumpctl list 看得到是哪個程式、什麼時候。"""
+alternatives = [
+  { tool = "journalctl -b -1 -n 50", when = "看上一次開機最後發生了什麼" },
+  { tool = "coredumpctl info 程式名", when = "看某次崩潰的細節" },
+]
+see_also = ["archwiki:Systemd/Journal", "archwiki:Core dump"]
