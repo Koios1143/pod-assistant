@@ -148,6 +148,16 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #244 產生密碼直接放進剪貼簿，不顯示（desktop/password-generate）
+
+- 情境（#243 看到；dry-run 測試 daemon，18:12–18:15）：幫我產生一個密碼、給我一組 32 位的隨機密碼、wifi 密碼是什麼。
+- 問題：模型提案 `openssl rand -hex 16`：只有 0-9a-f、帶一條警告，而且執行後密碼會印在對話框、寫進 actions.jsonl 與 Ctrl+L 的 log。
+- 做了什麼：`recipes/desktop/password-generate.toml`：int slot length（預設 20，8–128；「32 位」從句子抽）；Python secrets 產生（大小寫、數字、-_.!@#%，
+  保證大寫、小寫、數字至少各一），**經過管線直接交給 `wl-copy --sensitive`**，Pod 只說「放進剪貼簿了，沒有顯示也沒有記下來」。confirm never（只改剪貼簿）。
+  用假的 wl-copy 在 scratchpad 測過長度與範圍檢查，沒有動使用者的剪貼簿。「wifi 密碼是什麼」仍是 wifi-show-password。
+- 驗證：pytest 1603 passed；eval route --judge 總代價 7；scratch ux 0（新增 f244-1、f244-2）。
+- 下一步：繼續挑情境。
+
 ### 2026-12-08 #243 句尾的「是否需要…」拿掉；「今天是第幾週」直接答（feat/offer-tail）
 
 - 情境（dry-run 測試 daemon，18:08–18:15，寫進 routing.jsonl）：1 美元等於多少台幣、100 公里幾英里、產生一個密碼、我的 uuid、今天是第幾週、翻譯 hello world。
