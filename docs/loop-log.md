@@ -138,6 +138,15 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #133 範例檔名當成真的檔案（feat/sample-file-placeholder）
+
+**情境**：#131 的「怎麼把 mp4 轉成 gif」：模型提 `ffmpeg -i input.mp4 … output.gif`，Pod 給「執行…」——input.mp4 不存在，執行只會失敗。
+`fallback.PLACEHOLDER` 只認 `<…>`、`/path/to`、`{…}`、username 這類。
+**做了什麼**：`fallback.SAMPLE_FILE`：input／in／file／filename／example／sample／myfile／yourfile／source／src（可加數字）＋副檔名的**檔名**，
+使用者沒說、這裡也不存在時，和其他佔位一樣只能複製，理由寫「input.mp4 是範例檔名（這裡沒有這個檔案）」。output 這類輸出檔名照舊允許（模型自己取的輸出名稱是合理的預設）。
+（「觀看為 GIF」查過不是台灣用語轉換造成的，是模型自己寫的。）
+**驗證**：測試（不存在 → 只能複製；存在、使用者說過 → 不擋）；pytest 全過；`--max-cost 7` 過；dry-run 2 次都說明是範例檔名、提供複製。
+
 ### 2026-12-08 #132 工作區（feat/workspaces）
 
 **情境**：#131 的「我有幾個工作區」9.9 秒只說「目前在工作區 2」（沙箱看不到 Hyprland）；「切到工作區 3」接到匯入的 bind，只說快捷鍵、沒切。

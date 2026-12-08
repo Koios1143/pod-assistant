@@ -48,7 +48,7 @@
 {"id": "d248", "query": "我的硬碟是 SSD 嗎", "intent": "fact", "expect": "none", "note": "#131 之前說「無法確認」；本機事實加了磁碟種類後答對"}
 {"id": "d249", "query": "我有幾個工作區", "intent": "fact", "expect": "desktop/workspaces", "note": "#131 只說目前在工作區 2；#132 curated"}
 {"id": "d250", "query": "切到工作區 3", "intent": "do", "expect": "desktop/workspace-switch", "note": "#131 只說快捷鍵；#132 curated"}
-{"id": "d251", "query": "怎麼把 mp4 轉成 gif", "intent": "howto", "expect": "none", "note": "#131 看到的：ffmpeg -i input.mp4 沒被當成佔位、「觀看為 GIF」用詞怪"}
+{"id": "d251", "query": "怎麼把 mp4 轉成 gif", "intent": "howto", "expect": "none", "note": "#131 input.mp4 沒被當成佔位；#133 改成只能複製並說明是範例檔名（「觀看為」是模型自己寫的，不是轉換造成的）"}
 {"id": "d252", "query": "換到工作區五", "intent": "do", "expect": "desktop/workspace-switch", "note": "#132 中文數字在名詞後面"}
 {"id": "d253", "query": "現在開了哪些視窗", "intent": "fact", "expect": "desktop/workspaces", "note": "#132"}
 {"id": "d254", "query": "怎麼切換工作區", "intent": "howto", "expect": "none", "note": "#132 照舊回快捷鍵（hyprland bind），對"}

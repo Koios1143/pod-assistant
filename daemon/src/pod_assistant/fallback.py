@@ -1040,6 +1040,7 @@ def _persists(program: str, args: list[str]) -> bool:
 
 
 PLACEHOLDER = re.compile(r"(?<!\$)\{\w+\}|<[^<>|]+>|/path/to|\b(username|user_name|ip_address|hostname|your_\w+)\b|\bxxx\b", re.IGNORECASE)
+SAMPLE_FILE = re.compile(r"(?:input|in|file|filename|example|sample|myfile|yourfile|source|src)\d*\.[A-Za-z0-9]{1,5}", re.IGNORECASE)
 URL = re.compile(r"\b\w+://\S+")
 IPV4 = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
 KNOWN_IPS = frozenset({"127.0.0.1", "0.0.0.0", "1.1.1.1", "8.8.8.8"})
@@ -1263,6 +1264,9 @@ def _assess(text: str, has_command: Callable[[str], bool], given: Given, home: P
     for w in words:
         if (ph := PLACEHOLDER.search(w)) is not None and ph[0] not in given.said:
             return Assessment(None, CopyOnly(text, "placeholder", f"指令裡有範例用的佔位（{ph[0]}），要先換成實際的路徑或值"), ())
+        # #133：`ffmpeg -i input.mp4 … output.gif`——input.mp4 是範例檔名，不存在、使用者也沒說；output 這類輸出檔名照舊允許
+        if SAMPLE_FILE.fullmatch(Path(w).name) and Path(w).name not in given.said and not (cwd / os.path.expanduser(w)).exists():
+            return Assessment(None, CopyOnly(text, "placeholder", f"指令裡的 {Path(w).name} 是範例檔名（這裡沒有這個檔案），要先換成實際的檔案"), ())
 
     found = [p for p in (_program(s) for s in _segments(tokens, text)) if p is not None]
     programs = [p for p in found if not re.search(r"\s", p.raw)]
