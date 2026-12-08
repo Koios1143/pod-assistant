@@ -602,7 +602,7 @@ Scope {
         anchors.bottom: true
         margins.bottom: 40
         implicitWidth: Math.min(1100, win.width - 80)
-        implicitHeight: Math.max(180, box.contentHeight)
+        implicitHeight: Math.max(120, box.contentHeight)  // #291：一行的回答不留一大塊空白（原本 180）
         exclusionMode: ExclusionMode.Ignore
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
