@@ -1,0 +1,41 @@
+schema  = 1
+id      = "network/wifi-off"
+kind    = "command"
+title   = "關閉 Wi-Fi"
+summary = "關掉 Wi-Fi 無線電（省電、或只想用有線網路時）；有線網路不受影響"
+tags    = ["wifi", "network", "power"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+# 2026-12-08 #220：「把 wifi 關掉」交給模型，提案 nmcli dev wifi disconnect（只斷線，不是關掉），還說讀不到狀態
+[match]
+examples = ["把 wifi 關掉", "關閉無線網路", "wifi 關一下", "關掉 Wi-Fi", "turn off wifi"]
+keywords = ["關掉", "關閉", "無線電", "radio"]   # 不放 wifi：單說「wifi」要給 wifi-diagnose（#220，r059）
+negative = ["wifi 連不上", "wifi 密碼是什麼", "打開 wifi"]
+
+[requires]
+cmd = ["nmcli"]
+pkg = ["networkmanager"]
+
+[run]
+argv = ["nmcli", "radio", "wifi", "off"]
+
+[risk]
+level   = "write"
+confirm = "always"   # 只靠 Wi-Fi 上網時會斷線（Pod 的網路搜尋也會不能用）
+
+[after]
+say = [{ tag = "report", text = "Wi-Fi 已關閉。要開回來說「打開 wifi」。" }]
+
+[explain]
+concept = """
+nmcli radio wifi off 關掉 Wi-Fi 的無線電：所有 Wi-Fi 連線斷開、也不會再自動連；有線網路照常。
+和 nmcli device disconnect 不同：disconnect 只斷開目前的連線，NetworkManager 之後可能又自動連回去。
+飛航模式（rfkill）會連藍牙一起關。"""
+alternatives = [
+  { tool = "nmcli radio wifi on", when = "開回來" },
+  { tool = "rfkill block wlan", when = "從核心層擋住 Wi-Fi（NetworkManager 也打不開，要 rfkill unblock）" },
+]
+see_also = ["archwiki:NetworkManager", "tldr:nmcli"]

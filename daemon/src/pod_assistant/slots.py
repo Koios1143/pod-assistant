@@ -116,6 +116,10 @@ def parse_value(slot: Slot, raw: str, base: Path) -> Scalar | Invalid:
             for c in choices:
                 if c.lower() == text.lower():
                     return c
+            # 回答裡剛好提到一個選項（「開飛航模式」→ 開、「pdf 檔」→ pdf，#220）；提到兩個以上就不猜
+            mentioned = [c for c in choices if c.lower() in text.lower()]
+            if len(mentioned) == 1 and len(text) <= 20:
+                return mentioned[0]
             return Invalid(f"只能是 {'、'.join(choices)}")
 
 

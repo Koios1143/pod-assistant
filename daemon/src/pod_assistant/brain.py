@@ -327,7 +327,8 @@ def _offer_note(turn: str, state: TaskState, explain: Explain | None, commands: 
 
 COPY = Option(id="copy", label="複製")
 # 描述問題或提出要求的詞：幾乎不會出現在 WiFi 名稱、帳號、檔名這類值裡（#201：「螢幕一直閃」被當成 SSID）
-REQUEST_WORDS = re.compile(r"幫我|怎麼|為什麼|一直|不能|無法|不見|壞了|卡住|好慢|變慢|沒反應|沒聲音|閃|連不上|打不開")
+# 開關的動詞也算（#220：wifi-diagnose 問「是哪一個 WiFi？」，下一句「無線網路關一下」被當成 SSID）
+REQUEST_WORDS = re.compile(r"幫我|怎麼|為什麼|一直|不能|無法|不見|壞了|卡住|好慢|變慢|沒反應|沒聲音|閃|連不上|打不開|關(?:掉|閉|一下|起來)|打開|開啟|開起來")
 # 描述故障的說法（#202）：這種句子要的是找原因，不是查狀態或改設定
 PROBLEM = re.compile(r"不見了?|一直(?:閃|斷|跳|當|重開|掉)|閃爍|沒反應|卡住|卡死|當機|壞了|沒聲音|沒有聲音|連不上|打不開|跑不動|沒辦法用|不能用|故障")
 
@@ -943,9 +944,12 @@ class RouterBrain:
             return False
         # 沒有固定格式可驗的值（沒有 pattern 的字串、選項要執行時才查的 enum）：這句話單獨就直接對到另一份 recipe 時是新的要求
         # （#201：wifi-diagnose 問「是哪一個 WiFi？」，下一句「螢幕一直閃」被當成 SSID，回「掃描結果中沒有『螢幕一直閃』」）
-        if self._free_value(slot) and (REQUEST_WORDS.search(text) or self._routes_elsewhere(text, st.task.recipe.id)):
+        value = parse_value(slot, text, base_dir(st.task.context))
+        # 固定選項的 enum 收到不是選項的話也一樣（#220：飛航模式問「開還是關」，接著的「wifi 連不上」一直被回「只能是 開、關」）
+        loose = self._free_value(slot) or (isinstance(slot, EnumSlot) and bool(slot.choices) and isinstance(value, Invalid))
+        if loose and (REQUEST_WORDS.search(text) or self._routes_elsewhere(text, st.task.recipe.id)):
             return False
-        if not isinstance(parse_value(slot, text, base_dir(st.task.context)), Invalid):
+        if not isinstance(value, Invalid):
             return True
         return could_be_answer(slot, text, base_dir(st.task.context))
 

@@ -1,0 +1,41 @@
+schema  = 1
+id      = "network/airplane-mode-off"
+kind    = "command"
+title   = "關閉飛航模式"
+summary = "解除飛航模式：Wi-Fi、藍牙的無線電都打開，Wi-Fi 會自動連上記得的網路"
+tags    = ["wifi", "bluetooth", "rfkill", "power"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+# 2026-12-08 #220：見 network/airplane-mode；「飛航模式」交給模型，答「這台沒有飛航模式的設定」。rfkill 就是；/dev/rfkill 對登入中的使用者可寫（uaccess），不需要 root
+[match]
+examples = ["關掉飛航模式", "取消飛航模式", "解除飛航模式", "離開飛航模式", "airplane mode off"]
+keywords = ["飛航模式", "飛航", "rfkill", "airplane", "無線電"]
+negative = ["開飛航模式"]
+
+[requires]
+cmd = ["rfkill"]
+pkg = ["util-linux"]
+
+[run]
+argv = ["rfkill", "unblock", "all"]
+
+[risk]
+level   = "write"
+confirm = "never"   # 只是把無線電打開，和按 Fn 鍵一樣
+
+[after]
+say = [{ tag = "report", text = "飛航模式已關閉：Wi-Fi、藍牙的無線電都打開了；Wi-Fi 會自動連上記得的網路。" }]
+
+[explain]
+concept = """
+rfkill 是核心的「無線電開關」：block all 擋住所有無線裝置（Wi-Fi、藍牙），unblock all 解除。
+Soft blocked 是軟體擋的（rfkill、Fn 鍵），Hard blocked 是實體開關擋的，軟體解不開。
+只想關 Wi-Fi 用「關掉 wifi」，只關藍牙用「關掉藍牙」。"""
+alternatives = [
+  { tool = "rfkill list", when = "看每個無線裝置有沒有被擋住" },
+  { tool = "rfkill block wlan", when = "只擋 Wi-Fi" },
+]
+see_also = ["tldr:rfkill", "archwiki:Network configuration/Wireless#Rfkill caveat"]

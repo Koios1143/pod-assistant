@@ -266,3 +266,22 @@ async def test_chinese_names_of_user_folders_fill_path_slots(tmp_path, monkeypat
     assert from_sentence({"dir": slot}, "下載完的東西佔多少", {}) == {}
     assert parse_value(slot, "下載", tmp_path) == str(tmp_path / "下載")
     assert could_be_answer(PathSlot(type="path"), "文件資料夾", tmp_path)
+
+
+@pytest.mark.asyncio
+async def test_an_answer_that_mentions_one_choice_picks_it(tmp_path):
+    from pod_assistant.recipe import EnumSlot
+    from pod_assistant.slots import Invalid, parse_value
+
+    slot = EnumSlot(type="enum", choices=["開", "關"])
+    assert parse_value(slot, "開飛航模式", tmp_path) == "開"
+    assert parse_value(slot, "關掉", tmp_path) == "關"
+    assert isinstance(parse_value(slot, "開關", tmp_path), Invalid)  # 兩個都提到：不猜
+    assert isinstance(parse_value(slot, "wifi 連不上", tmp_path), Invalid)
+
+
+@pytest.mark.asyncio
+async def test_switch_verbs_mark_a_new_request():
+    from pod_assistant.brain import REQUEST_WORDS
+    assert REQUEST_WORDS.search("無線網路關一下") and REQUEST_WORDS.search("打開藍牙")
+    assert not REQUEST_WORDS.search("MyHome_5G")

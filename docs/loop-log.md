@@ -148,6 +148,25 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #220 等選項時說別的不再卡住；Wi-Fi／飛航模式 recipe 先擱著（feat/wifi-toggle）
+
+- 情境（dry-run 測試 daemon，16:24–17:10，寫進 routing.jsonl）：全螢幕截圖、把 wifi 關掉、幾個 terminal 開著、闔上蓋子不要休眠、10 分鐘後提醒喝水、我好累喔、conda 跟 uv 差在哪、飛航模式。
+- 問題：
+  - 「把 wifi 關掉」交給模型，提案 `nmcli dev wifi disconnect`（只斷線、不是關掉），還說讀不到狀態。
+  - 「飛航模式」：模型說這台沒有飛航模式（rfkill 就是；/dev/rfkill 對登入的使用者可寫）。
+  - wifi-diagnose 問「是哪一個 WiFi？」時，下一句「無線網路關一下」被當成 SSID。
+  - 固定選項的問題（開／關）：下一句不管說什麼都回「只能是 開、關」，出不去；「開飛航模式」也不算回答。
+- 做了什麼（合併的部分）：
+  - `slots.parse_value`：enum 的回答裡剛好提到一個選項就採用（「開飛航模式」→ 開）；兩個都提到不猜。
+  - `Brain._answers`：固定選項的 enum 收到不是選項、而且像新要求（REQUEST_WORDS 或直接對到別的 recipe）的句子，放下問題。
+  - REQUEST_WORDS 加上開關的動詞（關掉、關一下、打開、開啟、開起來）。
+- 擱著的部分：`experiments/recipes-pending/` 的 wifi-on、wifi-off、airplane-mode、airplane-mode-off 四份 recipe。
+  單句都對（ux 0），但加進語料後，評估代價 7 → 9～12：r059「wifi」的候選前三名被開關佔掉，模型選了打開 Wi-Fi 或 none；
+  r006「csie 的網路一直斷」的第三名換成 airplane-mode，4B 就改選 connection-status（daemon 裡 PROBLEM 只判斷 diagnose，eval 沒有同樣的過濾）。
+  試過拿掉 wifi 關鍵字、改例句、單說英文主題時排除會改東西的 recipe（router 層），都沒回到 7。
+  下一步：讓 eval 也套 brain 的 PROBLEM 過濾（和 daemon 一致），再把這四份放回來重量。
+- 驗證：pytest 1591 passed；eval route --judge 總代價 7；scratch ux 0。
+
 ### 2026-12-08 #219 問「誰做的、哪一年」讀了 Wiki 也要查網路（feat/who-asks-web）
 
 - 情境（dry-run 測試 daemon，16:21–16:30，寫進 routing.jsonl）：Hyprland 的作者是誰、Arch Linux 是誰開發的、Linux 是哪一年發布的、systemd 是誰寫的。
