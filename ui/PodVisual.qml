@@ -22,7 +22,7 @@ Flickable {
         Loader {
             id: loader
             width: parent.width
-            sourceComponent: ({ steps: steps, sequence: sequence, compare: compare, table: table, timeline: timeline, tree: tree })[root.type] || null
+            sourceComponent: ({ steps: steps, sequence: sequence, compare: compare, table: table, timeline: timeline, tree: tree, chart: chart })[root.type] || null
         }
     }
 
@@ -191,6 +191,86 @@ Flickable {
                     Text { width: 84; horizontalAlignment: Text.AlignRight; text: modelData.when; color: Theme.accent; font.family: Theme.mono; font.pixelSize: 13; wrapMode: Text.Wrap }
                     Rectangle { x: 91; y: 6; width: 9; height: 9; radius: 5; color: Theme.accent }
                     Text { id: what; x: 110; width: parent.width - 110; text: modelData.what; color: Theme.ink; font.family: Theme.face; font.pixelSize: 14; wrapMode: Text.Wrap }
+                }
+            }
+        }
+    }
+
+    // Chart (#328): bars grouped by label, or lines; values from what the model read. Unit on the axis, a legend when there are
+    // several series, the value over each bar when there are few.
+    Component {
+        id: chart
+        Item {
+            id: ch
+            readonly property var b: root.block
+            readonly property var all: [].concat.apply([], b.series.map(s => s.values))
+            readonly property real dataHi: Math.max.apply(null, all)
+            readonly property real dataLo: b.style === "bar" ? Math.min(0, Math.min.apply(null, all)) : Math.min.apply(null, all)
+            // round axis: a step of 1, 2 or 5 × 10^k, about four lines
+            readonly property real step: {
+                const raw = (dataHi - dataLo || Math.abs(dataHi) || 1) / 4, p = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / p;
+                return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * p;
+            }
+            readonly property real lo: Math.floor(dataLo / step) * step
+            readonly property real hi: Math.ceil(dataHi / step) * step
+            readonly property var colors: [Theme.accent, "#7fa7b5", "#a3b08a"]
+            readonly property real padL: 56
+            readonly property real padT: b.series.length > 1 ? 44 : 28
+            implicitHeight: 260
+            function fmt(v) { const a = Math.abs(v); return a >= 1e6 ? (v / 1e6).toFixed(1) + "M" : a >= 1e4 ? (v / 1e3).toFixed(0) + "k" : +v.toFixed(2) + ""; }
+            Row {   // legend
+                visible: ch.b.series.length > 1
+                spacing: 14
+                Repeater {
+                    model: ch.b.series
+                    delegate: Row {
+                        required property var modelData
+                        required property int index
+                        spacing: 5
+                        Rectangle { y: 5; width: 10; height: 10; color: ch.colors[index] }
+                        Text { text: modelData.name; color: Theme.ink; font.family: Theme.face; font.pixelSize: 12 }
+                    }
+                }
+            }
+            Canvas {
+                id: plot
+                anchors.fill: parent
+                onWidthChanged: requestPaint()
+                Connections { target: root; function onBlockChanged() { plot.requestPaint(); } }
+                onPaint: {
+                    const c = getContext("2d"); c.reset();
+                    const L = ch.padL, T = ch.padT, R = width - 8, B = height - 34, n = ch.b.labels.length, span = (ch.hi - ch.lo) || 1;
+                    const y = v => B - (v - ch.lo) / span * (B - T);
+                    c.font = "11px '" + Theme.mono + "'";
+                    for (let v = ch.lo; v <= ch.hi + ch.step / 2; v += ch.step) {   // grid and values
+                        const yy = Math.round(y(v)) + 0.5;
+                        c.strokeStyle = Theme.rail; c.globalAlpha = 0.45; c.setLineDash([2, 4]);
+                        c.beginPath(); c.moveTo(L, yy); c.lineTo(R, yy); c.stroke(); c.setLineDash([]); c.globalAlpha = 1;
+                        c.fillStyle = Theme.muted; c.textAlign = "right"; c.fillText(ch.fmt(v), L - 6, yy + 4);
+                    }
+                    if (ch.b.unit) { c.textAlign = "left"; c.fillStyle = Theme.muted; c.fillText("（" + ch.b.unit + "）", 0, T - 14); }
+                    const slot = (R - L) / n;
+                    c.font = "12px '" + Theme.face + "'"; c.textAlign = "center";
+                    for (let i = 0; i < n; i++) {   // labels, thinned when crowded
+                        if (n > 8 && i % Math.ceil(n / 8)) continue;
+                        c.fillStyle = Theme.muted; c.fillText(ch.b.labels[i].slice(0, 8), L + slot * (i + 0.5), B + 18);
+                    }
+                    ch.b.series.forEach((s, k) => {
+                        c.fillStyle = c.strokeStyle = ch.colors[k];
+                        if (ch.b.style === "bar") {
+                            const m = ch.b.series.length, w = Math.min(36, slot * 0.7 / m);
+                            s.values.forEach((v, i) => {
+                                const x = L + slot * (i + 0.5) - w * m / 2 + w * k, y0 = y(Math.max(0, ch.lo)), y1 = y(v);
+                                c.globalAlpha = 0.85; c.fillRect(x, Math.min(y0, y1), w - 2, Math.abs(y0 - y1)); c.globalAlpha = 1;
+                                if (n * m <= 12) { c.fillStyle = Theme.selInk; c.font = "11px '" + Theme.mono + "'"; c.fillText(ch.fmt(v), x + w / 2 - 1, Math.min(y0, y1) - 4); c.fillStyle = ch.colors[k]; }
+                            });
+                        } else {
+                            c.lineWidth = 2; c.beginPath();
+                            s.values.forEach((v, i) => { const x = L + slot * (i + 0.5); i ? c.lineTo(x, y(v)) : c.moveTo(x, y(v)); });
+                            c.stroke();
+                            s.values.forEach((v, i) => c.fillRect(L + slot * (i + 0.5) - 3, y(v) - 3, 6, 6));
+                        }
+                    });
                 }
             }
         }

@@ -261,7 +261,27 @@ class TreeVisual(_Message):
             raise ValueError("tree 要剛好一個根（parent 空白），id 不重複，parent 要是存在的 id")
 
 
-VisualBlock = Annotated[StepsVisual | SequenceVisual | CompareVisual | TableVisual | TimelineVisual | TreeVisual, Field(discriminator="type")]
+class ChartSeriesValues(_Message):
+    name: _Short
+    values: list[float] = Field(min_length=2, max_length=24)
+
+
+class ChartVisual(_Message):
+    """幾個數字的比較（bar）或變化（line）；數字要出現在模型看過的資料裡（agent.grounded_card，#328）。"""
+
+    type: Literal["chart"] = "chart"
+    title: _Short
+    style: Literal["bar", "line"] = "bar"
+    unit: Annotated[str, Field(max_length=12)] = ""
+    labels: list[_Short] = Field(min_length=2, max_length=24)
+    series: list[ChartSeriesValues] = Field(min_length=1, max_length=3)
+
+    def model_post_init(self, _: Any) -> None:
+        if any(len(s.values) != len(self.labels) for s in self.series):
+            raise ValueError("每個 series 的 values 數量要和 labels 一樣")
+
+
+VisualBlock = Annotated[StepsVisual | SequenceVisual | CompareVisual | TableVisual | TimelineVisual | TreeVisual | ChartVisual, Field(discriminator="type")]
 
 
 class VisualFigure(_Message):

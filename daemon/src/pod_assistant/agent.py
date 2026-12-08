@@ -386,17 +386,6 @@ IMAGE_QUESTION = re.compile(r"長什麼樣子?|長怎樣|長相|的(?:照片|圖
 _THIS_MACHINE = re.compile(r"我的|這台|桌面|桌布|螢幕|視窗|檔案|資料夾|終端機|設定|介面|Pod", re.IGNORECASE)
 
 
-# 說明短片（explain-clips，#268）：要動畫，或問範本裡的概念怎麼運作。範本的說明是寫好的，Pod 直接說，模型不改寫
-CLIP_TOPIC = re.compile(r"sin|cos|正弦|餘弦|三角函數|單位圓|泡泡排序|氣泡排序|bubble ?sort|排序演算法|二分搜尋|二元搜尋|binary ?search|二分法|三次握手|三向交握|tcp ?handshake|git.{0,8}(?:分支|branch|merge|合併)|行程.{0,6}執行緒|執行緒.{0,6}行程|process.{0,10}thread|thread.{0,10}process|多執行緒", re.IGNORECASE)
-CLIP_ASK = re.compile(r"動畫|短片|影片|演示|示範|圖解|原理|怎麼運作|怎麼跑|如何運作|運作方式|怎麼做到|差在哪|差別|差異|不同")
-
-
-def wants_clip(query: str) -> tuple[str, str] | None:
-    if CLIP_TOPIC.search(query) and CLIP_ASK.search(query):
-        return "explain_clip", json.dumps({"topic": query}, ensure_ascii=False)
-    return None
-
-
 # 「什麼是 systemd」：英文名詞有自己的 Arch Wiki 頁時，程式先讀那一頁的導言（#285：模型讀了「See also」「Troubleshooting」，
 # systemd 還多查了 6 秒網路，15.5 秒）。沒有那一頁時 read_section 回失敗，照常交給模型挑工具
 # 問法（#297：「KL Divergence 的定義是什麼呢」沒對到，走 web_search 12 秒）：什麼是 X／X 是什麼（東西、意思）／X 的定義（是什麼）／X 是指什麼
@@ -485,7 +474,7 @@ def drop_ungrounded_numbers(advice: Advice, evidence: str) -> Advice:
 
 def _found_nothing(trace: Sequence["ToolCall"]) -> bool:
     """沒有讀到任何內容：沒成功讀過 Wiki 章節、沒查過網路、沒讀過網頁、沒讀過 tldr（只做了搜尋清單或什麼都沒查）。"""
-    return not any(c.ok and c.name in ("read_section", "tldr", "weather", "exchange_rate", "tw_stock", "plot_function", "wiki_image", "page_screenshot", "explain_clip", "wikipedia_summary", *WEB_TOOLS) for c in trace)
+    return not any(c.ok and c.name in ("read_section", "tldr", "weather", "exchange_rate", "tw_stock", "plot_function", "wiki_image", "page_screenshot", "wikipedia_summary", *WEB_TOOLS) for c in trace)
 
 
 # 問人、出處、時間的事實（作者、誰開發的、哪家公司、什麼時候發布）：Arch Wiki 幾乎不寫，讀了 Wiki 也要查網路
@@ -575,6 +564,27 @@ def with_web_sources(advice: Advice, trace: Sequence["ToolCall"]) -> Advice:
     if note is None or advice.kind == "chat":
         return advice
     return replace(advice, explain=f"{advice.explain}\n{note}" if advice.explain else note)
+
+
+_CELL_NUMBER = re.compile(r"(?<![\d.])\d+(?:\.\d+)?")
+
+
+def grounded_card(card: VisualFigure, evidence: str) -> bool:
+    """圖表與表格的數字要在模型看過的資料（工具結果、本機狀態、對話）裡出現過；有一個是編的就整張不要
+    （#328：「台灣六都的人口」表格寫台北 250、高雄 450 萬，回答自己寫新北 400 萬）。和 drop_ungrounded_numbers 同理。"""
+    plain = re.sub(r"(?<=\d),(?=\d{3})", "", evidence)  # 「1,234」也算 1234
+    b = card.block
+    if b.type == "chart":
+        numbers = [_num(v) for s in b.series for v in s.values]
+    elif b.type == "table":
+        numbers = [_num(float(m)) for row in b.rows for cell in row for m in _CELL_NUMBER.findall(cell.replace(",", ""))]
+    else:
+        return True
+    return all(_seen(n, plain) for n in numbers)
+
+
+def _num(v: float) -> str:
+    return str(int(v)) if v == int(v) else f"{v:g}"
 
 
 async def _card(task: "asyncio.Task[Any] | None") -> "VisualFigure | None":
@@ -852,8 +862,6 @@ class Agent:
             return "weather", json.dumps({"place": "未指定"}, ensure_ascii=False)
         if "exchange_rate" in have and asks_fx(query):
             return "exchange_rate", json.dumps({"request": query}, ensure_ascii=False)
-        if (clip := wants_clip(query)) is not None and clip[0] in have:
-            return clip
         if "plot_function" in have and asks_plot(query):
             return "plot_function", json.dumps({"request": query}, ensure_ascii=False)
         if "tw_stock" in have and asks_stock(query):
@@ -922,11 +930,6 @@ class Agent:
                          or (len(result.figure.days) > 3 and WEEK_QUESTION.search(query) and (said := week_say(result.figure))))):
                 return Advice(kind="answer", say=tuple(Segment(tag="report", text=t) for t in said),
                               latency_ms=(self.clock() - start) * 1000, model=self.spec.name, route=route, tools=tuple(trace), pod_said=True)
-            if result.ok and name == "explain_clip":
-                # 範本寫好的說明（或「還沒有範本」「沒裝 manim」）：Pod 直接說
-                say = tuple(Segment(tag="report", text=line) for line in result.text.splitlines() if line.strip())
-                return Advice(kind="answer", say=say, latency_ms=(self.clock() - start) * 1000, model=self.spec.name, route=route,
-                              tools=tuple(trace), pod_said=True)
             if result.ok and name == "weather" and (note := beyond_forecast(query, result.text)):
                 return Advice(kind="answer", say=(Segment(tag="report", text=note),), latency_ms=(self.clock() - start) * 1000,
                               model=self.spec.name, route=route, tools=tuple(trace))
@@ -1018,7 +1021,7 @@ class Agent:
             advice = parse_reply(reply_content(await asyncio.to_thread(_post_json, post, final | {"messages": msgs}), self.spec))
         latency = (self.clock() - start) * 1000
         advice = with_web_sources(without_rerun_proposal(advice, trace), trace)
-        if card is not None and advice.kind == "answer":
+        if card is not None and advice.kind == "answer" and grounded_card(card, "\n".join(str(m.get("content") or "") for m in msgs)):
             advice = replace(advice, figures=(*advice.figures, card))
         return replace(advice, latency_ms=latency, model=self.spec.name, route=route, tools=tuple(trace))
 

@@ -19,9 +19,8 @@ def _examples() -> list[str]:
 
 
 def _goes_to_a_chart_or_media_tool(q: str) -> bool:
-    """圖表、圖片、短片的例句（#294）由工具模式的預先呼叫接住（agent.py），不是 recipe。"""
-    return (agent.asks_fx(q) or agent.asks_stock(q) or agent.asks_plot(q) or agent.wants_image(q) is not None
-            or agent.wants_clip(q) is not None)
+    """圖表、圖片的例句（#294）由工具模式的預先呼叫接住（agent.py），不是 recipe。"""
+    return agent.asks_fx(q) or agent.asks_stock(q) or agent.asks_plot(q) or agent.wants_image(q) is not None
 
 
 def test_every_help_example_is_checked():
