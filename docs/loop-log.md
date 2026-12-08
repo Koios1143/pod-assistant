@@ -143,6 +143,14 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #160 套件的整體狀況（feat/pacman-summary）
+
+**情境**（dry-run 12:08–12:15）：nvim 設定檔、找 report 的 pdf、開機自動啟動、AUR 套件、自己裝了幾個、孤兒套件、pacman 快取、上次更新。
+模型答：AUR「2 個」（實際 25）、孤兒「沒有」（實際 38）、上次更新「沒有紀錄」（10/31 有）；「幾個套件是我自己裝的」接到 pacman-recent（最近裝的清單）。
+**做了什麼**：curated read `system/pacman-summary`：pacman -Qq／-Qqe 的數量、-Qqm（官方套件庫以外）、-Qqdt（孤兒，附移除指令、需要 root 不代為執行）、
+pacman.log 最後一次「starting full system upgrade」。解說寫孤兒不一定都能刪、`pacman -D --asexplicit`。
+**驗證**：`index build` 後 eval 7（r029 更新系統、r030、r032 照舊）、情境回歸 0；dry-run 三句 0.3–0.4 秒，「更新系統」「有什麼套件可以更新」照舊；pytest 全過。
+
 ### 2026-12-08 #159 磁碟與 USB 隨身碟（feat/disks）
 
 **情境**：#157 的「掛載了哪些磁碟」模型 7 秒，說根目錄所在的分割區「掛在 /var/log」（btrfs 子卷看錯）；「USB 隨身碟在哪」說沒偵測到、列了一堆 USB 輸入裝置。

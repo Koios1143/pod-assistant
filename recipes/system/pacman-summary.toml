@@ -1,0 +1,44 @@
+schema  = 1
+id      = "system/pacman-summary"
+kind    = "command"
+title   = "套件的整體狀況：幾個、哪些是 AUR、孤兒、上次更新"
+summary = "已安裝的套件數、自己裝的有幾個、AUR（官方套件庫以外）的有哪些、孤兒套件、上次整個系統更新是哪天"
+tags    = ["pacman", "package", "status", "aur"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "我有裝哪些 AUR 套件",
+  "幾個套件是我自己裝的",
+  "孤兒套件有哪些",
+  "上次更新系統是什麼時候",
+  "總共裝了幾個套件",
+  "list foreign packages",
+]
+keywords = ["AUR", "孤兒", "orphan", "自己裝的", "上次更新", "幾個套件", "pacman"]
+negative = ["更新系統", "最近裝了哪些套件", "我有裝 vlc 嗎", "有什麼套件可以更新"]
+
+[requires]
+cmd = ["pacman"]
+pkg = ["pacman"]
+
+# 2026-12-08 #160：模型說 AUR 只有 2 個（25 個）、孤兒 0 個（38 個）、「沒有更新紀錄」（10/31 有）。全部讀本機資料庫與 pacman.log
+[run]
+shell = '''all=$(pacman -Qq | wc -l); exp=$(pacman -Qqe | wc -l); echo "已安裝 $all 個套件，自己裝的（不是被當成相依裝進來的）$exp 個。"; aur=$(pacman -Qqm); n=$(printf '%s' "$aur" | grep -c .); if [ "$n" -gt 0 ]; then echo "AUR／官方套件庫以外的 $n 個：$(printf '%s\n' "$aur" | head -12 | tr '\n' ' ')$([ "$n" -gt 12 ] && echo "…")"; else echo "沒有官方套件庫以外的套件。"; fi; orph=$(pacman -Qqdt); o=$(printf '%s' "$orph" | grep -c .); if [ "$o" -gt 0 ]; then echo "孤兒套件（當初是相依、現在沒人需要）$o 個：$(printf '%s\n' "$orph" | head -8 | tr '\n' ' ')$([ "$o" -gt 8 ] && echo "…")"; echo "  移除：sudo pacman -Rns \$(pacman -Qdtq)（需要 root，Pod 不代為執行；移除前先看一下清單）"; else echo "沒有孤兒套件。"; fi; up=$(grep 'starting full system upgrade' /var/log/pacman.log 2>/dev/null | tail -1 | cut -c2-11); echo "上次整個系統更新：${up:-pacman 紀錄裡沒有}"'''
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+pacman -Qe：自己明確安裝的（explicit）；-Qm：官方套件庫找不到的（foreign，通常是 AUR 裝的）；-Qdt：當初是相依裝進來、現在沒有任何套件需要的「孤兒」。
+孤兒不一定都能刪（有些是你直接在用、只是當初被當成相依裝的），刪之前看清單；要保留某個就 sudo pacman -D --asexplicit 套件。
+上次更新看的是 /var/log/pacman.log 裡最後一次「starting full system upgrade」（pacman -Syu）。"""
+alternatives = [
+  { tool = "paru -Qua", when = "想看 AUR 套件有沒有新版" },
+  { tool = "pacman -Qdtq", when = "只要孤兒套件的名稱清單" },
+]
+see_also = ["man:pacman(8)", "archwiki:Pacman/Tips and tricks"]
