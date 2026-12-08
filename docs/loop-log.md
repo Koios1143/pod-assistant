@@ -143,6 +143,16 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #165 最新的截圖（feat/screenshot-latest）
+
+**情境**（dry-run 12:24–12:35）：找 report 的 pdf、照片放哪、截圖傳到剪貼簿、最新的截圖、開最新的截圖、Pictures 多大、家目錄幾個檔案、哪種副檔名最多。
+「最新的截圖是哪張」模型說 7/25 那張（實際是 12/7，共 641 張）；「幫我開最新的截圖」提再截一張；「把剛剛的截圖傳到剪貼簿」說 wl-paste 不在白名單。
+**做了什麼**：(1) curated read `files/screenshot-latest`：資料夾從 hyprland.lua 截圖快捷鍵的 `home .. "/…"` 讀（讀不到用 ~/Pictures），總數、最新 3 張與時間，
+說明截圖快捷鍵是 copysave（存檔同時複製到剪貼簿，不用再傳）。(2) curated `files/screenshot-open-latest`：最新那張用 `hyprctl dispatch hl.dsp.exec_cmd("xdg-open '…'")` 開；
+檔名有 " \ ' 就不開（引號跳脫）。用假的 hyprctl 與帶單引號的檔名測過。r010「截圖存去哪了」不動（例句避開「存、哪裡」）。
+**驗證**：`index build` 後 eval 7（r009 照舊、r010 照舊）、情境回歸 0；dry-run 三句正確、「怎麼截圖」照舊；pytest 全過。
+**看到但沒做**：「我的照片放哪」答 VS Code 擴充套件裡的圖示；「家目錄有多少個檔案」答 38（只數了第一層）；「哪個副檔名最多」講通論。
+
 ### 2026-12-08 #164 複製現在時間（feat/copy-datetime）
 
 #163 之後「幫我複製目前的時間」不再說謊，但模型仍提「echo 時間 > /tmp/current_time.txt」。curated `desktop/copy-datetime`：`date '+%Y-%m-%d %H:%M' | wl-copy`，

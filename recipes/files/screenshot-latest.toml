@@ -1,0 +1,37 @@
+schema  = 1
+id      = "files/screenshot-latest"
+kind    = "command"
+title   = "最新的截圖是哪張"
+summary = "截圖資料夾裡最新的幾張（時間、檔名）與總共幾張；截圖的快捷鍵本來就會同時複製到剪貼簿"
+tags    = ["files", "screenshot"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "最新的截圖是哪張",
+  "剛剛截的圖",
+  "截圖資料夾有幾張",
+  "最近幾張截圖",
+  "把剛剛的截圖傳到剪貼簿",
+]
+keywords = ["截圖", "螢幕截圖", "screenshot", "最新", "剛剛"]
+negative = ["怎麼截圖", "截一張全螢幕", "幫我開最新的截圖"]
+
+# 2026-12-08 #165：模型說最新的是 7/25 那張（實際是 12/7）。資料夾從 hyprland.lua 的截圖快捷鍵讀（copysave … ~/Pictures/screenshot/…），讀不到才用 ~/Pictures
+[run]
+shell = '''rel=$(grep 'copysave' ~/.config/hypr/hyprland.lua 2>/dev/null | grep -o 'home *\.\. *"/[^"]*' | head -1 | sed -E 's/^home *\.\. *"//; s|/[^/]*$||'); d="$HOME$rel"; [ -d "$d" ] || d="$HOME/Pictures"; n=$(find "$d" -maxdepth 1 -type f \( -iname '*.png' -o -iname '*.jpg' \) | wc -l); if [ "$n" -eq 0 ]; then echo "$(printf %s "$d" | sed "s|^$HOME|~|") 裡沒有截圖。"; exit 0; fi; echo "截圖在 $(printf %s "$d" | sed "s|^$HOME|~|")，共 $n 張；最新的："; find "$d" -maxdepth 1 -type f \( -iname '*.png' -o -iname '*.jpg' \) -printf '%T@\t%TY-%Tm-%Td %TH:%TM\t%f\n' | sort -rn | head -3 | awk -F'\t' '{printf "  %s  %s\n", $2, $3}'; echo "截圖的快捷鍵（Print、Super + Print）存檔時也會複製到剪貼簿，截完可以直接貼。要看最新那張說「打開最新的截圖」。"'''
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+這台的截圖快捷鍵用 grimblast copysave：同時存檔和複製到剪貼簿，所以截完不用再「傳到剪貼簿」，直接 Ctrl+V 貼上。
+檔名裡有截圖的時間（screenshot-年月日-時分秒）；資料夾寫在 hyprland.lua 的截圖快捷鍵裡。"""
+alternatives = [
+  { tool = "wl-copy < 檔案.png", when = "把某一張舊的截圖放回剪貼簿" },
+]
+see_also = ["archwiki:Screen capture"]
