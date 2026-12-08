@@ -1,0 +1,15 @@
+schema  = 1
+name    = "exchange-rate"
+title   = "匯率"
+summary = "用 fawazahmed0/currency-api（jsDelivr，免金鑰）查外幣兌台幣的每日匯率與一段期間的走勢，畫成圖表。只送出日期與幣別；執行時 Pod 旁邊顯示連網的圖示"
+capabilities = ["network"]
+
+[[tools]]
+name              = "exchange_rate"
+description       = "查外幣兌新台幣（或兩種貨幣之間）的匯率：最新一天的匯率，與最近一段期間（預設 30 天）的走勢，Pod 會畫成圖表。問匯率、日幣／美金現在多少、走勢時用這個，不要用 web_search。"
+param             = "request"
+param_description = "照使用者說的寫幣別與期間，例如「日幣 3個月」「美金」「歐元兌日圓 半年」"
+argv              = ["python3", "-I", "{plugin}/fx.py", "{request}"]
+timeout           = 20
+# stdout 是 JSON：text 給模型讀，figure 是給 UI 畫的圖表（plugins.py 檢查格式；design.md §4.8）
+figure            = true

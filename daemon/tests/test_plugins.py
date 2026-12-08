@@ -277,3 +277,26 @@ def test_search_falls_back_to_other_engines_then_wikipedia(monkeypatch):
     monkeypatch.setattr(web, "fetch", nothing)
     out = web.search("葬送的芙莉蓮")
     assert out.startswith("（搜尋引擎這次沒有結果") and "https://zh.wikipedia.org/zh-tw/" in out and "日本漫畫" in out
+
+
+def test_a_figure_tool_parses_its_json_and_drops_a_bad_figure():
+    t = plugins.PluginTool(name="exchange_rate", description="d", param="request", param_description="p", argv=["x"], figure=True)
+    good = {"text": "1 日圓 = 0.2054 新台幣",
+            "figure": {"title": "日圓", "series": [{"label": "1 日圓", "points": [["2026-11-07", 0.2069], ["2026-12-07", 0.2054]]}]}}
+    r = plugins.figure_result(t, json.dumps(good, ensure_ascii=False))
+    assert r.ok and r.text.startswith("1 日圓") and r.figure.series[0].points[-1] == ("2026-12-07", 0.2054)
+    bad = dict(good, figure={"title": "x", "series": []})
+    r = plugins.figure_result(t, json.dumps(bad, ensure_ascii=False))
+    assert r.ok and r.figure is None
+    assert not plugins.figure_result(t, "not json").ok
+
+
+def test_exchange_rate_plugin_reads_currencies_and_periods():
+    import importlib.util
+    root = lint.find_repo_root()
+    spec = importlib.util.spec_from_file_location("fx", root / "plugins" / "exchange-rate" / "fx.py")
+    fx = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(fx)
+    assert fx.currencies("日幣匯率走勢") == ["jpy"]
+    assert fx.currencies("台幣換美金") == ["twd", "usd"]
+    assert fx.period_days("日幣匯率") == 30 and fx.period_days("最近三個月") == 90 and fx.period_days("半年") == 182

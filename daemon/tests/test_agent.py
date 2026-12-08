@@ -710,3 +710,27 @@ async def test_an_install_question_for_something_already_here_says_so(tmp_path):
     assert agent.already_installed("docker 怎麼裝", box) == "docker 這台已經裝了（docker 1:29.1.2-1），不用再裝。要看怎麼用，說「docker 怎麼用」。"
     assert agent.already_installed("obsidian 怎麼安裝", box) is None  # 沒裝
     assert agent.already_installed("docker 怎麼用", box) is None  # 不是問安裝
+
+
+async def test_exchange_rate_questions_call_the_plugin_first_and_carry_its_chart(tmp_path):
+    """2026-12-08 使用者：問日幣匯率走勢，用圖表比文字好。匯率由程式先查，圖表附在 Advice.figures。"""
+    from pod_assistant.protocol import Chart
+    chart = Chart(title="日圓 → 新台幣", unit="新台幣", series=[{"label": "1 日圓", "points": [["2026-11-07", 0.2069], ["2026-12-07", 0.2054]]}])
+
+    async def rate(box, value, asked):
+        return tools.ToolResult("1 日圓 = 0.2054 新台幣", True, figure=chart)
+    async def search(query, k):
+        return []
+    fx = tools.Tool("exchange_rate", "匯率", "request", "幣別", rate)
+    box = tools.Toolbox(search, FakeExecutor(), tldr_roots=(tmp_path,), home=tmp_path, extra=(fx,))
+    script = Script(steps=[calls(("web_search", {"query": "日幣匯率"}))], finals=[ANSWER])
+    advice = await agent.Agent(box, transport=script).advise("日幣匯率走勢", {}, [], route="knowledge")
+    assert [t.name for t in advice.tools] == ["exchange_rate"] and script.of("step") == []
+    assert advice.figures == (chart,)
+
+
+async def test_what_counts_as_an_exchange_rate_question():
+    for q in ("日幣匯率走勢", "美金現在多少", "最近三個月歐元的走勢", "台幣換日幣划算嗎"):
+        assert agent.asks_fx(q), q
+    for q in ("這一週 0050 的走勢", "CPU 現在多少度", "日本現在幾點"):
+        assert not agent.asks_fx(q), q

@@ -2,10 +2,12 @@ import QtQuick
 import Quickshell
 import Quickshell.Wayland
 
-// A floating rectangle beside the dialog box for content that does not suit it (design.md §4.8):
-// the full log of this summon, the bunker preview (editable), and documents and plugin views later.
-// A layer window, so Hyprland never tiles it; mapping it takes the keyboard (OnDemand), so Esc and
-// Ctrl+C work at once. Drag the title bar to move it, the corner to resize it. Not full screen.
+// A card beside the dialog box for content that does not suit it (design.md §4.8): the full log of this
+// summon, the bunker preview (editable), long explanations and charts. It helps the box, so it stays small:
+// by default it sits just above the box's right end (2026-12-08 user: the information is an aid, not
+// something that covers the screen), translucent while the user is not in it.
+// A layer window, so Hyprland never tiles it; mapping it takes the keyboard (OnDemand) unless takesKeys
+// is off (a chart: the box keeps Enter). Drag the title bar to move it, the corner to resize it.
 PanelWindow {
     id: root
 
@@ -19,6 +21,13 @@ PanelWindow {
     readonly property alias editedText: editor.text
     signal submitted(string text)
     property bool followEnd: true        // keep the last line in view as body grows
+    property var chart: null             // protocol.Chart: drawn by PodChart instead of the text
+    property bool takesKeys: true
+    // The dialog box in screen px (x, y, width, height): the card's default spot is above its right end.
+    property rect dock: Qt.rect(0, 0, 0, 0)
+    property real wide: 0.34             // default width, as a share of the screen (capped at maxWidth)
+    property real maxWidth: 620
+    property real tall: 440
     property real presence: 1            // the owner's translucency while the user works elsewhere
     readonly property bool focused: frame.Window.active
     signal dismissed()
@@ -26,14 +35,19 @@ PanelWindow {
     // Position and size in screen px, kept for this summon only like the Pod's spots (§4.7).
     property real px: -1
     property real py: -1
-    property real pw: Math.round(screen.width * 0.45)
-    property real ph: Math.round(screen.height * 0.55)
+    function defaultW() { return Math.round(Math.min(maxWidth, screen.width * wide)); }
+    function defaultH() { return Math.round(Math.max(220, Math.min(tall, dock.y - 24 - screen.height * 0.06))); }
+    property real pw: defaultW()
+    property real ph: defaultH()
     function place() {
-        if (px < 0) { px = Math.round((screen.width - pw) / 2); py = Math.round(screen.height * 0.08); }
+        if (px < 0) {
+            px = Math.round(dock.width > 0 ? dock.x + dock.width - pw : (screen.width - pw) / 2);
+            py = Math.round(dock.width > 0 ? dock.y - ph - 14 : screen.height * 0.08);
+        }
         px = Math.max(0, Math.min(px, screen.width - pw));
         py = Math.max(0, Math.min(py, screen.height - ph));
     }
-    function reset() { px = -1; py = -1; pw = Math.round(screen.width * 0.45); ph = Math.round(screen.height * 0.55); }
+    function reset() { px = -1; py = -1; pw = defaultW(); ph = defaultH(); }
     onVisibleChanged: if (visible) place()
 
     color: "transparent"
@@ -43,16 +57,18 @@ PanelWindow {
     implicitHeight: ph
     exclusionMode: ExclusionMode.Ignore
     WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
+    WlrLayershell.keyboardFocus: takesKeys ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
     WlrLayershell.namespace: "pod-assistant-panel"
 
     Rectangle {
         id: frame
         anchors.fill: parent
-        opacity: root.presence
+        // Quieter while the user is elsewhere: readable, not shouting.
+        opacity: root.presence * (root.focused || hover.hovered ? 1 : 0.94)
         Behavior on opacity { NumberAnimation { duration: 150 } }
-        color: Theme.bg
+        color: Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, 0.97)
         border.color: Theme.frameSoft; border.width: 1
+        HoverHandler { id: hover }
         focus: true
         Keys.onEscapePressed: root.dismissed()
         Keys.onPressed: event => {
@@ -64,7 +80,7 @@ PanelWindow {
         // Title bar: drag to move.
         Rectangle {
             id: bar
-            width: parent.width; height: 38
+            width: parent.width; height: 32
             color: Theme.bg2
             Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.rail }
             // Same header as the dialog box (#222): a thin accent line on top, a small square and the spaced title
@@ -72,8 +88,8 @@ PanelWindow {
             Row {
                 anchors { left: parent.left; leftMargin: 18; verticalCenter: parent.verticalCenter }
                 spacing: 10
-                Rectangle { width: 10; height: 10; color: Theme.accent; anchors.verticalCenter: parent.verticalCenter }
-                Text { text: root.title; color: Theme.accent; font.family: Theme.face; font.pixelSize: 15; font.letterSpacing: 2 }
+                Rectangle { width: 8; height: 8; color: Theme.accent; anchors.verticalCenter: parent.verticalCenter }
+                Text { text: root.title; color: Theme.accent; font.family: Theme.face; font.pixelSize: 13; font.letterSpacing: 2 }
             }
             Text {
                 id: close
@@ -96,8 +112,15 @@ PanelWindow {
             }
         }
 
+        PodChart {
+            visible: root.chart !== null
+            chart: root.chart
+            anchors { top: bar.bottom; left: parent.left; right: parent.right; bottom: parent.bottom; margins: 18; topMargin: 14 }
+        }
+
         Flickable {
             id: flick
+            visible: root.chart === null
             anchors { top: bar.bottom; left: parent.left; right: parent.right; bottom: footer.top; margins: 16 }
             contentWidth: width; contentHeight: root.editable ? editor.contentHeight + 8 : text.contentHeight
             clip: true
@@ -114,7 +137,7 @@ PanelWindow {
                 wrapMode: TextEdit.Wrap
                 textFormat: TextEdit.RichText
                 color: Theme.ink; selectionColor: Theme.accent; selectedTextColor: Theme.bg
-                font.family: Theme.face; font.pixelSize: 17
+                font.family: Theme.face; font.pixelSize: 16
                 text: root.body
                 Keys.onEscapePressed: root.dismissed()
             }

@@ -869,3 +869,19 @@ def test_a_chat_reply_that_only_offers_pods_services_is_asked_again():
     asked = []
     better = Advice("chat", (Segment(tag="report", text="累了就早點休息吧。"),))
     assert _retry_chat(sell, False, lambda note: asked.append(note) or better) == better and asked == [SALES_NOTE]
+
+
+@pytest.mark.asyncio
+async def test_a_chart_from_a_tool_opens_a_chart_panel_before_the_answer(tmp_path):
+    """2026-12-08：匯率走勢畫成圖表（panel kind chart），對話框只說一兩句。"""
+    from pod_assistant.protocol import Chart, Panel
+    chart = Chart(title="日圓 → 新台幣", series=[{"label": "1 日圓", "points": [["2026-11-07", 0.2069], ["2026-12-07", 0.2054]]}])
+
+    class Charting:
+        def advise(self, query, context, references, history):
+            return fb.Advice(kind="answer", say=(fb.Segment(tag="report", text="1 日圓約 0.2054 新台幣。"),), figures=(chart,))
+    h = Harness(tmp_path, FakeExecutor(), DIRECT, fallback=fb.FallbackLeg(Charting()))
+    msgs = await h.query("日幣匯率走勢")
+    panels = [m for m in msgs if isinstance(m, Panel)]
+    assert [p.kind for p in panels] == ["chart"] and Chart.model_validate_json(panels[0].content) == chart
+    assert msgs.index(panels[0]) < msgs.index(say_of(msgs))

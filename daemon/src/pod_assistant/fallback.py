@@ -263,6 +263,7 @@ class Advice:
     route: "Route | None" = None
     tools: tuple["ToolCall", ...] = ()
     needs: bool = False  # Pod 問了使用者一個工具缺的值（tools.ToolResult.ask）；下一句短回答會併回這一句（brain）
+    figures: tuple[Any, ...] = ()  # 工具給的圖表（protocol.Chart）：brain 開圖表面板，對話框只說一兩句
 
 
 # local：跟這台電腦有關（狀態、設定、故障、要這台做事）；knowledge：一般知識，答案不取決於這台（工具模式的分類，agent.py）
