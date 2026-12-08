@@ -133,6 +133,8 @@ class Panel(_Message):
     kind: Literal["editor", "document", "chart", "image", "video"]
     title: str
     content: str
+    # document：內容裡的 LaTeX 式子，原文 → PNG（同 Segment.math，#282）
+    math: dict[str, str] | None = None
 
 
 ClientMessage = Hello | Query | Choose | Ack | Dismiss | PanelSubmit | PanelCancel

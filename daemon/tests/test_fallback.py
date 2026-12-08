@@ -896,3 +896,16 @@ async def test_pods_own_sentences_are_not_labelled_as_the_models(tmp_path):
     h = Harness(tmp_path, FakeExecutor(), DIRECT, fallback=fb.FallbackLeg(Own()))
     say = say_of(await h.query("泡泡排序怎麼運作"))
     assert [s.source for s in say.segments] == [None]
+
+
+@pytest.mark.asyncio
+async def test_formulas_in_a_long_explanation_are_rendered_for_the_panel(tmp_path, monkeypatch):
+    """#282：長的解說開在文件面板，裡面的 LaTeX 也要換成圖片（Panel.math）。"""
+    from pod_assistant import mathtex
+    from pod_assistant.protocol import Panel
+    monkeypatch.setattr(mathtex, "DIR", tmp_path / "math")
+    long = "判別式決定根的個數，大於零有兩個實根。" * 20 + r"公式是 $\Delta = b^2 - 4ac$。"
+    h = harness(tmp_path, FakeServer({"kind": "answer", "say": [{"tag": "report", "text": "看判別式。"}], "explain": long}))
+    say = say_of(await h.query("一元二次方程式有幾個根"))
+    [panel] = [m for m in await h.choose(say.turn, "explain") if isinstance(m, Panel)]
+    assert list(panel.math) == [r"$\Delta = b^2 - 4ac$"]
