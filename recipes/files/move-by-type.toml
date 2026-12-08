@@ -1,0 +1,65 @@
+schema  = 1
+id      = "files/move-by-type"
+kind    = "command"
+title   = "把下載資料夾的某類檔案搬走"
+summary = "把下載資料夾（最上層）裡某種副檔名的檔案，全部搬到文件、圖片、影片、音樂或桌面；同名的不覆蓋、留在原地"
+tags    = ["files", "move", "organize", "downloads"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "幫我把下載資料夾裡的 pdf 搬到文件",
+  "下載裡的 jpg 都移到圖片",
+  "把下載的 mp4 搬到影片資料夾",
+  "整理下載資料夾，把 mp3 放到音樂",
+]
+keywords = ["搬", "移", "移到", "整理", "下載", "move"]
+negative = ["最近下載的檔案", "把 Downloads 資料夾壓縮起來"]
+
+[slots.kind]
+type     = "enum"
+required = true
+choices  = ["pdf", "jpg", "jpeg", "png", "gif", "webp", "mp4", "mkv", "mp3", "flac", "zip", "docx", "pptx", "xlsx", "txt", "epub"]
+ask      = "要搬哪一種檔案？（例如 pdf、jpg、mp4）"
+
+[slots.to]
+type     = "enum"
+required = true
+choices  = ["文件", "圖片", "影片", "音樂", "桌面"]
+ask      = "要搬到哪裡？（文件、圖片、影片、音樂、桌面）"
+
+# 2026-12-08 #189：「幫我把下載資料夾裡的 pdf 搬到文件」接到 tldr mv，一次只搬一個，還問「來源是哪個？」。
+# 中文資料夾名用 xdg-user-dir 對到實際的路徑（~/Documents…）；mv -n 不覆蓋
+[run]
+argv = ["sh", "-c", '''
+case "$2" in 文件) d=DOCUMENTS;; 圖片) d=PICTURES;; 影片) d=VIDEOS;; 音樂) d=MUSIC;; *) d=DESKTOP;; esac
+src=$(xdg-user-dir DOWNLOAD); dst=$(xdg-user-dir "$d")
+n=0; kept=0
+for f in "$src"/*; do
+  case "$(printf %s "$f" | tr A-Z a-z)" in *."$1") ;; *) continue;; esac
+  [ -f "$f" ] || continue
+  mkdir -p "$dst"
+  if [ -e "$dst/${f##*/}" ]; then kept=$((kept+1)); else mv -n -- "$f" "$dst/" && n=$((n+1)); fi
+done
+[ "$n" -eq 0 ] && [ "$kept" -eq 0 ] && { echo "下載資料夾（最上層）裡沒有 .$1 檔案。"; exit 0; }
+case "$dst" in "$HOME"*) shown="~${dst#"$HOME"}";; *) shown=$dst;; esac
+echo "搬了 $n 個 .$1 到 $shown。"
+[ "$kept" -gt 0 ] && echo "$kept 個因為那邊已經有同名的檔案，留在下載資料夾。"
+exit 0
+''', "sh", "{kind}", "{to}"]
+
+[risk]
+level   = "write"
+confirm = "always"   # 一次搬很多個
+
+[explain]
+concept = """
+等同 mv -n ~/Downloads/*.pdf ~/Documents/：-n 是同名時不覆蓋。只看下載資料夾的最上層，不動子資料夾。
+「文件」「圖片」這些資料夾的實際位置由 xdg-user-dirs 決定（~/.config/user-dirs.dirs）。"""
+alternatives = [
+  { tool = "mv -n ~/Downloads/*.pdf ~/Documents/", when = "在終端機自己搬" },
+]
+see_also = ["man:mv(1)", "man:xdg-user-dir(1)"]
