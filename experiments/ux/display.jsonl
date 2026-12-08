@@ -3,3 +3,4 @@
 {"id": "d03", "query": "螢幕縮放是多少", "intent": "fact", "expect": "display/monitors"}
 {"id": "d04", "query": "把下載資料夾裡最新的圖片轉成 jpg", "intent": "do", "expect": "convert/latest-download-image", "note": "#321 前：模型的 find 少括號、輸出 x.png.jpg、IM6 convert，9.6 秒"}
 {"id": "d05", "query": "剛下載的圖片轉成 png", "intent": "do", "expect": "convert/latest-download-image"}
+{"id": "d06", "query": "1TB 等於幾 GB", "intent": "fact", "expect": "none", "note": "#326 前：模型 11.2 秒，答 1024 GB；現在計算機 0.0 秒，附 1024 進位的說明"}

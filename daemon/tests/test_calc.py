@@ -58,3 +58,13 @@ def test_common_math_functions_are_answered_by_the_rule():
     assert calc.functions("10 的階乘") == "10! = 3,628,800"
     assert calc.functions("log2 0") == "對數只對正數有定義。"
     assert calc.functions("我的 log 在哪") is None
+
+
+def test_data_sizes_convert_and_explain_1000_and_1024():
+    """#326：「1TB 等於幾 GB」交給模型 11.2 秒，答 1024 GB。"""
+    from pod_assistant import calc
+    out = calc.convert("1TB 等於幾 GB")
+    assert out.startswith("1 TB = 1000 GB") and "931.3 GiB" in out
+    assert calc.convert("1 TB 是多少 GiB") == "1 TB ≈ 931.3 GiB"
+    assert calc.convert("2048 MB 是幾 GB").startswith("2048 MB = 2.048 GB")
+    assert calc.convert("100 公里是幾英里") == "100 公里 ≈ 62.14 英里"
