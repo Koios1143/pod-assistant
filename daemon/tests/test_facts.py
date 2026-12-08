@@ -90,3 +90,11 @@ def test_the_battery_name_and_disk_kinds_are_facts(tmp_path):
     text = c.collect().text()
     assert "電池：/sys/class/power_supply/BAT1" in text and "AC" not in text
     assert "磁碟：nvme0n1（SSD，NVMe）、sda（傳統硬碟（HDD））" in text and "loop0" not in text
+
+
+def test_tlp_counts_without_a_process(tmp_path):
+    """#320：TLP 是 oneshot 服務，沒有行程；模型照「沒有在跑的電源管理服務」說這台沒啟動 TLP。"""
+    c = machine(tmp_path, ["Hyprland"])
+    assert c.collect().power == ()
+    (tmp_path / "root" / "run" / "tlp").mkdir(parents=True)
+    assert c.collect().power == ("TLP",)

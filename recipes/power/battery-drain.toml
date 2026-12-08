@@ -1,0 +1,70 @@
+schema  = 1
+id      = "power/battery-drain"
+kind    = "command"
+title   = "電池為什麼掉很快"
+summary = "看現在的耗電（W）、獨顯醒著沒有和誰在用、螢幕亮度、電源管理、最吃 CPU 的程式（只讀，不叫醒獨顯）"
+tags    = ["battery", "power", "diagnose", "gpu"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+# 2026-12-09 #320：「為什麼我的筆電電池掉很快」交給模型，說「沒有啟動 TLP」（TLP 是 oneshot 服務，其實有），建議裝電源管理套件，
+# 也沒看獨顯——Optimus 筆電上最常見的原因是獨顯一直醒著。獨顯只讀 runtime_status 與 fuser /dev/nvidia*，不跑 nvidia-smi（會叫醒它）。
+[match]
+examples = [
+  "為什麼我的筆電電池掉很快",
+  "電池怎麼這麼不耐用",
+  "什麼東西在耗電",
+  "筆電好耗電",
+  "why is my battery draining fast",
+]
+keywords = ["耗電", "電池掉", "不耐用", "battery drain", "掉電"]
+
+[requires]
+cmd = ["top"]
+pkg = ["procps-ng"]
+
+[run]
+shell = '''
+b=$(ls -d /sys/class/power_supply/BAT* 2>/dev/null | head -1)
+if [ -n "$b" ]; then
+  st=$(cat "$b/status")
+  if [ -r "$b/power_now" ]; then uw=$(cat "$b/power_now"); else uw=$(( $(cat "$b/current_now" 2>/dev/null || echo 0) / 1000 * $(cat "$b/voltage_now" 2>/dev/null || echo 0) / 1000000 )); fi
+  case "$st" in
+    Discharging) awk -v u="$uw" -v c="$(cat "$b/capacity")" 'BEGIN { printf "耗電：約 %.1f W（電池 %s%%）\n", u / 1e6, c }';;
+    *) echo "電池：$(cat "$b/capacity")%，$( [ "$st" = Charging ] && echo 在充電 || echo 插著電)——拔掉電源時再問一次，才看得到實際的耗電。";;
+  esac
+fi
+gpu=
+for d in /sys/bus/pci/devices/*; do
+  [ "$(cat "$d/vendor" 2>/dev/null)" = 0x10de ] || continue
+  case "$(cat "$d/class")" in 0x03*) ;; *) continue;; esac
+  gpu=$(cat "$d/power/runtime_status")
+done
+if [ "$gpu" = active ]; then
+  # 開著獨顯裝置的程式；合成器（Hyprland、Xwayland）一直開著，不會讓它醒著，不列
+  users=$(for p in $(fuser /dev/nvidia[0-9]* 2>/dev/null); do cat "/proc/${p%%[!0-9]*}/comm" 2>/dev/null; done | grep -vxE 'Hyprland|Xwayland' | sort -u | paste -sd '、')
+  echo "獨顯：醒著（最常見的耗電原因，通常多 5–15 W）${users:+；開著它的程式：$users}"
+elif [ -n "$gpu" ]; then
+  echo "獨顯：$gpu（休眠中，沒在耗電）"
+fi
+if command -v brightnessctl >/dev/null; then echo "螢幕亮度：$(brightnessctl -m | cut -d, -f4)"; fi
+pm=
+[ -d /run/tlp ] && pm="TLP"
+systemctl is-active -q power-profiles-daemon 2>/dev/null && pm="${pm:+$pm、}power-profiles-daemon（$(powerprofilesctl get 2>/dev/null)）"
+echo "電源管理：${pm:-沒有（TLP 或 power-profiles-daemon 都沒在用）}"
+echo "最吃 CPU 的程式（這半秒，100% = 一個核心）："
+top -b -n 2 -d 0.5 -w 200 -o %CPU | awk '/^ *PID/ { n++; next } n == 2 && NF > 11 { c = $9; $1 = $2 = $3 = $4 = $5 = $6 = $7 = $8 = $9 = $10 = $11 = ""; sub(/^ +/, ""); printf "  %s %s%%\n", $0, c; if (++k == 3) exit }'
+'''
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+筆電耗電大多來自四個地方：獨顯（Optimus 筆電上醒著就多 5–15 W，看 /sys/bus/pci/devices/…/power/runtime_status）、
+螢幕亮度、一直在跑的程式（CPU 不能降頻），和沒有電源管理（TLP 或 power-profiles-daemon）。
+耗電是從電池的 power_now（或 current_now × voltage_now）讀的，只有拔掉電源時才有意義。
+獨顯被誰叫醒：fuser /dev/nvidia* 列出開著它的程式（不會叫醒它；nvidia-smi 會）。"""
+see_also = ["archwiki:Power management", "archwiki:NVIDIA Optimus", "archwiki:TLP"]
