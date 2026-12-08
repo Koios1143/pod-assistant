@@ -79,7 +79,9 @@ def first_photo(lang: str, title: str) -> str | None:
 
 
 def wiki(topic: str) -> int:
-    topic = re.sub(r"(長什麼樣子?|長怎樣|的?(照片|圖片|圖|樣子)|給我看|看一下|請問|是什麼|[？?。！!])", "", topic).strip()
+    # #284：「水蓮長怎樣，可以給我看一下圖片嗎」剝成「水蓮，可以一下嗎」→ 查不到。先拿掉客套與問法，再取第一個子句
+    topic = re.sub(r"(長什麼樣子?|長怎樣|長相|的?(照片|圖片|相片|圖|樣子)|給我看看?|看一下|看看|請問|請|幫我|可以|可不可以|能不能|一下|是什麼|嗎|吧|呢)", "", topic)
+    topic = next((p.strip() for p in re.split(r"[，,。？?！!、]", topic) if p.strip()), "")
     if not topic:
         return out("沒有說要看什麼的圖片。")
     for lang, variant in (("zh", "zh-tw"), ("en", None)):
@@ -115,9 +117,11 @@ def wiki(topic: str) -> int:
         title = data.get("title") or topic
         page = (data.get("content_urls") or {}).get("desktop", {}).get("page", "")
         extract = (data.get("extract") or "")[:300]
-        return out(f"維基百科「{title}」條目的代表圖片已經顯示在 Pod 旁邊的卡片。條目摘要（資料）：{extract}\n"
+        alias = f"（使用者說的「{topic}」，維基百科的條目名稱是「{title}」）" if title != topic else ""
+        return out(f"維基百科「{title}」條目的代表圖片已經顯示在 Pod 旁邊的卡片{alias}。條目摘要（資料）：{extract}\n"
                    "你看不到這張圖片：回答用一兩句、只根據摘要說這是什麼，說明圖片來自維基百科；不要描述圖片裡畫了什麼。",
-                   {"kind": "image", "path": str(path), "caption": f"{title}（維基百科）", "source": page or "維基百科"})
+                   {"kind": "image", "path": str(path), "caption": f"{title}（維基百科）" if title == topic else f"{topic}＝{title}（維基百科）",
+                    "source": page or "維基百科"})
     return out(f"維基百科找不到「{topic}」的圖片。照實告訴使用者，可以換個說法或給網址截圖。")
 
 

@@ -387,3 +387,15 @@ def test_a_figure_tool_can_hand_pod_its_own_sentences():
     t = plugins.PluginTool(name="exchange_rate", description="d", param="request", param_description="p", argv=["x"], figure=True)
     r = plugins.figure_result(t, json.dumps({"text": "t", "say": ["一句。", "", "兩句。"]}, ensure_ascii=False))
     assert r.say == ("一句。", "兩句。")
+
+
+def test_wiki_image_topic_drops_the_polite_question(monkeypatch, capsys):
+    """#284：「水蓮長怎樣，可以給我看一下圖片嗎」剝成「水蓮，可以一下嗎」，查不到。"""
+    images = _load(lint.find_repo_root() / "plugins" / "images" / "images.py")
+    asked = []
+    def fake(url):
+        asked.append(url)
+        raise OSError("offline")
+    monkeypatch.setattr(images, "get_json", fake)
+    images.wiki("水蓮長怎樣，可以給我看一下圖片嗎")
+    assert asked and asked[0].split("/summary/")[1].startswith("%E6%B0%B4%E8%93%AE?")  # 「水蓮」
