@@ -148,6 +148,20 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #226 模型多加的 sudo 拿掉；提案還沒執行就說「已關閉」的段落拿掉（feat/needless-sudo）
+
+- 情境（dry-run 測試 daemon，17:00–17:10，寫進 routing.jsonl）：把 wifi 關掉、wifi 先關一下、把藍牙關掉。
+- 問題：
+  - 「把 wifi 關掉」（wifi-off recipe 仍擱著，交給模型）：模型寫 `sudo nmcli radio wifi off`，vet 判成要 root → 只能複製。nmcli radio 不需要 root。
+  - 「wifi 先關一下」：提案 `nmcli radio wifi off`，前面卻說「已關閉 Wi-Fi 連線」——還沒執行。DONE_CLAIM 只認複製、刪除、建立這類動詞，沒有開關。
+  - 另一次模型在沙箱裡試跑 nmcli 失敗，就答「無法關閉 Wi-Fi」（4B 不穩，沒修）。
+- 做了什麼（fallback.py）：
+  - `without_needless_sudo`：單一程式、沒有管線的指令，程式在一般使用者就能用的名單上（nmcli、rfkill、bluetoothctl、brightnessctl、wpctl、
+    pactl、playerctl、hyprctl、makoctl…，或 `systemctl --user`）時拿掉 sudo，▸ 解說 註明「Pod 拿掉了模型加的 sudo」。只會讓權限變少，之後照樣 vet、確認。
+  - `drop_done_claims`：有提案的指令時，「已關閉／開啟／切換／重啟／安裝…」也算做了沒做的事；沒有提案時不動（「藍牙已開啟」是狀態）。
+- 驗證：pytest 1594 passed；eval route --judge 總代價 7；scratch ux 0。兩句「關 wifi」都提案 `nmcli radio wifi off`（▸ 執行… 列出警告再確認）。
+- 下一步：wifi-off 仍擱著（r059）；繼續挑別的情境。
+
 ### 2026-12-08 #225 評估也套故障過濾；打開 Wi-Fi、飛航模式上線；開關相反的判斷不採用（feat/eval-problem-filter）
 
 - 情境（dry-run 測試 daemon，16:55–17:05，寫進 routing.jsonl）：打開 wifi、把 wifi 關掉、飛航模式、關掉飛航模式。

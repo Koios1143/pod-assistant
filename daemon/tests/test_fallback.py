@@ -796,3 +796,20 @@ def test_questions_about_pod_carry_the_facts():
     assert "RTX 4060" in msgs[-1]["content"]
     assert "RTX 4060" not in fb.messages(fb.INSTRUCT, "電池還剩多少", {}, [])[-1]["content"]
     assert fb.asks_about_pod("你是誰") and not fb.asks_about_pod("nvidia 最新的顯卡是哪張")
+
+
+def test_sudo_the_program_does_not_need_is_dropped():
+    from pod_assistant.fallback import Advice, Segment, without_needless_sudo
+    a = without_needless_sudo(Advice("propose", (Segment(tag="proposal", text="執行 sudo nmcli radio wifi off"),), "sudo nmcli radio wifi off"))
+    assert a.command == "nmcli radio wifi off" and a.say[0].text == "執行 nmcli radio wifi off" and "不需要 root" in a.explain
+    assert without_needless_sudo(Advice("propose", (), "sudo systemctl --user restart pipewire")).command == "systemctl --user restart pipewire"
+    for keep in ("sudo pacman -Syu", "sudo systemctl restart NetworkManager", "sudo nmcli radio wifi off && rm -rf x", "sudo -u x nmcli"):
+        assert without_needless_sudo(Advice("propose", (), keep)).command == keep
+
+
+def test_a_switch_said_done_before_the_proposal_runs_is_dropped():
+    from pod_assistant.fallback import Advice, Segment, drop_done_claims
+    said = (Segment(tag="report", text="已關閉 Wi-Fi 連線。"), Segment(tag="proposal", text="執行 nmcli radio wifi off"))
+    assert [s.text for s in drop_done_claims(Advice("propose", said, "nmcli radio wifi off")).say] == ["執行 nmcli radio wifi off"]
+    status = (Segment(tag="report", text="藍牙已開啟。"),)
+    assert drop_done_claims(Advice("answer", status)).say == status  # 沒有提案：是在報告狀態
