@@ -1,0 +1,38 @@
+schema  = 1
+id      = "files/trash-status"
+kind    = "command"
+title   = "垃圾桶裡有什麼、有多大"
+summary = "垃圾桶（~/.local/share/Trash）裡有幾個項目、佔多少空間、最舊的是什麼時候丟的"
+tags    = ["files", "trash", "disk"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "垃圾桶有多大",
+  "資源回收桶裡有什麼",
+  "垃圾桶佔多少空間",
+  "我丟掉的檔案在哪",
+  "how big is the trash",
+]
+keywords = ["垃圾桶", "資源回收桶", "回收筒", "trash"]
+negative = ["幫我清理垃圾桶", "清一下快取"]
+
+# 2026-12-08 #153：「垃圾桶有多大」交給模型 10 秒，答成家目錄的用量；「幫我清理垃圾桶」接到快取用量
+[run]
+shell = '''t="${XDG_DATA_HOME:-$HOME/.local/share}/Trash"; n=$(find "$t/files" -mindepth 1 -maxdepth 1 2>/dev/null | wc -l); if [ "$n" -eq 0 ]; then echo "垃圾桶是空的。"; exit 0; fi; echo "垃圾桶裡有 $n 個項目，共 $(du -sh "$t" 2>/dev/null | cut -f1)。"; old=$(grep -h '^DeletionDate=' "$t"/info/*.trashinfo 2>/dev/null | cut -d= -f2 | sort | head -1); [ -n "$old" ] && echo "最舊的是 ${old%%T*} 丟的。"; echo "要清空說「清空垃圾桶」（會先確認）；救回檔案用檔案管理員的垃圾桶。"'''
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+桌面程式（檔案管理員、gio trash）刪除檔案時是搬到 ~/.local/share/Trash/files，原本的位置與刪除時間記在 info/ 裡的 .trashinfo；
+終端機的 rm 不會經過垃圾桶，刪了就沒了。外接硬碟上刪的東西在那顆硬碟的 .Trash-1000 裡，不算在這裡。"""
+alternatives = [
+  { tool = "gio trash --list", when = "想看每個項目原本的位置" },
+  { tool = "gio trash --restore trash:///檔名", when = "在終端機救回檔案" },
+]
+see_also = ["archwiki:Trash"]

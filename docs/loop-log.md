@@ -143,6 +143,15 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #153 垃圾桶（feat/trash）
+
+**情境**（dry-run 11:50–12:00）：鍵盤背光、nvim／hyprland／zsh 設定檔、有沒有 swap、記憶體夠不夠、清理垃圾桶、垃圾桶多大。
+「垃圾桶有多大」交給模型 10 秒，答成家目錄的用量；「幫我清理垃圾桶」被規則層的「清理垃圾」接到 cache-usage（#103 的規則）。
+**做了什麼**：curated `files/trash-status`（read：項目數、大小、最舊的刪除日期，從 .trashinfo）與 `files/trash-empty`（`gio trash --empty`，write、confirm always）；
+規則層 cache-usage 改成「垃圾(?!桶)」，測試。用假的垃圾桶測過狀態輸出。
+**驗證**：pytest 1491；`index build` 後 eval 7（r027、r028 照舊）、情境回歸 0；dry-run 清理垃圾桶 → 清空的提案、垃圾桶多大 → 狀態、「清一下垃圾」「清一下快取」照舊。
+**看到的**：「鍵盤背光調亮」模型提 `brightnessctl set 10%+`——那是螢幕亮度；這台沒有 kbd_backlight 裝置（Predator 的 RGB 鍵盤走廠商的 WMI），下一件。
+
 ### 2026-12-08 #152 沙箱試跑的失敗被說成答案（feat/no-destructive-trial）
 
 **情境**：#151 看到的：單獨貼 `find . -name '*.pyc' -delete`，工具模式在唯讀沙箱裡跑了它（沙箱擋住、沒刪），回答「無法刪除 .pyc，因為在唯讀檔案系統上」。

@@ -28,7 +28,7 @@ PHRASES: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"(?:筆電|電腦|CPU|機器)\s*(?:現在)?\s*(?:好|很|超|有點)?\s*(?:燙|熱)(?:嗎|不|耶|欸)?[？?]?$", re.I), "temperatures"),
     (re.compile(r"(?:wifi|wi-fi|無線網路)\s*(?:的)?\s*訊號", re.I), "network/connection-status"),
     # #103：「清一下垃圾」模型提了 sudo rm -rf ~/.cache/*；cache-usage 會先說各佔多少、怎麼安全地清
-    (re.compile(r"清(?:一下|理)?\s*(?:垃圾|快取|暫存檔?|cache)|釋放(?:硬碟|磁碟)?空間|騰出空間", re.I), "cache-usage"),
+    (re.compile(r"清(?:一下|理)?\s*(?:垃圾(?!桶)|快取|暫存檔?|cache)|釋放(?:硬碟|磁碟)?空間|騰出空間", re.I), "cache-usage"),
     # #103：問「要不要更新」（不是「更新系統」這種要做的）：模型編了「沒有待更新的套件」
     (re.compile(r"(?:系統|套件)?\s*(?:要|需要|可以|有沒有|有)\s*(?:套件)?\s*(?:可以)?\s*更新(?:嗎|了沒|的)?[？?]?$|有幾個更新"), "pacman-pending"),
     # #106：wifi 密碼（加例句會漂移，#29）
