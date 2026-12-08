@@ -1,0 +1,51 @@
+schema  = 1
+id      = "files/pdf-info"
+kind    = "command"
+title   = "PDF 有幾頁、多大、標題"
+summary = "看一個 PDF 的頁數、紙張大小、檔案大小、標題與作者（pdfinfo，唯讀）"
+tags    = ["pdf", "files", "status"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+# 2026-12-08 #227：「這個 pdf 有幾頁」交給模型，答「這台電腦目前沒有找到任何名稱為 .pdf 的檔案」，不問是哪一個
+[match]
+examples = ["這個 pdf 有幾頁", "report.pdf 幾頁", "看一下這份 PDF 的資訊", "這份文件多少頁", "how many pages is this pdf"]
+keywords = ["pdf", "頁數", "幾頁", "pdfinfo"]
+
+[requires]
+cmd = ["pdfinfo"]
+pkg = ["poppler"]
+
+[slots.file]
+type     = "path"
+glob     = "*.pdf"
+required = true
+from     = ["selection.file", "window.cwd_pick"]
+ask      = "是哪個 PDF？（給路徑或檔名；在檔案管理員裡選取了也可以）"
+
+[run]
+argv = ["sh", "-c", '''
+f=$1
+info=$(pdfinfo "$f" 2>&1) || { echo "讀不了這個 PDF：$(printf '%s' "$info" | head -1)"; exit 0; }
+get() { printf '%s\n' "$info" | sed -n "s/^$1: *//p" | head -1; }
+pages=$(get Pages); size=$(get "Page size"); title=$(get Title); author=$(get Author); enc=$(get Encrypted)
+bytes=$(stat -c %s "$f"); mb=$(awk -v b="$bytes" 'BEGIN { printf "%.1f", b / 1048576 }')
+echo "${f##*/}：$pages 頁，$mb MB"
+[ -n "$size" ] && echo "  紙張：$size"
+[ -n "$title" ] && echo "  標題：$title"
+[ -n "$author" ] && echo "  作者：$author"
+case "$enc" in yes*) echo "  有加密（可能限制列印或複製）";; esac
+''', "sh", "{file}"]
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+pdfinfo（poppler 套件）讀 PDF 檔頭的資訊：頁數、每頁大小（pts，1 pt＝1/72 英吋；595 x 842 是 A4）、標題作者、是否加密。不會改檔案。"""
+alternatives = [
+  { tool = "qpdf --show-npages 檔案.pdf", when = "只要頁數" },
+]
+see_also = ["tldr:pdfinfo"]

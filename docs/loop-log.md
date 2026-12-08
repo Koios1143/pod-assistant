@@ -148,6 +148,17 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #227 「這個 pdf 有幾頁」會問是哪個（files/pdf-info）
+
+- 情境（dry-run 測試 daemon，17:07–17:15，寫進 routing.jsonl）：這個 pdf 有幾頁、換桌布、list comprehension 怎麼寫、ssh key 在哪、有什麼套件可以更新、今天幾號、1234 乘 5678、pdf 合併、pdf 轉成圖片。
+- 問題：
+  - 「這個 pdf 有幾頁」交給模型，答「這台電腦目前沒有找到任何名稱為 .pdf 的檔案」——沒有情境時該問是哪一個。
+  - 「pdf 轉成圖片」：模型提案 `pdfimages -png`，那是抽出 PDF 裡嵌入的圖片，不是把每一頁轉成圖（pdftoppm）→ 下一輪。
+  - 「有什麼套件可以更新」：套件庫上次同步是 10/31，已經五週前；Pod 有說「要同步過才是最新的」，但沒說這麼舊。
+- 做了什麼：`recipes/files/pdf-info.toml`（pdfinfo，唯讀）：頁數、檔案大小、紙張、標題、作者、是否加密；slot `file`（*.pdf，可從選取的檔案或 cwd 唯一的 PDF 取）。
+- 驗證：pytest 1594 passed；eval route --judge 總代價 7；scratch ux 0（新增 f227-1）。
+- 下一步：pdf 每頁轉成圖片（pdftoppm）的 curated recipe；套件庫同步太久時明說幾天前。
+
 ### 2026-12-08 #226 模型多加的 sudo 拿掉；提案還沒執行就說「已關閉」的段落拿掉（feat/needless-sudo）
 
 - 情境（dry-run 測試 daemon，17:00–17:10，寫進 routing.jsonl）：把 wifi 關掉、wifi 先關一下、把藍牙關掉。
