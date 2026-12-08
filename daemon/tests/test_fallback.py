@@ -822,3 +822,10 @@ def test_closing_a_program_nobody_asked_to_close_is_not_proposed():
     assert a.kind == "answer" and a.command is None and a.say[0].text == "zen 用了 3.8% 記憶體。" and "沒有提案關掉它" in a.say[-1].text
     asked = Advice("propose", said, "pkill zen-bin")
     assert without_unasked_kill(asked, "幫我把 zen 關掉") == asked
+
+
+def test_an_offer_in_the_last_clause_of_a_trailing_question_is_dropped():
+    from pod_assistant.fallback import Advice, Segment, without_trailing_offer
+    say = (Segment(tag="report", text="1 美元等於 32.96 新台幣。"),
+           Segment(tag="query", text="這筆匯率是根據某網站的資料，是否需要進一步確認其他來源？"))
+    assert without_trailing_offer(Advice("answer", say)).say == say[:1]
