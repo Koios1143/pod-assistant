@@ -18,6 +18,8 @@ examples = [
   "顯卡用的是哪個驅動",
   "顯卡驅動版本",
   "what graphics card do i have",
+  "GPU 資訊",
+  "顯卡資訊",
 ]
 keywords = ["顯卡", "顯示卡", "GPU", "型號", "驅動", "nvidia", "intel", "amd"]
 negative = [
@@ -25,6 +27,7 @@ negative = [
   "怎麼把獨顯關掉",
 ]
 
+# 2026-12-08 #307：使用者實際問「GPU 資訊」，對到 tldr 的 nvidia-smi --query（叫醒獨顯、輸出幾百行）
 # 不用 lspci：它讀 PCI 設定空間，會把 runtime 休眠中的獨顯叫醒。vendor／device／class 這幾個 sysfs 檔案是核心存好的值，
 # 名稱用 hwdata 的 pci.ids 查。
 [run]
