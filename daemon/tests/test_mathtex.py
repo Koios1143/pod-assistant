@@ -41,3 +41,11 @@ def test_formulas_with_spaces_inside_the_dollars_still_count():
     found = mathtex.formulas(r"定義為 $ D_{KL}(P \parallel Q) = \sum_i P(i) $，當 $ P = Q $ 時")
     assert [tex for _, tex, _ in found] == [r"D_{KL}(P \parallel Q) = \sum_i P(i)", "P = Q"]
     assert mathtex.formulas("午餐 $ 120 和 $ 80") == []
+
+
+def test_formula_images_have_a_transparent_background(tmp_path, monkeypatch):
+    """#288：math_to_image 預設白底，對話框裡每個式子都是一塊白色。"""
+    from matplotlib import image
+    monkeypatch.setattr(mathtex, "DIR", tmp_path)
+    pixels = image.imread(mathtex.render(r"\pi r^2", False))
+    assert pixels.shape[2] == 4 and pixels[0, 0, 3] == 0 and pixels[:, :, 3].max() > 0  # 角落透明、式子本身不透明

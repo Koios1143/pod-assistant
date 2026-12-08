@@ -19,6 +19,7 @@ log = logging.getLogger("pod.mathtex")
 
 DIR = Path(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}") / "pod-assistant" / "math"
 INK = "#ece6da"  # ui/Theme.qml 的 selInk：對話框的深色底上看得清楚
+STYLE = "v2-transparent"  # 畫法改了就換：快取的圖檔名包含它，舊的（白底）不會再被用到
 # $$…$$ 與 \[…\]：單獨一行；$…$ 與 \(…\)：行內。行內的 $ 不能貼著空白（「$5 和 $10」是錢，不是公式），也不能只有數字
 FORMULA = re.compile(r"\$\$(?P<d1>[^$]+?)\$\$|\\\[(?P<d2>.+?)\\\]|\\\((?P<i1>.+?)\\\)|(?<![\w$])\$(?P<i2>[^\s$](?:[^$\n]*[^\s$])?)\$(?![\w$])|(?<![\w$])\$ (?P<sp>[^$\n]+?) ?\$(?![\w$])", re.S)
 _TEXISH = re.compile(r"[\\^_{}=]")
@@ -42,7 +43,7 @@ def formulas(text: str) -> list[tuple[str, str, bool]]:
 
 
 def render(tex: str, display: bool) -> Path | None:
-    key = hashlib.sha256(f"{display}\0{tex}".encode()).hexdigest()[:16]
+    key = hashlib.sha256(f"{STYLE}\0{display}\0{tex}".encode()).hexdigest()[:16]
     path = DIR / f"{key}.png"
     if path.exists():
         return path
@@ -51,7 +52,9 @@ def render(tex: str, display: bool) -> Path | None:
         matplotlib.use("Agg")
         logging.getLogger("matplotlib.font_manager").setLevel(logging.ERROR)  # 找不到 cursive 字型的警告每次都印
         matplotlib.rcParams.update({"mathtext.fontset": "custom", "mathtext.rm": "IBM Plex Sans TC", "mathtext.it": "DejaVu Sans:italic",
-                                    "mathtext.bf": "IBM Plex Sans TC:bold", "mathtext.sf": "IBM Plex Sans TC", "mathtext.fallback": "stixsans"})
+                                    "mathtext.bf": "IBM Plex Sans TC:bold", "mathtext.sf": "IBM Plex Sans TC", "mathtext.fallback": "stixsans",
+                                    # math_to_image 存檔時預設白底；對話框是深色的，要透明（#288，使用者：「不應該有背景」）
+                                    "savefig.transparent": True})
         from matplotlib import font_manager
         from matplotlib.mathtext import math_to_image
         DIR.mkdir(parents=True, exist_ok=True)
