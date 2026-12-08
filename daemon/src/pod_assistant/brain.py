@@ -1176,7 +1176,9 @@ class RouterBrain:
             for line in lines:
                 reply.add("report", line)
             return
-        await self._send(Panel(id=f"{turn}-explain", kind="document", title="解說", content="\n\n".join(lines)))
+        content = "\n\n".join(lines)
+        math = (await asyncio.to_thread(mathtex.annotate, Segment(tag="report", text=content))).math if "$" in content or "\\(" in content else None
+        await self._send(Panel(id=f"{turn}-explain", kind="document", title="解說", content=content, math=math))
         reply.add("report", EXPLAIN_IN_PANEL)
 
     async def _run_offer(self, reply: Reply, task: Task, r: AnswerRecipe, scope: Scope) -> TaskState:
