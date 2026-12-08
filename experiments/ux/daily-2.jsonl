@@ -58,5 +58,6 @@
 {"id": "d258", "query": "幫我開 kitty", "intent": "do", "expect": "desktop/open-app", "note": "#136 之前模型 4.3 秒、提案帶兩條警告"}
 {"id": "d259", "query": "打開 obs", "intent": "do", "expect": "desktop/open-app", "note": "#136 obs → OBS Studio"}
 {"id": "d260", "query": "打開瀏覽器", "intent": "do", "expect": "desktop/open-browser", "note": "#136 不能被 open-app 搶走"}
-{"id": "d261", "query": "幫我算 15% 的小費，帳單 820 元", "intent": "fact", "expect": "none", "note": "#136 看到的：calc 沒接住，模型 6.9 秒、還提 bc 指令"}
+{"id": "d261", "query": "幫我算 15% 的小費，帳單 820 元", "intent": "fact", "expect": "none", "note": "#136 模型 6.9 秒；#137 規則層 calc.percent 0.0 秒"}
 {"id": "d262", "query": "推薦我一部電影", "intent": "chat", "expect": "none", "note": "#136 看到的：先反問類型又直接推薦《瞬間》（The Moment）——片名可能是編的"}
+{"id": "d263", "query": "1200 打八折", "intent": "fact", "expect": "none", "note": "#137 規則層"}

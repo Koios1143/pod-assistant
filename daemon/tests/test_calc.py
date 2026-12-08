@@ -1,5 +1,6 @@
 import pytest
 
+from pod_assistant import calc
 from pod_assistant.calc import answer
 
 
@@ -30,3 +31,19 @@ def test_unit_conversion(text, out):
 @pytest.mark.parametrize("text", ["100 公里", "30 度是幾度", "2 公斤是幾公里", "十分鐘後叫我", "今天幾度"])
 def test_not_a_conversion(text):
     assert convert(text) is None
+
+
+@pytest.mark.parametrize("text, out", [
+    ("幫我算 15% 的小費，帳單 820 元", "820 的 15% = 123，加起來 943"),
+    ("820 的 15% 是多少", "820 的 15% = 123"),
+    ("百分之二十的 500", "500 的 20% = 100"),
+    ("1200 打 75 折", "1200 打 75 折 = 900（省 300）"),
+    ("1000 打八五折", "1000 打八五折 = 850（省 150）"),
+])
+def test_percent_and_discount(text, out):
+    assert calc.percent(text) == out
+
+
+@pytest.mark.parametrize("text", ["電池 80% 了", "螢幕亮度 70%", "音量調到 50%", "3 個 50%"])
+def test_status_sentences_with_a_percent_are_not_calculations(text):
+    assert calc.percent(text) is None
