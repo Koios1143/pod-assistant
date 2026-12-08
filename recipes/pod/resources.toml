@@ -1,0 +1,58 @@
+schema  = 1
+id      = "pod/resources"
+kind    = "command"
+title   = "Pod 自己吃多少記憶體"
+summary = "Pod 各部分佔的記憶體：大腦（pod-daemon）、畫面（Quickshell）、模型服務（llama-swap 與載入中的模型）；不叫醒獨顯"
+tags    = ["pod", "memory", "resources"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "Pod 吃多少記憶體",
+  "Pod 佔了多少資源",
+  "你用了多少 RAM",
+  "Pod 會不會很耗電腦資源",
+]
+keywords = ["pod", "Pod 佔用"]
+negative = ["記憶體還剩多少", "哪個程式最吃記憶體"]
+
+# 2026-12-08 #210：「Pod 吃多少記憶體」答成整台電腦的記憶體（memory-status）。
+# 只讀 /proc（ps）；不跑 nvidia-smi（會叫醒獨顯）——獨顯上的模型用的顯示記憶體只說約略值
+[run]
+argv = ["sh", "-c", '''
+mb() { awk '{s+=$1} END {printf "%.0f", s/1024}'; }
+daemon=$(ps -eo rss=,args= | grep -E 'bin/pod-dev serve' | grep -v -- '--dry-run' | grep -v grep | mb)
+ui=$(ps -eo rss=,args= | grep -E 'qs -p .*pod-assistant/ui' | grep -v grep | mb)
+swap=$(ps -eo rss=,args= | grep -E 'llama-swap' | grep -v grep | mb)
+models=$(ps -eo rss=,args= | grep -E 'llama-server' | grep -v grep)
+echo "Pod 現在用的記憶體（RAM）："
+echo "  大腦 pod-daemon：${daemon:-0} MB"
+echo "  畫面 Quickshell：${ui:-0} MB"
+echo "  模型服務 llama-swap：${swap:-0} MB"
+if [ -n "$models" ]; then
+  printf '%s\n' "$models" | while read -r rss args; do
+    name=$(printf '%s' "$args" | grep -o -- '-hf [^ ]*' | sed 's/-hf //; s/-GGUF.*//; s|.*/||')
+    gpu=; printf '%s' "$args" | grep -q -- '-ngl 99' && gpu="，另外在獨顯上約 3–5 GB 顯示記憶體"
+    echo "  模型 ${name:-?}：$((rss / 1024)) MB$gpu"
+  done
+else
+  echo "  模型：現在都沒有載入（閒置時會卸載）"
+fi
+total=$(ps -eo rss=,args= | grep -E 'bin/pod-dev serve|qs -p .*pod-assistant/ui|llama-swap|llama-server' | grep -v -- '--dry-run' | grep -v grep | mb)
+echo "合計約 ${total} MB。模型閒置 10 分鐘會自動卸載，那時只剩大腦、畫面和常駐的語意比對模型。"
+'''
+]
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+RSS 是程式實際放在 RAM 裡的大小。Pod 的大腦與畫面通常各幾百 MB；最大的是模型：語意比對模型常駐在 CPU（約 1 GB），
+回答用的 Qwen3-4B 載入時在獨顯上（RAM 約 1 GB、顯示記憶體約 3–5 GB），閒置就卸載。"""
+alternatives = [
+  { tool = "systemctl --user status pod-daemon.service", when = "看大腦的狀態與記憶體" },
+]

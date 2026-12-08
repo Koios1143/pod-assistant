@@ -148,6 +148,16 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #210 Pod 自己吃多少記憶體；清掉漏掉的測試 daemon（feat/pod-resources）
+
+- 情境：#208 的「Pod 吃多少記憶體」答成整台電腦的記憶體（memory-status）。
+- 量的時候發現：我測試用的 dry-run daemon 有 7 個還活著（約 2 GB RSS）。`uv run … &` 的 `$!` 是 uv，kill 它不會結束裡面的 python。
+  已用 PID 逐一關掉（只有我啟動的、命令列帶 --dry-run 與 scratchpad 路徑的）；之後直接執行 `daemon/.venv/bin/pod-dev`，`$!` 就是 python（驗證過關得乾淨）。
+- 做了什麼：新增 curated `pod/resources`（唯讀，只讀 ps）：大腦、畫面、llama-swap、各個 llama-server（從 -hf 取模型名稱；-ngl 99 的另說獨顯約 3–5 GB），合計；
+  不跑 nvidia-smi（會叫醒獨顯）。keywords 只留 pod 相關的詞。
+- 驗證：pytest 1574 過；eval 代價 7；ux 回歸 0——st70c「哪個程式最吃記憶體」候選多了 pod/resources 後判斷改選 top-processes（標題就是「誰在吃 CPU 與記憶體」，
+  也是對的答案），scratchpad 的期望加 also = top-processes。dry-run：大腦 340 MB、畫面 217 MB、模型兩個約 1 GB、合計約 2.8 GB。
+
 ### 2026-12-08 #209 「卸載」不是「解除安裝」（feat/unload-wording）
 
 - 情境：#208 的回答「閒置超過 10 分鐘後會自動解除安裝」——s2twp 把「卸载」一律換成「解除安裝」（uninstall），模型、模組、驅動的 unload 意思不對。
