@@ -148,6 +148,19 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #234 「怎麼安裝 X」先看官方套件庫；「docker 怎麼裝」不再被當成查指令歷史（feat/repo-packages）
+
+- 情境（dry-run 測試 daemon，17:34–17:45，寫進 routing.jsonl）：rust 怎麼安裝、怎麼裝 nodejs、要怎麼安裝 obsidian、docker 怎麼裝。
+- 問題：
+  - 「要怎麼安裝 obsidian」：search_packages 只查已安裝的（pacman -Qs），沒結果，模型就建議 AUR 的 `paru -S obsidian`——obsidian 在官方 extra。
+  - 「docker 怎麼裝」：shell-history-search 的例句「我之前怎麼裝 docker 的」太像，階段一直接採用，列出歷史指令。
+  - 「rust 怎麼安裝」：查了網路 6.3 秒，回答下載 rustup-init（Arch 有 pacman 的 rustup／rust）；這台其實已經裝了（重跑時改說用 cargo）。
+- 做了什麼：
+  - `tools._in_repo`：search_packages 的關鍵字本身是官方套件庫裡沒裝的套件名稱時，加一行「官方套件庫裡有、還沒裝的：obsidian（裝法：sudo pacman -S obsidian…不要建議 AUR 或官網的安裝腳本）」。
+  - shell-history-search 的例句改成「我之前打過哪個指令裝驅動的」。「我之前怎麼裝 docker 的」現在判成 pacman-log-query（何時裝的）——兩個都說得通，scratch 檔加 also。
+- 驗證：pytest 1597 passed；eval route --judge 總代價 7；scratch ux 0（新增 f234-1、f234-2）。obsidian 現在回 `sudo pacman -S obsidian`（只能複製）；docker 提案 `docker --version`。
+- 下一步：「X 怎麼裝」而 X 已經裝了時，先說已經裝了。
+
 ### 2026-12-08 #233 「把 zen 關掉」：照按 ✕ 的方式關視窗（desktop/close-app）；摘要式提案要寫出填好的值
 
 - 情境（dry-run 測試 daemon，17:28–17:35，寫進 routing.jsonl）：幫我把 zen 關掉、關掉藍牙、把 wifi 關掉、關掉 Pod。

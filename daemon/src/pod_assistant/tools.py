@@ -296,10 +296,20 @@ async def _search_packages(box: Toolbox, raw: str, asked: Asked) -> ToolResult:
             line = f"{head.removeprefix('local/')}：{desc.strip()}"
             hits[line] = hits.get(line, 0) + 1
     found = sorted(hits, key=lambda line: -hits[line])
+    repo = _in_repo(box, words, {line.split(" ", 1)[0] for line in found})
     if not found:
-        return ToolResult(f"已安裝的套件裡沒有符合「{words}」的（套件說明是英文，可以換個英文關鍵字）。", True)
+        return ToolResult(f"已安裝的套件裡沒有符合「{words}」的（套件說明是英文，可以換個英文關鍵字）。" + repo, True)
     more = f"\n…還有 {len(found) - PACKAGES_SHOWN} 個" if len(found) > PACKAGES_SHOWN else ""
-    return ToolResult("\n".join(found[:PACKAGES_SHOWN]) + more + NEXT_TLDR, True)
+    return ToolResult("\n".join(found[:PACKAGES_SHOWN]) + more + repo + NEXT_TLDR, True)
+
+
+def _in_repo(box: Toolbox, words: str, installed: set[str]) -> str:
+    """關鍵字本身就是官方套件庫裡沒裝的套件名稱（#234：「要怎麼安裝 obsidian」只查已安裝的，模型就說要用 AUR 的 paru——obsidian 在 extra）。"""
+    repo = box.collector.db.repo_names() if box.collector is not None else frozenset()
+    names = [w for w in dict.fromkeys(words.lower().split()) if w in repo and w not in installed]
+    if not names:
+        return ""
+    return "\n官方套件庫裡有、還沒裝的：" + "、".join(names) + "（裝法：sudo pacman -S " + " ".join(names) + "，需要 root；不要建議 AUR 或官網的安裝腳本）"
 
 
 NOT_ALLOWED = "不允許：run_readonly 只執行唯讀的查詢指令"
