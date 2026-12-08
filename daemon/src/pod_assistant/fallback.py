@@ -483,6 +483,8 @@ class HttpModel:
 GOODBYE = re.compile(r"晚安|掰|再見|拜拜|bye|先這樣|先走了|去睡|要睡了|下線|下班了", re.I)
 CLAIM_NOTE = "（剛才的回答在描述電腦或你自己的狀態，但你什麼都沒做、也看不到電腦。重寫：只回應使用者這句話。）"
 # #260：「你今天過得如何」→「時間是 2026 年 12 月 8 日，星期二，19:08。」；without_chat_clock 拿掉後什麼都不剩，只好整段照原樣
+# #261：前面幾段被拿掉之後只剩「要不要我幫你關掉所有服務或設定自動關機？」——整句都在推銷
+SALES_NOTE = "（剛才的回答在推銷 Pod 能做的事，使用者只是在聊天。重寫：回應使用者這句話，不要提議幫他做什麼。）"
 CLOCK_NOTE = "（剛才的回答只在報日期時間，使用者沒問時間。重寫：只回應使用者這句話。）"
 GOODBYE_NOTE = "（使用者在道別。只寫一段 report 收尾，不要問句。）"
 
@@ -497,10 +499,12 @@ def _retry_chat(advice: Advice, goodbye: bool, again: Callable[[str], Advice]) -
     claims = bool(advice.say) and all(CHAT_CLAIM.search(s.text) for s in advice.say)
     clock = bool(advice.say) and all(CLOCK_CLAUSE.search(s.text) for s in advice.say)
     only_questions = goodbye and all(s.tag == "query" for s in advice.say)
-    if not (claims or clock or only_questions):
+    sales = bool(advice.say) and all(CHAT_SALES.search(s.text) for s in advice.say)
+    if not (claims or clock or only_questions or sales):
         return _closing(advice) if goodbye else advice
-    retry = again(GOODBYE_NOTE if only_questions else CLOCK_NOTE if clock and not claims else CLAIM_NOTE)
-    bad = lambda a: all(CHAT_CLAIM.search(s.text) or CLOCK_CLAUSE.search(s.text) for s in a.say)
+    note = GOODBYE_NOTE if only_questions else CLOCK_NOTE if clock and not claims else SALES_NOTE if sales and not claims else CLAIM_NOTE
+    retry = again(note)
+    bad = lambda a: all(CHAT_CLAIM.search(s.text) or CLOCK_CLAUSE.search(s.text) or CHAT_SALES.search(s.text) for s in a.say)
     if retry.kind != "chat" or not retry.say or bad(retry):
         return advice
     retry = _closing(retry) if goodbye else retry

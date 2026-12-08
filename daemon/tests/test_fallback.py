@@ -858,3 +858,11 @@ def test_a_purpose_fragment_left_after_cutting_the_clock_is_dropped():
     from pod_assistant.fallback import Advice, Segment, without_chat_clock
     a = Advice("chat", (Segment(tag="report", text="現在是 19:08，以確保有足夠時間抵達並安坐。"), Segment(tag="query", text="想吃什麼？")))
     assert [s.text for s in without_chat_clock(a).say] == ["想吃什麼？"]
+
+
+def test_a_chat_reply_that_only_offers_pods_services_is_asked_again():
+    from pod_assistant.fallback import Advice, Segment, _retry_chat, SALES_NOTE
+    sell = Advice("chat", (Segment(tag="query", text="要不要我幫你關掉所有正在執行的服務或設定自動關機？"),))
+    asked = []
+    better = Advice("chat", (Segment(tag="report", text="累了就早點休息吧。"),))
+    assert _retry_chat(sell, False, lambda note: asked.append(note) or better) == better and asked == [SALES_NOTE]
