@@ -819,6 +819,35 @@ async def test_a_short_followup_is_routed_as_the_rewritten_sentence(tmp_path):
     assert texts(say) == ["report:awake"] and say.segments[0].note == "當成「探測」"
 
 
+async def test_a_followup_about_one_item_keeps_only_its_lines(tmp_path):
+    """2026-12-08 #182：「CPU 溫度」→「那 GPU 呢」仍列出整張溫度表。"""
+    table = "CPU：69°C\n獨顯：56°C\nNVMe 硬碟 nvme0：53°C\n風扇：3802 RPM\n"
+    h = Harness(tmp_path, FakeExecutor({"statuser": table}), DIRECT)
+    h.brain.rewrite_followup = lambda prev, text: "狀態"
+    await h.query("狀態")
+    assert texts(say_of(await h.query("那 GPU 呢"))) == ["report:獨顯：56°C"]
+    assert texts(say_of(await h.query("那電池呢"))) == ["report:" + table.strip()]  # 一行都沒對上就照原樣
+
+
+async def test_a_second_followup_builds_on_the_rewritten_sentence(tmp_path):
+    """#182：「CPU 溫度」→「那 GPU 呢」→「那硬碟呢」：第二次改寫的依據要是「GPU 溫度」，不是「那 GPU 呢」。"""
+    h = Harness(tmp_path, FakeExecutor({"statuser": "ok\n"}), DIRECT)
+    calls = []
+    h.brain.rewrite_followup = lambda prev, text: calls.append(prev) or "狀態"
+    await h.query("狀態")
+    await h.query("那 GPU 呢")
+    await h.query("那硬碟呢")
+    assert calls == ["狀態", "狀態"]
+    await h.brain.on_dismiss()
+    assert h.brain._last_asked is None
+
+
+async def test_focus_lines():
+    from pod_assistant.followup import focus_lines
+    assert focus_lines("記憶體：夠用\nswap：用了 4 GB\n最吃記憶體的程式：", "swap") == "swap：用了 4 GB"
+    assert focus_lines("a\nb", "a") is None  # 太短不動
+
+
 async def test_no_rewrite_without_a_previous_turn_or_for_a_full_sentence(tmp_path):
     h = Harness(tmp_path, FakeExecutor({"statuser": "ok\n"}), DIRECT)
     calls = []

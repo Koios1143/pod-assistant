@@ -49,3 +49,23 @@ def rewrite(previous: str, text: str, post: Post | None = None, timeout: float =
     if not query or target not in query or query == text.strip():
         return None
     return query
+
+
+# 「CPU 溫度」→「那 GPU 呢」：改寫成「GPU 溫度」後還是同一份 recipe，輸出整張溫度表（#182）。
+# 追問只換了對象，所以多行的報告只留提到那個對象的行；一行都沒對上（或全部都對上）就照原樣
+ALIASES: dict[str, tuple[str, ...]] = {
+    "gpu": ("gpu", "獨顯", "顯卡", "nvidia", "內顯"), "顯卡": ("gpu", "獨顯", "顯卡", "nvidia", "內顯"),
+    "獨顯": ("獨顯", "nvidia", "dgpu"), "內顯": ("內顯", "intel", "igpu"),
+    "cpu": ("cpu", "處理器"), "處理器": ("cpu", "處理器"),
+    "硬碟": ("硬碟", "nvme", "ssd", "sda", "磁碟"), "ssd": ("ssd", "nvme", "硬碟"), "nvme": ("nvme",),
+    "風扇": ("風扇", "fan"), "記憶體": ("記憶體", "ram", "memory"), "swap": ("swap",),
+}
+
+
+def focus_lines(text: str, target: str) -> str | None:
+    lines = [line for line in text.splitlines() if line.strip()]
+    if len(lines) < 3:
+        return None
+    words = ALIASES.get(target.lower(), (target.lower(),))
+    kept = [line for line in lines if any(w in line.lower() for w in words)]
+    return "\n".join(kept) if 0 < len(kept) < len(lines) else None

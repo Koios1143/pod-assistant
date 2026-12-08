@@ -148,3 +148,4 @@
 {"id": "d348", "query": "有沒有忘記 push 的專案", "intent": "fact", "expect": "dev/git-dirty-repos", "note": "#180"}
 {"id": "d349", "query": "那 swap 呢", "intent": "followup", "expect": "memory-status", "note": "#181：swap 4.0/4.0 GB 用滿，結論卻是「夠用」，沒解釋"}
 {"id": "d350", "query": "那 GPU 呢", "intent": "followup", "expect": "temperatures", "note": "#181：追問只問 GPU，仍列出全部溫度"}
+{"id": "d351", "query": "那硬碟呢", "intent": "followup", "expect": "temperatures", "note": "#182：接在「那 GPU 呢」之後，改寫依據是「那 GPU 呢」而不是「GPU 溫度」，落到模型（8 秒）"}
