@@ -143,6 +143,17 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #175 「最新的…」問市面上的；核心版本（feat/latest-is-online）
+
+- 情境（13:12–13:15 測試 daemon）：「nvidia 最新的顯卡是哪張」階段一 Clarify，判斷選了本機的 fact/gpu，回這台的顯卡；
+  「我的核心是幾版」被 hardware-specs 答成「i5-13500HX，共 14 個核心」；「更新完核心要重開機嗎」判斷選了 power/reboot（問句）。
+- 做了什麼：`fallback.LATEST_OUT_THERE`（「最新／最近出／新出的＋顯卡、手機、CPU、版本、核心…」；「最新的截圖」「最新下載的檔案」不算）：
+  階段一 Clarify 時不交給判斷、直接交給 fallback，也算進 looks_like_realtime（分類成 chat 時改走 knowledge）。
+  新增 curated `system/kernel-version`（uname -r、已安裝的 linux* 套件；/usr/lib/modules 裡沒有跑著的版本時說「更新過、還沒重開機」）；
+  rules 加 KERNEL_VERSION（「我的核心是幾版」「kernel 版本」；有「最新」不算）與 KERNEL_REBOOT（「更新完核心要重開機嗎」）。
+- 驗證：pytest 1519 過；eval 代價 7；ux 回歸 0（102 句）；dry-run 四句都對，「打開最新的截圖」仍是本機截圖。
+- 下一步：繼續找情境。
+
 ### 2026-12-08 #174 補充說明不標成「提案」；兩個 s2twp 誤轉（feat/facts-not-proposals）
 
 - 情境（13:07–13:08 測試 daemon）：知識類回答常把補充說明標成 proposal，UI 在事實前面寫「提案」（「swap 可以是一個獨立的磁碟分割區或一個檔案」
