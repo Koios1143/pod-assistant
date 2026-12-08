@@ -851,3 +851,14 @@ async def test_a_judged_imported_howto_without_its_values_goes_to_the_model(tmp_
     assert not _judged_howto_needs_slots(imported, {}, "把 svg 轉成 png")  # 不是問作法：照舊問
     assert not _judged_howto_needs_slots(curated, {}, "怎麼把 svg 轉成 png")  # curated 的 ask 是寫好的問題
     assert not _judged_howto_needs_slots(imported, {"input": tmp_path / "a.svg"}, "怎麼把 a.svg 轉成 png")
+
+
+async def test_a_short_result_of_a_write_is_the_report_itself():
+    # #136：「幫我開 kitty」→「已執行完成。」「輸出的最後幾行：打開 kitty 了。」兩段客套
+    from pod_assistant.brain import Reply, _report_output
+    r = Reply()
+    _report_output(r, "打開 kitty 了。\n", read=False)
+    assert [s.text for s in r.segments] == ["打開 kitty 了。"]
+    r = Reply()
+    _report_output(r, "\n".join(f"line {i}" for i in range(5)), read=False)
+    assert r.segments[0].text == "已執行完成。" and r.segments[1].text.startswith("輸出的最後幾行：")

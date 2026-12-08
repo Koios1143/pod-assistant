@@ -55,3 +55,8 @@
 {"id": "d255", "query": "哪個程式在用網路", "intent": "fact", "expect": "network/activity", "note": "#134 之前模型 9.3 秒講概念、沒查"}
 {"id": "d256", "query": "現在網速多少", "intent": "fact", "expect": "network/activity", "note": "#134 之前模型 11 秒講路由（還寫出閘道 IP）"}
 {"id": "d257", "query": "網路好慢", "intent": "diagnose", "expect": "none", "note": "#134 r007 的句子；network-speed-diagnose 還沒寫；回答裡「連執行緒式」是 s2twp 的錯，已修"}
+{"id": "d258", "query": "幫我開 kitty", "intent": "do", "expect": "desktop/open-app", "note": "#136 之前模型 4.3 秒、提案帶兩條警告"}
+{"id": "d259", "query": "打開 obs", "intent": "do", "expect": "desktop/open-app", "note": "#136 obs → OBS Studio"}
+{"id": "d260", "query": "打開瀏覽器", "intent": "do", "expect": "desktop/open-browser", "note": "#136 不能被 open-app 搶走"}
+{"id": "d261", "query": "幫我算 15% 的小費，帳單 820 元", "intent": "fact", "expect": "none", "note": "#136 看到的：calc 沒接住，模型 6.9 秒、還提 bc 指令"}
+{"id": "d262", "query": "推薦我一部電影", "intent": "chat", "expect": "none", "note": "#136 看到的：先反問類型又直接推薦《瞬間》（The Moment）——片名可能是編的"}

@@ -138,6 +138,19 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #136 打開程式（feat/open-app）
+
+**情境**（dry-run 09:25–09:45）：明天九點提醒、有哪些提醒、小費、公尺換英尺、台北到高雄、推薦電影、你是誰、幫我開 kitty。
+「幫我開 kitty」交給模型 4.3 秒，提案 `kitty` 帶兩條警告、要按「執行…」再確認——開一個裝好的程式不該這麼麻煩。
+**做了什麼**：(1) curated `desktop/open-app`（string slot app，write、confirm never）：只找 .desktop 捷徑（裝好的桌面程式，不跑任意指令），
+比對捷徑名稱、最後一段（com.obsproject.Studio → studio）與顯示名稱；一個就用 `hyprctl dispatch hl.dsp.exec_cmd("gtk-launch …")` 開（和 open-browser 一樣不當 daemon 的子行程），
+好幾個像的列出來請使用者說清楚（「code」→ T3 Code、Visual Studio Code），找不到照實說。(2) `brain._report_output`：會改東西的指令，
+輸出很短（≤ 2 行、≤ 120 字）時直接當回報，不加「已執行完成。」「輸出的最後幾行：」兩段（測試）。
+**驗證**：用假的 hyprctl 跑過 kitty／obs／discord／vscode／code／spotify／steam；pytest 1468；`index build` 後 eval 7、情境回歸 0；
+dry-run「幫我開 kitty」「打開 obs」→ open-app，「打開瀏覽器」「幫我開計算機」「開啟檔案管理員」照舊。
+**看到但沒做**：「怎麼打開 obs」（#119 的問作法 → 提案）會把整段 Python 貼在對話框；小費沒被 calc 接住（模型 6.9 秒）；
+「推薦我一部電影」先反問又直接推薦一部片名可能是編的電影。
+
 ### 2026-12-08 #135 network-speed-diagnose（放棄，不合併）
 
 **目標**：r007「網路好慢」（預期 network-speed-diagnose，還沒寫）。寫了一份 read 的分段診斷（Wi-Fi 訊號、到路由器／1.1.1.1 的延遲與掉包、DNS、這台的流量，

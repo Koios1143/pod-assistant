@@ -1,0 +1,86 @@
+schema  = 1
+id      = "desktop/open-app"
+kind    = "command"
+title   = "打開一個已安裝的應用程式"
+summary = "照名稱找已安裝的桌面應用程式（.desktop），用 Hyprland 開起來；找不到或有好幾個像的時候照實說"
+tags    = ["desktop", "launch", "app"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "幫我開 kitty",
+  "打開 obs",
+  "開一下 discord",
+  "啟動 vscode",
+  "open steam",
+]
+keywords = ["開", "打開", "啟動", "open", "launch"]
+negative = ["打開瀏覽器", "開啟檔案管理員", "幫我開計算機"]
+
+[slots.app]
+type     = "string"
+required = true
+ask      = "要打開哪個程式？（英文名稱，例如 kitty、obs）"
+pattern  = "[A-Za-z0-9][A-Za-z0-9 ._+-]*"
+pattern_hint = "程式的英文名稱"
+
+[requires]
+cmd = ["gtk-launch", "hyprctl", "python3"]
+pkg = ["gtk3", "hyprland", "python"]
+
+# 2026-12-08 #136：「幫我開 kitty」交給模型 4.3 秒、提案帶兩條警告。只開 .desktop 裡有的（裝好的桌面程式），不執行任意指令；
+# 用 Hyprland 開，程式才不會變成 daemon 的子行程（和 open-browser 一樣）
+[run]
+shell = '''APP={app} python3 -c '
+import os, re, subprocess, sys
+want = os.environ["APP"].strip().lower()
+dirs = [os.path.expanduser("~/.local/share/applications"), "/usr/share/applications"]
+found = dict()
+for d in dirs:
+    for f in sorted(os.listdir(d)) if os.path.isdir(d) else []:
+        if not f.endswith(".desktop") or f[:-8] in found:
+            continue
+        text = open(os.path.join(d, f), encoding="utf-8", errors="replace").read()
+        main = text.split("[Desktop Action")[0]
+        if re.search(r"^NoDisplay=true", main, re.M) or re.search(r"^Type=(?!Application)", main, re.M):
+            continue
+        name = (re.search(r"^Name=(.*)$", main, re.M) or [None, f[:-8]])[1].strip()
+        found[f[:-8]] = name
+def score(fid, name):
+    ids = [fid.lower(), fid.lower().split(".")[-1]]
+    if want in ids or want == name.lower():
+        return 2
+    if re.search(r"\b" + re.escape(want) + r"\b", name.lower()) or want in fid.lower():
+        return 1
+    return 0
+hits = sorted(((score(i, n), i, n) for i, n in found.items() if score(i, n)), reverse=True)
+best = [h for h in hits if h[0] == hits[0][0]] if hits else []
+if not best:
+    print("找不到叫「%s」的已安裝程式（只找得到有桌面捷徑的程式）。要裝的話說「有沒有裝 %s」" % (os.environ["APP"], os.environ["APP"]))
+    sys.exit(0)
+if len(best) > 1:
+    print("有好幾個像的：" + "、".join("%s（%s）" % (n, i) for _, i, n in best[:5]) + "；說清楚一點要開哪一個")
+    sys.exit(0)
+_, fid, name = best[0]
+if not re.fullmatch(r"[A-Za-z0-9._-]+", fid):
+    print("這個程式的捷徑名稱有特殊字元，Pod 不開：%s" % fid)
+    sys.exit(0)
+r = subprocess.run(["hyprctl", "dispatch", "hl.dsp.exec_cmd(\"gtk-launch %s\")" % fid], capture_output=True, text=True)
+print("打開 %s 了。" % name if r.returncode == 0 and "ok" in r.stdout else "沒開成：%s" % (r.stdout + r.stderr).strip())
+' '''
+
+[risk]
+level   = "write"
+confirm = "never"   # 使用者點名要開的、已安裝的桌面程式；和從啟動器開一樣
+
+[explain]
+concept = """
+桌面程式都有一個 .desktop 捷徑（在 /usr/share/applications 或 ~/.local/share/applications），記著程式的名稱、圖示和怎麼啟動；
+啟動器（Super + 空白鍵那類）列出的就是它們。gtk-launch 照捷徑啟動，hyprctl dispatch 讓 Hyprland 去開，程式就跟從啟動器開的一樣。"""
+alternatives = [
+  { tool = "gtk-launch 捷徑名稱", when = "在終端機裡照捷徑開程式" },
+]
+see_also = ["archwiki:Desktop entries"]
