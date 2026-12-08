@@ -148,6 +148,14 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #256 剪貼簿的文字存成檔案（convert/clipboard-save-text）
+
+- 情境（#255 看到）：「幫我把剪貼簿的文字存成檔案」模型只說可以用 wl-paste 讀取再寫入檔案，沒有提案。
+- 做了什麼：`recipes/convert/clipboard-save-text.toml`：剪貼簿有純文字時存成文件資料夾的「剪貼簿-日期時間.txt」，回報幾行、幾個字元；
+  是圖片就指向 clipboard-save-image，空的就照說。新建檔案、不覆寫，confirm never。用假的 wl-paste 在 scratchpad 的假家目錄跑過。
+- 驗證：pytest 1606 passed；eval route --judge 總代價 7；scratch ux 0（新增 f256-1、f256-2：圖片版仍是 clipboard-save-image）。
+- 下一步：「我的電腦安全嗎」不要編。
+
 ### 2026-12-08 #255 「最近有沒有當機」看開機有沒有正常結束、有沒有 coredump（system/crashes）
 
 - 情境（dry-run 測試 daemon，18:52–19:00，寫進 routing.jsonl）：剪貼簿文字存成檔案、誰登入過、電腦安全嗎、防火牆有開嗎、最近有沒有當機、bash 的 alias。
