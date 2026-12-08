@@ -140,3 +140,5 @@
 {"id": "d340", "query": "早安", "intent": "chat", "expect": "none", "note": "#176 之前：「天氣應該還不錯」（沒查）"}
 {"id": "d341", "query": "我的硬碟健康嗎", "intent": "fact", "expect": "none", "note": "#176：回了磁碟用量，不是 SMART 健康狀態（smartctl 要 root）"}
 {"id": "d342", "query": "ssh 連不上", "intent": "diagnose", "expect": "none", "note": "#176：說「已連上 WiFi」又說「NetworkManager 服務未啟動」"}
+{"id": "d343", "query": "我的硬碟健康嗎", "intent": "fact", "expect": "system/disk-health", "note": "#178 之前答成磁碟用量"}
+{"id": "d344", "query": "SSD 壽命還剩多少", "intent": "fact", "expect": "system/disk-health", "note": "#178"}

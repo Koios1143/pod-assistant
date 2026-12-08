@@ -143,6 +143,16 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #178 硬碟健康（SMART）不用 root（feat/disk-health）
+
+- 情境（13:28 測試 daemon）：#176 的「我的硬碟健康嗎」答成磁碟用量；smartctl 要 root。
+- 發現：udisks2 已經用 root 讀好 SMART，一般使用者經由 D-Bus 就讀得到（`busctl --system … NVMe.Controller SmartGetAttributes`：
+  percent_used、avail_spare、media_errors、溫度、通電時數、總寫入；SATA 有 Drive.Ata 的 SmartFailing 與壞軌數）。
+- 做了什麼：新增 curated `system/disk-health`（python3 讀 `busctl --json=short`；NVMe 的 Drive.Size 是 0，容量改用 lsblk 依型號對）。
+  判定「要注意」：控制器警告、媒體錯誤 > 0、備用區塊 ≤ 門檻、壽命已用 ≥ 90%。recipe 的 Python 裡字面的 `a{sv}` 會被當成模板，用 chr() 組出來。
+- 驗證：pytest 1534 過；eval 代價 7；ux 回歸 0（例句原本有「多少」，「快取吃掉多少硬碟」被它搶走，改寫例句後恢復）；dry-run 兩顆 NVMe 都健康。
+- 下一步：繼續找情境。
+
 ### 2026-12-08 #177 systemctl 找不到 unit ≠ 服務沒啟動（feat/missing-unit-note）
 
 - 情境（13:21–13:22 測試 daemon）：「ssh 連不上」→ 模型查 `systemctl status network-manager`（Debian 的名稱），得到「could not be found」，
