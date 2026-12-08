@@ -148,6 +148,17 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #232 使用者沒說要關，模型不能提案關掉程式（feat/unasked-kill）
+
+- 情境（dry-run 測試 daemon，17:26–17:30）：zen 瀏覽器好慢、幫我把 zen 關掉。
+- 問題（#231 看到）：「zen 瀏覽器好慢」模型提案 `pkill zen-bin`，理由是佔 3.8% 記憶體。沒存的分頁、表單會不見，而且慢不一定是它造成的。
+- 做了什麼：`fallback.without_unasked_kill`：模型的指令是 pkill／killall／kill，而句子沒有說關掉、結束、強制、kill、退出、停掉時，
+  提案拿掉（kind → answer），改成一句「Pod 沒有提案關掉它…想看它用了多少資源說『哪些程式最吃資源』；確定要關再說『把它關掉』」。
+- 這次重跑模型沒有再提 pkill（4B 不穩），但兩句的回答都不好：「好慢」說 zen 沒在執行、懷疑 qs；「幫我把 zen 關掉」不知道 zen 是瀏覽器，
+  講 Hyprland 的 zen 模式、提案 `hyprctl devices`。
+- 驗證：pytest 1595 passed；eval route --judge 總代價 7；scratch ux 0。
+- 下一步：curated 的「把某個程式關掉」——`hyprctl dispatch closewindow class:…`（和按 ✕ 一樣，程式有機會問要不要存檔），選項從開著的視窗取。
+
 ### 2026-12-08 #231 「昨天下載的」先說那天有沒有（recent-downloads 的 day）
 
 - 情境（dry-run 測試 daemon，17:22–17:30，寫進 routing.jsonl）：硬碟還剩多少、怎麼看程式用了多少記憶體、zen 瀏覽器好慢、昨天下載的檔案、
