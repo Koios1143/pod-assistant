@@ -19,3 +19,11 @@ param             = "url"
 param_description = "http 或 https 的網址"
 argv              = ["python3", "-I", "{plugin}/web.py", "read", "{url}"]
 timeout           = 20
+
+[[tools]]
+name              = "wikipedia_summary"
+description       = "查一個概念、名詞在維基百科條目的導言（定義與重點）。問「什麼是 X」「X 是什麼」這類定義時先用它，比 web_search 快也比較準。"
+param             = "topic"
+param_description = "條目名稱，照使用者說的寫，例如「梯度下降」「KL divergence」"
+argv              = ["python3", "-I", "{plugin}/web.py", "define", "{topic}"]
+timeout           = 12

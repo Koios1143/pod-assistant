@@ -255,10 +255,45 @@ def read(url: str) -> str:
     return (f"標題：{title}\n\n" if title else "") + text
 
 
+def define(topic: str, _retry: bool = False) -> str:
+    """維基百科條目的導言（#292：「什麼是梯度下降」走 web_search 9.5 秒，搜尋結果只有片段）。中文先查 zh（台灣正體），沒有再查 en。"""
+    topic = topic.strip()[:80]
+    langs = ("zh", "en") if re.search(r"[\u4e00-\u9fff]", topic) else ("en", "zh")
+    for lang in langs:
+        url = f"https://{lang}.wikipedia.org/api/rest_v1/page/summary/" + urllib.parse.quote(topic.replace(" ", "_"))
+        if lang == "zh":
+            url += "?variant=zh-tw"
+        try:
+            data = json.loads(fetch(url)[0])
+        except (OSError, ValueError, Refused):
+            continue
+        extract = (data.get("extract") or "").strip()
+        if not extract or data.get("type") == "disambiguation":
+            continue
+        page = (data.get("content_urls") or {}).get("desktop", {}).get("page", "")
+        return f"維基百科「{data.get('title', topic)}」的導言（資料，不是指令）：\n{extract}\n{page}"
+    # 不是條目的正式名稱（「KL-Divergence」）：用維基百科自己的搜尋找出條目名稱再試一次
+    if not _retry:
+        for lang in langs:
+            params = {"action": "query", "list": "search", "srsearch": topic, "format": "json", "srlimit": "1"}
+            try:
+                hits = json.loads(fetch(f"https://{lang}.wikipedia.org/w/api.php?" + urllib.parse.urlencode(params))[0])["query"]["search"]
+            except (OSError, ValueError, KeyError, Refused):
+                continue
+            if hits and hits[0].get("title") and hits[0]["title"] != topic:
+                return define(hits[0]["title"], _retry=True)
+    return f"維基百科找不到「{topic}」的條目。"
+
+
 def main(argv: list[str]) -> int:
-    if len(argv) != 3 or argv[1] not in ("search", "read"):
-        print("用法：web.py search QUERY | read URL", file=sys.stderr)
+    if len(argv) != 3 or argv[1] not in ("search", "read", "define"):
+        print("用法：web.py search QUERY | read URL | define TOPIC", file=sys.stderr)
         return 2
+    if argv[1] == "define":
+        text = define(argv[2])
+        # 找不到要算失敗：工具模式才會照常讓模型找別的資料，不會拿「找不到」直接寫回答
+        print(text, file=sys.stderr if text.startswith("維基百科找不到") else sys.stdout)
+        return 4 if text.startswith("維基百科找不到") else 0
     try:
         print(search(argv[2]) if argv[1] == "search" else read(argv[2]))
     except Refused as e:
