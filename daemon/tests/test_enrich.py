@@ -237,3 +237,9 @@ def test_only_text_with_simplified_characters_is_converted():
 def test_math_function_words_are_taiwanese():
     """#287：數學裡台灣說「損失函數」「局部極小值」，不是程式的「函式」、s2twp 的「區域性」。"""
     assert enrich.to_taiwan(simp("最小化損失函數，逼近局部極小值")) == "最小化損失函數，逼近局部極小值"
+
+
+def test_function_is_hanshu_in_math_and_hanshi_in_code():
+    """#293：「sin 函式」——數學裡台灣說函數；程式裡說函式。"""
+    assert enrich.to_taiwan(simp("sin 函數是一條週期性的波形")) == "sin 函數是一條週期性的波形"
+    assert enrich.to_taiwan(simp("Python 的 len 函數回傳長度")) == "Python 的 len 函式回傳長度"
