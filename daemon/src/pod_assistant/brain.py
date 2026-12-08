@@ -443,6 +443,15 @@ def _is_pod_own(recipe: RecipeBase) -> bool:
 CONVERSION = re.compile(r"(?P<a>[A-Za-z0-9]+|影片|圖片|文件)\s*(?:轉成|轉為|轉|換成|to)\s*(?P<b>[A-Za-z0-9]+|影片|圖片|文件)", re.IGNORECASE)
 
 
+# 「zsh 跟 bash 差在哪」「conda 和 uv 哪個好」：比較兩樣東西是知識問題（#253：被 shell-info 接走，只說這台用哪個 shell）。
+# 只會查看這台狀態的 recipe 不回答比較，交給 fallback（它會查 Wiki、網路，也看得到這台的狀態）
+COMPARE = re.compile(r"(?:跟|和|與|還是|or|vs\.?)\s*\S+?\s*(?:有什麼|有啥)?\s*(?:差在哪|差別|差異|不同|哪個好|哪個比較|比較好|怎麼選|有何不同)", re.IGNORECASE)
+
+
+def _compares_with_lookup(recipe: RecipeBase, text: str) -> bool:
+    return COMPARE.search(text) is not None and isinstance(recipe, CommandRecipe) and (recipe.risk is None or recipe.risk.level == "read")
+
+
 def _reversed_conversion(recipe: RecipeBase, text: str) -> bool:
     """「gif 轉 mp4」被 video-to-gif（標題「影片轉 GIF」）直接採用（#140）：句子的來源格式是 recipe 的輸出格式，方向相反。
     階段一直接採用時判斷模型不會看到，所以在這裡擋，交給後面的層。"""
@@ -846,6 +855,8 @@ class RouterBrain:
         final = NoMatch() if chatting or out_there else judging.resolve(stage1, verdict)
         if isinstance(final, Direct) and self.feedback is not None and self.feedback.excluded(q.text, final.recipe_id):
             final = NoMatch()  # 使用者說過這句用這份是錯的（feedback.py）
+        if isinstance(final, Direct) and _compares_with_lookup(self.recipes[final.recipe_id], q.text):
+            final = NoMatch()
         if isinstance(final, Direct) and _reversed_conversion(self.recipes[final.recipe_id], q.text):
             final = NoMatch()
         self._last_route = (q.text, final.recipe_id if isinstance(final, Direct) else None)

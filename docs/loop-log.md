@@ -148,6 +148,16 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #253 「X 跟 Y 差在哪」不交給查狀態的 recipe（brain.COMPARE）
+
+- 情境（#251 看到；dry-run 測試 daemon，18:44–18:48）：zsh 跟 bash 差在哪、電池跟溫度狀況如何。
+- 問題：「zsh 跟 bash 差在哪」被 shell-info（唯讀查狀態）接走，只說這台用 zsh、登入 shell 是 bash，沒有比較。
+- 做了什麼：`brain.COMPARE`（X 跟／和／與／還是 Y ＋差在哪、差別、不同、哪個好、比較好、怎麼選）＋ `_compares_with_lookup`：
+  判定的 recipe 是唯讀的 command 時改成 NoMatch，交給 fallback（查 Wiki、網路，也有這台的狀態）。「電池跟溫度狀況如何」（#214 的拆句）不算比較。
+  現在 zsh／bash 回答兩者的差別與設定檔怎麼搬。
+- 驗證：pytest 1606 passed；eval route --judge 總代價 7；scratch ux 0。
+- 下一步：繼續挑情境。
+
 ### 2026-12-08 #252 「最近裝的哪些是 AUR 的」只列 AUR（pacman-recent 的 source）
 
 - 情境（#251 看到；dry-run 測試 daemon，18:41–18:45）：最近裝的東西有哪些是 AUR 的。
