@@ -249,3 +249,11 @@ def test_cycle_is_loop_only_in_code():
     """#309：s2twp 把「惡性循環」「循環播放」也換成程式的「迴圈」。"""
     assert enrich.to_taiwan(simp("惡性循環、血液循環、循環播放")) == "惡性循環、血液循環、循環播放"
     assert enrich.to_taiwan(simp("for 循環")) == "for 迴圈"
+
+
+def test_people_and_documents_keep_their_everyday_words():
+    """#310：「交往對象」→「交往物件」、「說明文件」→「說明檔案」、「我支持你」→「我支援你」。程式的用法不變。"""
+    assert enrich.to_taiwan(simp("交往對象、研究對象")) == "交往對象、研究對象"
+    assert enrich.to_taiwan(simp("請看說明文件")) == "請看說明文件"
+    assert enrich.to_taiwan(simp("我支持你")) == "我支持你"
+    assert enrich.to_taiwan(simp("對象導向、打開文件")) == "物件導向、開啟檔案"
