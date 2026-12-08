@@ -1,0 +1,58 @@
+schema  = 1
+id      = "dev/git-dirty-repos"
+kind    = "command"
+title   = "哪些 git repo 還沒 commit／push"
+summary = "找家目錄底下的 git repo（四層以內，不看隱藏資料夾），列出有未提交修改、或有 commit 還沒推上去的"
+tags    = ["git", "dev", "status"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "我有幾個 git repo 沒 commit",
+  "哪些專案還有東西沒推上去",
+  "有沒有忘記 push 的 repo",
+  "列出有未提交修改的專案",
+  "which repos have uncommitted changes",
+]
+keywords = ["git", "repo", "commit", "push", "未提交", "專案"]
+negative = ["git 的使用者名稱是什麼", "怎麼用 git commit"]
+
+# 2026-12-08 #180：「我有幾個 git repo 沒 commit」模型在家目錄跑 git status（家目錄不是 repo），說沒有未提交的修改。
+[run]
+argv = ["sh", "-c", '''
+command -v git >/dev/null || { echo "沒有裝 git。"; exit 0; }
+repos=$(find "$HOME" -mindepth 1 -maxdepth 5 \( -name node_modules -o -name .cache -o -name .local -o -name .venv \) -prune -o -type d -name .git -print 2>/dev/null | sed 's|/\.git$||' | grep -v '/\.[^/]*/' | sort)
+total=$(printf '%s' "$repos" | grep -c .)
+[ "$total" -eq 0 ] && { echo "家目錄底下（四層以內）沒有找到 git repo。"; exit 0; }
+dirty=0; ahead=0; out=""
+for r in $repos; do
+  st=$(git -C "$r" status --porcelain=v2 --branch 2>/dev/null)
+  c=$(printf '%s\n' "$st" | grep -vc '^#')
+  a=$(printf '%s\n' "$st" | sed -n 's/^# branch.ab +\([0-9]*\) .*/\1/p')
+  [ "$c" -gt 0 ] && dirty=$((dirty+1))
+  [ -n "$a" ] && [ "$a" -gt 0 ] && ahead=$((ahead+1))
+  note=""
+  [ "$c" -gt 0 ] && note="$c 個檔案沒 commit"
+  [ -n "$a" ] && [ "$a" -gt 0 ] && note="${note:+$note、}$a 個 commit 沒推"
+  [ -n "$note" ] && out="$out  ~${r#"$HOME"}：$note
+"
+done
+echo "家目錄底下有 $total 個 git repo；$dirty 個有未提交的修改、$ahead 個有還沒推上去的 commit。"
+[ -n "$out" ] && printf '%s' "$out" | head -20
+'''
+]
+
+[risk]
+level = "read"
+
+[explain]
+concept = """
+git status --porcelain=v2 --branch：沒有 # 開頭的每一行是一個還沒 commit 的檔案；「# branch.ab +N」是比遠端多出來、還沒 push 的 commit 數。
+沒有設定 upstream 的分支（只在本機的）不算「沒推」。"""
+alternatives = [
+  { tool = "git -C 專案資料夾 status", when = "看某個專案改了哪些檔案" },
+]
+see_also = ["man:git-status(1)"]

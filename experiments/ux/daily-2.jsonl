@@ -145,3 +145,4 @@
 {"id": "d345", "query": "哪個 port 有在聽", "intent": "fact", "expect": "network/listening-ports", "note": "#179 之前 port-owner、判斷編了 port=3000，提案一整段 shell"}
 {"id": "d346", "query": "我有幾個 git repo 沒 commit", "intent": "fact", "expect": "none", "note": "#179：模型在家目錄跑 git status，說沒有未提交的修改"}
 {"id": "d347", "query": "今天幾號是星期幾", "intent": "fact", "expect": "none", "note": "#179：交給模型（6 秒）；「現在幾點」是規則"}
+{"id": "d348", "query": "有沒有忘記 push 的專案", "intent": "fact", "expect": "dev/git-dirty-repos", "note": "#180"}

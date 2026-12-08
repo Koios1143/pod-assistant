@@ -36,12 +36,12 @@ def test_describe_rounds_to_the_minute():
     assert rm.describe(datetime(2026, 12, 7, 23, 9, 30), datetime(2026, 12, 7, 22, 59, 30, 900000)) == "今天 23:09（10 分鐘後）"
 
 
-@pytest.mark.parametrize("text", ["現在幾點", "現在幾點？", "今天幾號", "今天星期幾", "幾點了"])
+@pytest.mark.parametrize("text", ["現在幾點", "現在幾點？", "今天幾號", "今天星期幾", "幾點了", "今天幾號是星期幾", "今天幾月幾號，禮拜幾", "現在幾點幾分"])
 def test_time_answer(text):
     assert rm.time_answer(text, NOW) == "現在是 2026 年 12 月 7 日（星期一）22:59。"
 
 
-@pytest.mark.parametrize("text", ["幾點睡覺比較好", "現在幾點的火車還有", "今天天氣"])
+@pytest.mark.parametrize("text", ["幾點睡覺比較好", "現在幾點的火車還有", "今天天氣", "幾號要交報告"])
 def test_not_a_time_question(text):
     assert rm.time_answer(text, NOW) is None
 
