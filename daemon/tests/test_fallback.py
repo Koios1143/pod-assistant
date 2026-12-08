@@ -813,3 +813,12 @@ def test_a_switch_said_done_before_the_proposal_runs_is_dropped():
     assert [s.text for s in drop_done_claims(Advice("propose", said, "nmcli radio wifi off")).say] == ["執行 nmcli radio wifi off"]
     status = (Segment(tag="report", text="藍牙已開啟。"),)
     assert drop_done_claims(Advice("answer", status)).say == status  # 沒有提案：是在報告狀態
+
+
+def test_closing_a_program_nobody_asked_to_close_is_not_proposed():
+    from pod_assistant.fallback import Advice, Segment, without_unasked_kill
+    said = (Segment(tag="report", text="zen 用了 3.8% 記憶體。"), Segment(tag="proposal", text="建議關閉 zen。"))
+    a = without_unasked_kill(Advice("propose", said, "pkill zen-bin"), "zen 瀏覽器好慢")
+    assert a.kind == "answer" and a.command is None and a.say[0].text == "zen 用了 3.8% 記憶體。" and "沒有提案關掉它" in a.say[-1].text
+    asked = Advice("propose", said, "pkill zen-bin")
+    assert without_unasked_kill(asked, "幫我把 zen 關掉") == asked

@@ -371,6 +371,20 @@ def without_needless_sudo(advice: Advice) -> Advice:
     return replace(advice, command=rest, explain=explain, say=say)
 
 
+# 使用者沒說要關，模型卻提案關掉程式（#231：「zen 瀏覽器好慢」→ pkill zen-bin，理由是佔 3.8% 記憶體）：沒存的東西會不見，
+# 而且「慢」不一定是那個程式的問題。提案拿掉、改成一句怎麼查；使用者說了關掉、結束、強制、kill 就照舊
+_KILL = re.compile(r"^\s*(?:pkill|killall|kill)\b")
+ASKS_TO_CLOSE = re.compile(r"關掉|關閉|關了|結束|強制|殺掉|砍掉|kill|退出|停掉", re.IGNORECASE)
+UNASKED_KILL = "Pod 沒有提案關掉它：沒存的東西會不見，而且慢不一定是它造成的。想看它用了多少資源，說「哪些程式最吃資源」；確定要關再說「把它關掉」。"
+
+
+def without_unasked_kill(advice: Advice, query: str) -> Advice:
+    if advice.command is None or not _KILL.match(advice.command) or ASKS_TO_CLOSE.search(query):
+        return advice
+    say = tuple(s for s in advice.say if s.tag != "proposal") + (Segment(tag="report", text=UNASKED_KILL),)
+    return replace(advice, kind="answer", command=None, say=say)
+
+
 def tidy_tags(advice: Advice) -> Advice:
     """標成 query 卻不是問句的段落改成 report（#190：匯率的回答把「若需即時匯率，建議查看台灣銀行」標成 query，UI 前綴寫「詢問」）；
     閒聊最後一段是推銷服務的 query 就拿掉（前面有別的段落時）。"""
@@ -651,7 +665,7 @@ class FallbackLeg:
         else:
             # 閒聊不附參考：模型會把參考的 recipe（亮度的快捷鍵）說成自己做了（「螢幕亮度已調高 5%」，#48）
             advice = replace(await asyncio.to_thread(self.model.advise, query, context, (), history), route="chat")
-        return replace(advice, latency_ms=(time.perf_counter() - start) * 1000)
+        return replace(without_unasked_kill(advice, query), latency_ms=(time.perf_counter() - start) * 1000)
 
     def _failed(self, e: FallbackError) -> FallbackFailure:
         if self._down_until is None:
