@@ -352,6 +352,25 @@ CHAT_SALES = re.compile(r"(?:是否|要不要|需不需要)?(?:需要|要)?我(?
 QUESTION_END = re.compile(r"[？?]\s*$|[嗎呢吧]\s*[。]?\s*$")
 
 
+# 一般使用者就能用的程式（#226：「把 wifi 關掉」模型寫 sudo nmcli radio wifi off，Pod 只能讓使用者複製）。
+# 只有一個程式、沒有管線的指令才處理；拿掉 sudo 只會讓權限變少，之後照樣經過 vet 與確認
+NO_ROOT_NEEDED = frozenset({"nmcli", "rfkill", "bluetoothctl", "brightnessctl", "wpctl", "pactl", "pamixer", "playerctl", "hyprctl",
+                            "notify-send", "makoctl", "swaync-client", "dunstctl", "xdg-open", "gio", "wl-copy", "loginctl", "hyprsunset"})
+_SUDO = re.compile(r"^\s*sudo\s+(?!-)(?P<rest>(?P<prog>[A-Za-z0-9_.-]+)\b[^|;&<>`$]*)$")
+NO_SUDO_NOTE = "這個指令不需要 root，Pod 拿掉了模型加的 sudo。"
+
+
+def without_needless_sudo(advice: Advice) -> Advice:
+    if advice.command is None or (m := _SUDO.match(advice.command)) is None:
+        return advice
+    rest, prog = m["rest"].strip(), m["prog"]
+    if not (prog in NO_ROOT_NEEDED or (prog == "systemctl" and " --user" in f" {rest}")):
+        return advice
+    explain = f"{advice.explain}\n{NO_SUDO_NOTE}" if advice.explain else NO_SUDO_NOTE
+    say = tuple(s.model_copy(update={"text": s.text.replace(advice.command.strip(), rest)}) for s in advice.say)
+    return replace(advice, command=rest, explain=explain, say=say)
+
+
 def tidy_tags(advice: Advice) -> Advice:
     """標成 query 卻不是問句的段落改成 report（#190：匯率的回答把「若需即時匯率，建議查看台灣銀行」標成 query，UI 前綴寫「詢問」）；
     閒聊最後一段是推銷服務的 query 就拿掉（前面有別的段落時）。"""
@@ -383,7 +402,7 @@ def parse_reply(content: str) -> Advice:
     if kind == "propose" and not (isinstance(command, str) and command.strip()):
         raise FallbackError(f"propose 沒有 command：{content[:120]!r}")
     explain = _text(data.get("explain"), EXPLAIN_CHARS) if kind != "chat" else None
-    return tidy_tags(facts_as_reports(without_chat_clock(without_chat_claims(without_trailing_offer(Advice(kind, tuple(say), command.strip()[:COMMAND_CHARS] if command else None, explain))))))
+    return without_needless_sudo(tidy_tags(facts_as_reports(without_chat_clock(without_chat_claims(without_trailing_offer(Advice(kind, tuple(say), command.strip()[:COMMAND_CHARS] if command else None, explain)))))))
 
 
 class Model(Protocol):
@@ -521,10 +540,14 @@ def asks_latest_out_there(text: str) -> bool:
 # →「目前時間已複製為 20261208_121538」，其實只提了一個寫檔的指令）。「已安裝」「已開啟」常是描述狀態（這台已安裝 ffmpeg），不算
 DONE_CLAIM = re.compile(r"已(?:經)?(?:幫你|為你|替你)?(?:複製|刪除|移除|建立|新增|傳送|寄出|存檔|儲存|寫入|下載|上傳|調整|設定好|改好|執行完|完成)")
 
+DONE_SWITCH = re.compile(DONE_CLAIM.pattern[:-1] + r"|關閉|關掉|開啟|打開|切換|停用|啟用|重新啟動|重啟|安裝|移動|改名|調到|調成)")
+
 
 def drop_done_claims(advice: Advice) -> Advice:
     """拿掉說「已經做了」的段落。全部都是時：有提案的指令就全拿掉（提案本身說明要做什麼），沒有就照舊（不要空白回答）。"""
-    kept = tuple(s for s in advice.say if not DONE_CLAIM.search(s.text))
+    # 有提案的指令還沒執行時，「已關閉 Wi-Fi」這類開關的說法也是做了沒做的事（#226）；沒有提案時它可能是在報告狀態（「藍牙已開啟」）
+    claim = DONE_CLAIM if advice.command is None else DONE_SWITCH
+    kept = tuple(s for s in advice.say if not claim.search(s.text))
     if len(kept) == len(advice.say) or (not kept and advice.command is None):
         return advice
     return replace(advice, say=kept)
