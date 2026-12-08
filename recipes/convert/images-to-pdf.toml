@@ -1,0 +1,48 @@
+schema  = 1
+id      = "convert/images-to-pdf"
+kind    = "command"
+title   = "多張圖片合成一個 PDF"
+summary = "把一個資料夾裡的圖片（jpg、png、webp）照檔名順序合成一份 PDF，一張一頁；放在同一個資料夾，叫「圖片合併.pdf」"
+tags    = ["pdf", "image", "convert", "scan"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = [
+  "怎麼把多張圖合成一個 pdf",
+  "把這個資料夾的照片做成 pdf",
+  "掃描的 jpg 合成一份 pdf",
+  "圖片轉 pdf",
+  "combine images into a pdf",
+]
+keywords = ["圖片", "照片", "jpg", "png", "pdf", "合成", "掃描"]
+negative = ["合併 pdf", "pdf 轉圖片", "截圖"]
+
+[requires]
+cmd = ["magick"]
+pkg = ["imagemagick"]
+
+[slots.dir]
+type     = "path"
+required = true
+from     = ["window.cwd"]
+ask      = "圖片放在哪個資料夾？（會照檔名順序，一張一頁；只想合其中幾張的話，先放進同一個資料夾）"
+
+# 2026-12-08 #197：「怎麼把多張圖合成一個 pdf」被 pdf-merge（合併 PDF）接走。同 pdf-merge，以資料夾為單位
+[run]
+shell = '''d={dir}; [ -d "$d" ] || { echo "「$d」不是資料夾。"; exit 1; }; out="$d/圖片合併.pdf"; [ -e "$out" ] && { echo "$out 已經存在，先改名或移走再合成。"; exit 1; }; set --; for f in "$d"/*; do case "$(printf %s "$f" | tr A-Z a-z)" in *.jpg|*.jpeg|*.png|*.webp) [ -f "$f" ] && set -- "$@" "$f";; esac; done; [ "$#" -ge 1 ] || { echo "資料夾裡沒有 jpg、png、webp 圖片。"; exit 1; }; magick "$@" -auto-orient "$out" && echo "合成了 $# 張圖片 → 圖片合併.pdf（一張一頁，照檔名順序）"'''
+
+[risk]
+level = "write"
+undo  = ["rm", "--", "{dir}/圖片合併.pdf"]
+
+[explain]
+concept = """
+magick a.jpg b.jpg 輸出.pdf：ImageMagick 把每張圖放成一頁；-auto-orient 依照片裡的方向資訊轉正（手機拍的常常是橫的）。
+檔案很大時可以加 -quality 80 -resize 2000x2000\\> 縮小。"""
+alternatives = [
+  { tool = "img2pdf *.jpg -o 輸出.pdf", when = "不重新壓縮 JPEG、檔案比較小（img2pdf 套件）" },
+]
+see_also = ["man:magick(1)"]

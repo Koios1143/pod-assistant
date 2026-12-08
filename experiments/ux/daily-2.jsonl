@@ -172,3 +172,4 @@
 {"id": "d372", "query": "外接螢幕的解析度是多少", "intent": "fact", "expect": "none", "note": "#193：hyprctl monitors 正常；沒接外接螢幕時照實說"}
 {"id": "d373", "query": "tar.gz 怎麼解壓縮", "intent": "howto", "expect": "none", "note": "#194 之前提案 `tar xzf tar.gz`（格式名稱當檔名）；之後模型解說 xzf"}
 {"id": "d374", "query": "怎麼把多張圖合成一個 pdf", "intent": "howto", "expect": "none", "note": "#194：被 pdf-merge（合併 PDF）接走，問的是圖片轉 PDF"}
+{"id": "d375", "query": "把這個資料夾的照片做成 pdf", "intent": "do", "expect": "convert/images-to-pdf", "note": "#197"}

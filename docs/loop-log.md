@@ -148,6 +148,14 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #197 多張圖片合成 PDF（feat/images-to-pdf）
+
+- 情境：#194 的「怎麼把多張圖合成一個 pdf」被 pdf-merge（合併 PDF）接走。
+- 做了什麼：新增 curated `convert/images-to-pdf`（requires magick；同 pdf-merge 以資料夾為單位：jpg／jpeg／png／webp 照檔名排序、一張一頁、-auto-orient，
+  輸出「圖片合併.pdf」，已存在就不覆蓋；write、undo rm）。在 scratchpad 用兩張產生的圖測過：2 頁、大小寫副檔名都收、txt 不收。
+- 驗證：pytest 1550 過；eval 代價 7；ux 回歸 0（「合併 pdf」仍是 pdf-merge）。
+- 下一步：等使用者挑對話框版本（✋ 20）；繼續找情境。
+
 ### 2026-12-08 #196 對話框的外觀版本（experiments/ui-variants）
 
 - 情境：使用者說對話框與 Ctrl+L 的框不夠美觀（#195）。14:37–14:39 在 scratchpad 的 UI 副本＋dry-run daemon 上截圖：目前的對話框是深色長方形、左邊兩條細線、
