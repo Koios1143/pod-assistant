@@ -148,6 +148,21 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #225 評估也套故障過濾；打開 Wi-Fi、飛航模式上線；開關相反的判斷不採用（feat/eval-problem-filter）
+
+- 情境（dry-run 測試 daemon，16:55–17:05，寫進 routing.jsonl）：打開 wifi、把 wifi 關掉、飛航模式、關掉飛航模式。
+- 做了什麼：
+  - `cli._eval_route_judge`：說故障的句子（brain.PROBLEM）只讓判斷看診斷類的候選，和 daemon 一樣（#202 只在 daemon 裡）。r006「csie 的網路一直斷」因此不再受候選第三名影響。
+  - #220 擱著的 recipe 放回三份：network/wifi-on、network/airplane-mode、network/airplane-mode-off。
+  - `judge.opposite_switch`：句子要關、判斷選了標題是「打開／開啟」的（或反過來）就不採用。沒有 wifi-off 時「把 wifi 關掉」判斷選了 wifi-on——方向相反，比不回答更糟。
+- 還擱著：network/wifi-off（`experiments/recipes-pending/`）。加進來 r059「wifi」的候選前三名就被兩個開關佔掉（代價 9–10），換例句、關鍵字都一樣。
+  「把 wifi 關掉」現在交給模型，模型提案 `sudo nmcli radio wifi off`（不需要 sudo，Pod 只能讓使用者複製）——下一步要處理。
+- 試過不採用：故障過濾後從整個排名補滿三個診斷類候選（r006 改選 wifi-drops，代價 10）。
+- scratch ux 的 n08／f203-1「wifi 一直斷線」：判斷在 [wifi-diagnose, wifi-drops] 兩個裡選了 wifi-diagnose（它的例句就有「WiFi 一直斷線」），
+  兩個都算對（scratch 檔加 also，不是 eval/*.jsonl）。
+- 驗證：pytest 1592 passed；eval route --judge 總代價 7；scratch ux 0。
+- 下一步：「把 wifi 關掉」不該要 sudo——vet 或提示：nmcli radio 不需要 root。
+
 ### 2026-12-08 #224 多段的回答在標題列顯示「2／3」（feat/segment-step）
 
 - 情境（dry-run 測試 daemon＋UI 副本，16:52–17:00，寫進 routing.jsonl）：藍牙耳機連不上（三段：檢查結果、兩個建議）。
