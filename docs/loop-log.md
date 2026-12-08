@@ -143,6 +143,15 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #157 下載資料夾裡最大的（feat/downloads-biggest）
+
+**情境**（dry-run 11:59–12:10）：nvim 設定檔、找 report 的 pdf、Downloads 最大的檔案、最近改過的資料夾、今天改過的檔案、備份 Documents、掛載的磁碟、USB 隨身碟。
+「Downloads 裡最大的檔案」→ recent-downloads 照時間列「最新的」。
+**做了什麼**：recent-downloads 加選填 enum `order`（只有「最大」，句子裡有才填，#112）；參數改成具名的 `kind=…`、`order=…`（argv 的條件式沒有 else，
+位置參數會錯位），sh 裡 case 解析；說「最大」時照大小排、標題寫「最大的」。例句加「下載資料夾裡最大的檔案」。
+**驗證**：直接跑三種組合（無、最大、pdf＋最大）；pytest 1491；`index build` 後 eval 7、情境回歸 0；dry-run 三句都對。
+**看到但沒做**：「今天改過哪些檔案」模型 15 秒說找不到 Git 庫；「掛載了哪些磁碟」把 btrfs 子卷看成根目錄掛在 /var/log。
+
 ### 2026-12-08 #156 swap 的說法（feat/swap-phrasing）
 
 「這台有沒有 swap」走 tldr 的 swapon 範例（imported、要確認）；memory-status 本來就有 swap 那一行。加例句「這台有設定 swap 嗎」「置換空間多大」「swap 有開嗎」
