@@ -1,0 +1,14 @@
+schema  = 1
+name    = "plot"
+title   = "函數圖"
+summary = "在本機算出一個數學函數（例如 sin(x)、x^2 - 1）的值，畫成圖表。不連網"
+capabilities = []
+
+[[tools]]
+name              = "plot_function"
+description       = "畫數學函數的圖形（y = f(x)），Pod 會畫成圖表並說出形狀的重點（週期、零點、最大最小值）。問某個函數長什麼樣子、形狀、圖形時用這個。"
+param             = "request"
+param_description = "函數，例如「sin(x)」「x^2 - 2x」「e^x」；可以加範圍「-5 到 5」"
+argv              = ["python3", "-I", "{plugin}/plot.py", "{request}"]
+timeout           = 10
+figure            = true

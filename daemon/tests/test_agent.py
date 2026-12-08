@@ -734,3 +734,15 @@ async def test_what_counts_as_an_exchange_rate_question():
         assert agent.asks_fx(q), q
     for q in ("這一週 0050 的走勢", "CPU 現在多少度", "日本現在幾點"):
         assert not agent.asks_fx(q), q
+
+
+async def test_stock_and_plot_questions_go_to_their_chart_tools():
+    """#265：使用者實際問過「這一週 0050 的走勢」「sin 函數的形狀」；名稱沒說「股價」時模型會去 web_search。"""
+    for q in ("這一週 0050 的走勢", "台積電最近三個月", "鴻海今天漲了嗎", "2330 股價"):
+        assert agent.asks_stock(q), q
+    for q in ("台積電是做什麼的", "我的 2026 計畫"):
+        assert not agent.asks_stock(q), q
+    for q in ("一個 sin 函數的形狀會長什麼樣子呢", "畫出 y = x^2", "tan 的圖形"):
+        assert agent.asks_plot(q), q
+    for q in ("幫我畫一張架構圖", "cos 是什麼"):
+        assert not agent.asks_plot(q), q

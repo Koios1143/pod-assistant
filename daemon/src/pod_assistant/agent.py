@@ -254,6 +254,25 @@ def asks_fx(query: str) -> bool:
     return FX_QUESTION.search(query) is not None
 
 
+# 股價（tw-stock）與函數圖（plot）：同樣由程式先查，附圖表（#265；使用者實際問過「這一週 0050 的走勢」「sin 函數的形狀」）
+# 常見的大型股名稱（模型對「台積電最近三個月」會去 web_search）：名稱加上期間或走勢才算；其他名稱要說「股價」或代號
+_BIG_STOCKS = r"(?:台積電|鴻海|聯發科|台達電|廣達|中華電|富邦金|國泰金|中信金|長榮|聯電|日月光|大立光|華碩|緯創|元大台灣50|元大高股息)"
+STOCK_QUESTION = re.compile(
+    r"股價|股票|台股|收盤價|(?<![0-9A-Za-z])\d{4,6}[A-Z]?(?![0-9A-Za-z]).{0,8}(?:走勢|收盤|股價|漲|跌|多少錢)"
+    rf"|{_BIG_STOCKS}.{{0,6}}(?:最近|這一?週|本週|今天|今年|走勢|表現|漲|跌|多少|個月|半年)")
+PLOT_QUESTION = re.compile(
+    r"(?:函數|函式|曲線|圖形|y\s*=|f\(x\)|sin|cos|tan|拋物線|正弦|餘弦|e\^x).{0,14}(?:形狀|長什麼樣|長怎樣|的圖|圖形|畫)"
+    r"|畫.{0,10}(?:函數|函式|圖形|曲線|y\s*=|sin|cos|tan|拋物線)", re.IGNORECASE)
+
+
+def asks_stock(query: str) -> bool:
+    return STOCK_QUESTION.search(query) is not None
+
+
+def asks_plot(query: str) -> bool:
+    return PLOT_QUESTION.search(query) is not None
+
+
 # 這一句工具給的圖表（ToolResult.figure）：advise() 收集，附在 Advice.figures
 _FIGURES: ContextVar[list[Any] | None] = ContextVar("_FIGURES", default=None)
 
@@ -301,7 +320,7 @@ def drop_ungrounded_numbers(advice: Advice, evidence: str) -> Advice:
 
 def _found_nothing(trace: Sequence["ToolCall"]) -> bool:
     """沒有讀到任何內容：沒成功讀過 Wiki 章節、沒查過網路、沒讀過網頁、沒讀過 tldr（只做了搜尋清單或什麼都沒查）。"""
-    return not any(c.ok and c.name in ("read_section", "tldr", "weather", "exchange_rate", *WEB_TOOLS) for c in trace)
+    return not any(c.ok and c.name in ("read_section", "tldr", "weather", "exchange_rate", "tw_stock", "plot_function", *WEB_TOOLS) for c in trace)
 
 
 # 問人、出處、時間的事實（作者、誰開發的、哪家公司、什麼時候發布）：Arch Wiki 幾乎不寫，讀了 Wiki 也要查網路
@@ -648,12 +667,16 @@ class Agent:
             _FIGURES.reset(token)
 
     def _first_tool(self, query: str) -> tuple[str, str] | None:
-        """天氣、匯率：程式先呼叫對應的 plugin 工具（#217、2026-12-08），模型只寫回答。"""
+        """天氣、匯率、股價、函數圖：程式先呼叫對應的 plugin 工具（#217、2026-12-08），模型只寫回答。"""
         have = self.toolbox.tools
         if "weather" in have and asks_weather(query):
             return "weather", json.dumps({"place": "未指定"}, ensure_ascii=False)
         if "exchange_rate" in have and asks_fx(query):
             return "exchange_rate", json.dumps({"request": query}, ensure_ascii=False)
+        if "plot_function" in have and asks_plot(query):
+            return "plot_function", json.dumps({"request": query}, ensure_ascii=False)
+        if "tw_stock" in have and asks_stock(query):
+            return "tw_stock", json.dumps({"request": query}, ensure_ascii=False)
         return None
 
     async def _call(self, name: str, args: str, asked: Asked, room: int | None = None) -> ToolResult:

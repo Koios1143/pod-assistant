@@ -14,9 +14,11 @@ Item {
     readonly property real lo: pts.length ? Math.min.apply(null, pts.map(p => p[1])) : 0
     readonly property real hi: pts.length ? Math.max.apply(null, pts.map(p => p[1])) : 0
     property int hover: -1
+    // function (plot plugin): x is a number, the headline is the formula, and the axes are drawn
+    readonly property bool fn: chart !== null && chart.style === "function"
 
     function fmt(v) { return v.toFixed(digits); }
-    function day(s) { const d = s.split("-"); return d.length === 3 ? (+d[1]) + "/" + (+d[2]) : s; }
+    function day(s) { const d = s.split("-"); return !fn && d.length === 3 ? (+d[1]) + "/" + (+d[2]) : s; }
 
     // Headline: the latest value, the change, the series label.
     Row {
@@ -24,10 +26,12 @@ Item {
         anchors { left: parent.left; top: parent.top }
         spacing: 14
         Text {
-            text: root.hover >= 0 ? root.fmt(root.pts[root.hover][1]) : root.fmt(root.last)
-            color: Theme.selInk; font.family: Theme.mono; font.pixelSize: 30
+            text: root.fn ? (root.hover >= 0 ? "x = " + root.pts[root.hover][0] + "　y = " + root.fmt(root.pts[root.hover][1]) : root.chart.series[0].label)
+                : root.hover >= 0 ? root.fmt(root.pts[root.hover][1]) : root.fmt(root.last)
+            color: Theme.selInk; font.family: Theme.mono; font.pixelSize: root.fn ? 22 : 30
         }
         Column {
+            visible: !root.fn
             anchors.bottom: parent.bottom; anchors.bottomMargin: 4
             spacing: 2
             Text {
@@ -70,20 +74,33 @@ Item {
                 c.globalAlpha = 1; c.fillStyle = Theme.muted;
                 c.fillText(root.fmt(v), width - padR + 12, y + 4);
             }
-            // Area under the line, then the line.
+            // Function: the axes where they fall inside the plot, solid like a ruler.
+            if (root.fn) {
+                c.strokeStyle = Theme.muted; c.globalAlpha = 0.8; c.lineWidth = 1;
+                if (root.lo < 0 && root.hi > 0) { const y = Math.round(yAt(0)) + 0.5; c.beginPath(); c.moveTo(padL, y); c.lineTo(width - padR, y); c.stroke(); }
+                const x0 = +root.pts[0][0], x1 = +root.pts[n - 1][0];
+                if (x0 < 0 && x1 > 0) { const x = Math.round(padL + (width - padL - padR) * (-x0 / (x1 - x0))) + 0.5; c.beginPath(); c.moveTo(x, padV); c.lineTo(x, height - padV); c.stroke(); }
+                c.globalAlpha = 1;
+            }
+            // Area under the line (a trend only), then the line.
             const grad = c.createLinearGradient(0, padV, 0, height);
             grad.addColorStop(0, Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.28));
             grad.addColorStop(1, Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0));
             c.beginPath(); c.moveTo(xAt(0), height);
             for (let i = 0; i < n; i++) c.lineTo(xAt(i), yAt(root.pts[i][1]));
             c.lineTo(xAt(n - 1), height); c.closePath();
-            c.fillStyle = grad; c.fill();
+            c.fillStyle = grad; if (!root.fn) c.fill();
             c.beginPath();
-            for (let i = 0; i < n; i++) i ? c.lineTo(xAt(i), yAt(root.pts[i][1])) : c.moveTo(xAt(i), yAt(root.pts[i][1]));
+            // A function's jump across an asymptote (tan) is not part of the curve: lift the pen.
+            const jump = (root.hi - root.lo) * 0.5;
+            for (let i = 0; i < n; i++) {
+                const brk = i === 0 || (root.fn && Math.abs(root.pts[i][1] - root.pts[i - 1][1]) > jump);
+                brk ? c.moveTo(xAt(i), yAt(root.pts[i][1])) : c.lineTo(xAt(i), yAt(root.pts[i][1]));
+            }
             c.strokeStyle = Theme.accent; c.lineWidth = 2; c.lineJoin = "round"; c.stroke();
             // The latest point: a small square like the box's header mark.
             c.fillStyle = Theme.selInk;
-            c.fillRect(xAt(n - 1) - 4, yAt(root.last) - 4, 8, 8);
+            if (!root.fn) c.fillRect(xAt(n - 1) - 4, yAt(root.last) - 4, 8, 8);
             // Hover: a vertical rule and a square on the line.
             if (root.hover >= 0) {
                 const x = Math.round(xAt(root.hover)) + 0.5;
