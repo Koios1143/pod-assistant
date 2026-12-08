@@ -408,3 +408,13 @@ def test_a_substitution_inside_a_file_name_stays_one_word():
     assert isinstance(v, fb.Warned)
     assert not any("PATH 上的位置" in w for w in v.warnings)  # .mp4 不是家目錄裡的隱藏檔
     assert not any("$(date" in w or "%S)" in w for w in v.warnings)  # 不引用切了一半的字
+
+
+def test_a_sample_input_file_name_is_a_placeholder_unless_it_exists(tmp_path):
+    # #133：「怎麼把 mp4 轉成 gif」→ ffmpeg -i input.mp4 … output.gif，可以按執行
+    v = fb.vet("ffmpeg -i input.mp4 -r 10 output.gif", has, home=tmp_path, cwd=tmp_path)
+    assert isinstance(v, fb.CopyOnly) and v.gate == "placeholder" and "input.mp4" in v.reason
+    (tmp_path / "input.mp4").write_bytes(b"")
+    assert not isinstance(fb.vet("ffmpeg -i input.mp4 -r 10 output.gif", has, home=tmp_path, cwd=tmp_path), fb.CopyOnly)
+    said = fb.vet("cat file.txt", has, said="把 file.txt 印出來", home=tmp_path, cwd=tmp_path)
+    assert not (isinstance(said, fb.CopyOnly) and said.gate == "placeholder")
