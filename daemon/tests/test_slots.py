@@ -141,3 +141,21 @@ def test_a_chinese_number_after_a_noun_is_read(text, n):
     from pod_assistant.slots import prefill
     slots = {"n": IntSlot(type="int", required=True, ask="幾？")}
     assert prefill(slots, {}, text, {})[0].get("n") == n
+
+
+def test_a_path_default_of_tilde_is_the_home_directory():
+    """2026-12-08 #185：make-dir 的 parent 預設 ~，提案變成 mkdir -- '~/test'。"""
+    import os
+    from pod_assistant.slots import apply_defaults
+    slots = {"parent": PathSlot(type="path", default="~"), "out": PathSlot(type="path", default="~/x/{parent|name}")}
+    got = apply_defaults(slots, {})
+    assert got["parent"] == os.path.expanduser("~") and not got["out"].startswith("~")
+
+
+def test_a_word_taken_by_a_path_slot_is_not_also_the_string_value(tmp_path):
+    """#185：「在 Downloads 裡開一個 notes 資料夾」→ parent=~/Downloads、name=notes（之前兩個英文詞 → name 沒填、改問）。"""
+    from pod_assistant.slots import from_sentence
+    (tmp_path / "Downloads").mkdir()
+    slots = {"name": StringSlot(type="string", pattern="[^/\\s]+"), "parent": PathSlot(type="path", default="~")}
+    got = from_sentence(slots, "在 Downloads 裡開一個 notes 資料夾", {"window.cwd": str(tmp_path)})
+    assert got == {"parent": str(tmp_path / "Downloads"), "name": "notes"}

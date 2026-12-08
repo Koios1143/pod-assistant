@@ -153,3 +153,9 @@
 {"id": "d353", "query": "怎麼讓某個程式開機自動啟動", "intent": "howto", "expect": "desktop/autostart-app", "note": "#184 之前被 pod/autostart 接走，回答 Pod 自己"}
 {"id": "d354", "query": "我的環境變數 PATH 有哪些", "intent": "fact", "expect": "system/path-env", "note": "#184 之前 tldr 提案 `echo PATH`（少了 $）"}
 {"id": "d355", "query": "怎麼改開機的 grub 選單等待時間", "intent": "howto", "expect": "none", "note": "#184 正常：讀到 GRUB_TIMEOUT=10，sudo 只顯示"}
+{"id": "d356", "query": "幫我建立一個叫 test 的資料夾", "intent": "do", "expect": "files/make-dir", "note": "#185 之前模型在沙箱試跑 mkdir 失敗，說「系統目前處於只讀狀態」"}
+{"id": "d357", "query": "在 Downloads 裡開一個 notes 資料夾", "intent": "do", "expect": "files/make-dir", "note": "#185"}
+{"id": "d358", "query": "開啟夜間模式", "intent": "do", "expect": "display/night-light", "note": "#185 之前建議用 hyprpaper 換深色桌布；沒裝 hyprsunset 時說要先安裝"}
+{"id": "d359", "query": "勿擾模式打開", "intent": "do", "expect": "none", "note": "#185：沒有通知 daemon 在跑（swaync、dunst 有裝），模型說找不到設定"}
+{"id": "d360", "query": "幫我把下載資料夾裡的 pdf 搬到文件", "intent": "do", "expect": "none", "note": "#185：tldr mv 反問「要填什麼？（範例是 path/to/source）」"}
+{"id": "d361", "query": "把 Downloads 裡超過 30 天的檔案列出來", "intent": "fact", "expect": "none", "note": "#185：recent-downloads 忽略了「超過 30 天」"}
