@@ -148,6 +148,15 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #252 「最近裝的哪些是 AUR 的」只列 AUR（pacman-recent 的 source）
+
+- 情境（#251 看到；dry-run 測試 daemon，18:41–18:45）：最近裝的東西有哪些是 AUR 的。
+- 問題：列了最近所有的安裝（官方的 herdr 在第一個），沒有篩。
+- 做了什麼：pacman-recent 改成 argv＋可選的 enum slot `source`（AUR，從句子抽）；有的話只留 `pacman -Qqm`（官方套件庫以外、現在還裝著的）裡的套件，
+  標題改成「最近新安裝的 AUR／官方套件庫以外的套件」。這台：zig0.16、t3code-bin、ffmpeg8.1、cloudflare-warp-bin、wl-screenrec…
+- 驗證：pytest 1605 passed；eval route --judge 總代價 7；scratch ux 0（新增 f252-1）。
+- 下一步：「zsh 跟 bash 差在哪」比較類問題不該被 shell-info 接走。
+
 ### 2026-12-08 #251 Hyprland 設定有沒有錯（desktop/hyprland-config-errors）
 
 - 情境（dry-run 測試 daemon，18:37–18:45，寫進 routing.jsonl）：這個月用多少流量、聲音輸出換到耳機、最近裝的哪些是 AUR、hyprland 設定檔有沒有錯、可以刪什麼騰空間、zsh 跟 bash 差在哪。

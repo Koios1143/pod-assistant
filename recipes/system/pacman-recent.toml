@@ -15,6 +15,7 @@ examples = [
   "我前幾天裝了什麼軟體",
   "列出最近安裝的程式",
   "上次裝的套件是哪個",
+  "最近裝的東西有哪些是 AUR 的",
   "recently installed packages",
 ]
 keywords = ["最近", "安裝", "套件", "pacman", "軟體"]
@@ -23,14 +24,26 @@ negative = [
   "更新所有套件",
 ]
 
+# 2026-12-08 #252：「最近裝的東西有哪些是 AUR 的」列了全部最近的安裝。說了 AUR 就只列官方套件庫以外的（pacman -Qqm）
+[slots.source]
+type    = "enum"
+choices = ["AUR"]
+
 # /var/log/pacman.log 一般使用者讀得到；「installed」是新安裝，「upgraded」是更新，這裡只列新安裝的，最新的在前。
 [run]
-shell = '''
+argv = ["sh", "-c", """
 log=/var/log/pacman.log
 [ -r "$log" ] || { echo '讀不到 /var/log/pacman.log。'; exit 0; }
-out=$(grep -E '\[ALPM\] installed ' "$log" | tail -15 | tac | sed -E 's/^\[([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}:[0-9]{2})[^]]*\] \[ALPM\] installed ([^ ]+) \(([^)]*)\)/\2\/\3 \4  \5（\6）/')
-[ -n "$out" ] && { echo '最近新安裝的套件（新的在前）：'; printf '%s\n' "$out"; } || echo 'pacman 的紀錄裡沒有安裝過的套件。'
-'''
+lines=$(grep -E '\\[ALPM\\] installed ' "$log" | tac)
+what=套件
+if [ "$1" = source=AUR ]; then
+  foreign=$(pacman -Qqm 2>/dev/null)
+  lines=$(printf '%s\\n' "$lines" | awk -v list="$foreign" 'BEGIN {n=split(list, a, "\\n"); for (i=1;i<=n;i++) f[a[i]]=1} {p=$4; if (p in f && !(p in seen)) {seen[p]=1; print}}')
+  what='AUR／官方套件庫以外的套件'
+fi
+out=$(printf '%s\\n' "$lines" | grep . | head -15 | sed -E 's/^\\[([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}:[0-9]{2})[^]]*\\] \\[ALPM\\] installed ([^ ]+) \\(([^)]*)\\)/\\2\\/\\3 \\4  \\5（\\6）/')
+[ -n "$out" ] && { echo "最近新安裝的$what（新的在前）："; printf '%s\\n' "$out"; } || echo "pacman 的紀錄裡沒有安裝過的$what。"
+""", "sh", { if = "source", argv = ["source={source}"] }]
 
 [risk]
 level = "read"
