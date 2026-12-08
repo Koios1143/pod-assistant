@@ -32,7 +32,7 @@ from .contextroute import drop_mismatched
 from .actions import ASKS_HOW, DEFAULT_RISK, Gate, display, explain_lines, gate
 from .executor import COLLECT_TIMEOUT, DEFAULT_TIMEOUT, OUTPUT_LIMIT, Argv, Command, Executor, ProcessExecutor, Result, Shell
 from .playbook import case_holds, trim
-from .protocol import Choose, ImageFigure, WeatherFigure, Indicator, Option, Panel, PanelCancel, PanelSubmit, Query, Say, Segment, ServerMessage, State
+from .protocol import Choose, ImageFigure, VisualFigure, WeatherFigure, Indicator, Option, Panel, PanelCancel, PanelSubmit, Query, Say, Segment, ServerMessage, State
 from .recipe import (
     RECIPE_ADAPTER,
     After,
@@ -962,7 +962,10 @@ class RouterBrain:
         # 模型常在 say 裡重複指令；指令由下面的提案或警告顯示一次就好。模型寫的段落標上 source（閒聊不標，§4.5）
         said = [s for s in advice.say if advice.command is None or advice.command not in s.text]
         for i, fig in enumerate(advice.figures):
-            if isinstance(fig, WeatherFigure):
+            if isinstance(fig, VisualFigure):
+                # 模型自己決定附的資訊卡（#327）
+                reply.panels.append(Panel(id=f"{turn}-visual{i}", kind="visual", title=fig.block.title, content=fig.model_dump_json(by_alias=True)))
+            elif isinstance(fig, WeatherFigure):
                 reply.panels.append(Panel(id=f"{turn}-weather{i}", kind="weather", title=f"{fig.place}　天氣", content=fig.model_dump_json()))
             elif isinstance(fig, ImageFigure):
                 reply.panels.append(Panel(id=f"{turn}-{fig.kind}{i}", kind=fig.kind, title=fig.caption, content=fig.model_dump_json()))

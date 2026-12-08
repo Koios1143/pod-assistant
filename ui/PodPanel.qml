@@ -24,6 +24,8 @@ PanelWindow {
     property bool followEnd: true        // keep the last line in view as body grows
     property var chart: null             // protocol.Chart: drawn by PodChart instead of the text
     property var image: null             // protocol.ImageFigure: a local picture, its caption and where it came from
+    property var visual: null            // protocol.VisualFigure: a card the model chose (PodVisual, #327)
+    readonly property real visualHeight: visual ? visualView.contentHeight : 0
     property var weather: null           // protocol.WeatherFigure: drawn by PodWeather (icons, now and three days)
     readonly property bool video: image !== null && image.kind === "video"   // an explain-clips animation: muted, looping
     property bool takesKeys: true
@@ -220,6 +222,13 @@ PanelWindow {
             anchors { top: bar.bottom; left: parent.left; right: parent.right; bottom: parent.bottom; margins: 18; topMargin: 14 }
         }
 
+        PodVisual {
+            id: visualView
+            visible: root.visual !== null
+            visual: root.visual
+            anchors { top: bar.bottom; left: parent.left; right: parent.right; bottom: parent.bottom; margins: 18; topMargin: 14 }
+        }
+
         PodWeather {
             visible: root.weather !== null
             weather: root.weather
@@ -228,7 +237,7 @@ PanelWindow {
 
         Flickable {
             id: flick
-            visible: root.chart === null && root.image === null && root.weather === null
+            visible: root.chart === null && root.image === null && root.weather === null && root.visual === null
             anchors { top: bar.bottom; left: parent.left; right: parent.right; bottom: footer.top; margins: 16 }
             contentWidth: width; contentHeight: root.editable ? editor.contentHeight + 8 : text.contentHeight
             clip: true

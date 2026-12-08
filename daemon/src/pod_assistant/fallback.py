@@ -29,7 +29,7 @@ from .conversation import Exchange, estimate_tokens, history_messages, user_cont
 from .enrich import taiwan_text
 from .executor import Argv, Command, Shell
 from .judge import JudgeError, Transport, context_lines, http_transport
-from .protocol import Segment
+from .protocol import Segment, VisualFigure
 from .recipe import RecipeBase
 
 log = logging.getLogger("pod.fallback")
@@ -168,6 +168,30 @@ def response_schema() -> dict[str, Any]:
         return {"type": "object", "properties": props, "required": required, "additionalProperties": False}
 
     return {"anyOf": [branch("chat"), branch("answer", explain=explain), branch("propose", command=command, explain=explain)]}
+
+
+def _obj(**props: dict[str, Any]) -> dict[str, Any]:
+    return {"type": "object", "properties": props, "required": list(props), "additionalProperties": False}
+
+
+_S = {"type": "string", "minLength": 1, "maxLength": 40}
+_L = {"type": "string", "minLength": 1, "maxLength": 90}
+
+
+def _arr(item: dict[str, Any], lo: int, hi: int) -> dict[str, Any]:
+    return {"type": "array", "items": item, "minItems": lo, "maxItems": hi}
+
+
+# 資訊卡（protocol.VisualFigure，#327）：回答之外另一次呼叫，和最後的回答同時送出（agent.py），只問「這題附一張卡會不會更好懂、要的話放什麼」。
+# 放進回答的格式時，回答加卡片超過 max_tokens 600，調高又吃掉工具輪的預算。約束解碼保證形狀，跨欄位的檢查（actors、parent）在 protocol 的驗證
+VISUAL_SCHEMA: dict[str, Any] = {"anyOf": [
+    _obj(type={"const": "steps"}, title=_S, items=_arr(_obj(label=_S, detail={"type": "string", "maxLength": 90}), 2, 8)),
+    _obj(type={"const": "sequence"}, title=_S, actors=_arr(_S, 2, 4), messages=_arr(_obj(**{"from": _S, "to": _S, "label": _S}), 1, 10)),
+    _obj(type={"const": "compare"}, title=_S, columns=_arr(_obj(name=_S, points=_arr(_L, 1, 6)), 2, 3)),
+    _obj(type={"const": "table"}, title=_S, header=_arr(_S, 2, 5), rows=_arr(_arr({"type": "string", "maxLength": 60}, 2, 5), 1, 12)),
+    _obj(type={"const": "timeline"}, title=_S, events=_arr(_obj(when=_S, what=_L), 2, 8)),
+    _obj(type={"const": "tree"}, title=_S, nodes=_arr(_obj(id=_S, label=_S, parent={"type": "string", "maxLength": 40}), 2, 15)),
+]}
 
 
 def _reference_block(n: int, r: RecipeBase) -> str:
@@ -472,7 +496,60 @@ def parse_reply(content: str) -> Advice:
     if kind == "propose" and not (isinstance(command, str) and command.strip()):
         raise FallbackError(f"propose 沒有 command：{content[:120]!r}")
     explain = _text(data.get("explain"), EXPLAIN_CHARS) if kind != "chat" else None
-    return without_needless_sudo(tidy_tags(facts_as_reports(without_chat_clock(without_chat_claims(without_trailing_offer(Advice(kind, tuple(say), command.strip()[:COMMAND_CHARS] if command else None, explain)))))))
+    return without_needless_sudo(tidy_tags(facts_as_reports(without_chat_clock(without_chat_claims(without_trailing_offer(
+        Advice(kind, tuple(say), command.strip()[:COMMAND_CHARS] if command else None, explain)))))))
+
+
+CARD_TOKENS = 700
+CARD_ASK = """\
+上面是使用者的問題和查到的資料。Pod 會用文字回答；另外可以在對話框旁邊放一張資訊卡，由 Pod 排版。
+卡片能讓使用者更快看懂時，輸出 card；文字一兩句就說得清楚、閒聊、要執行指令、只是查這台電腦的狀態時，card 是 null。
+card 的 type 選最合適的一種：
+- steps：依序的步驟或流程
+- sequence：兩到四方之間依序傳的訊息（網路協定的交握、DNS 查詢、登入流程），actors 是參與的幾方，messages 依時間順序
+- compare：兩三樣東西的差別，每欄列幾個重點
+- table：多筆資料、多個欄位
+- timeline：依時間發生的事
+- tree：階層或樹狀結構（根的 parent 是空字串）
+卡片只放正確、和資料一致的內容；字要短：標籤幾個字，說明一句。只輸出 JSON。"""
+
+
+def card_schema() -> dict[str, Any]:
+    return {"type": "object", "properties": {"card": {"anyOf": [{"type": "null"}, VISUAL_SCHEMA]}}, "required": ["card"], "additionalProperties": False}
+
+
+def card_body(body: dict[str, Any], messages: list[dict[str, Any]]) -> dict[str, Any]:
+    """最後回答的請求換成問資訊卡的：同樣的對話與查到的資料，換最後一句的指示、輸出格式與長度。"""
+    return {**body, "messages": [*messages, {"role": "user", "content": CARD_ASK}], "max_tokens": CARD_TOKENS, "temperature": 0.2,
+            "response_format": {"type": "json_schema", "json_schema": {"name": "card", "schema": card_schema()}}}
+
+
+def parse_card(content: str) -> "VisualFigure | None":
+    try:
+        data = json.loads(content)
+    except ValueError:
+        return None
+    return parse_visual(data.get("card")) if isinstance(data, dict) else None
+
+
+def parse_visual(raw: Any) -> "VisualFigure | None":
+    """模型附的資訊卡；不合格（actors 對不上、樹有兩個根）就丟掉，回答照用。字轉成台灣用語。"""
+    if not isinstance(raw, dict):
+        return None
+    try:
+        return VisualFigure.model_validate({"block": _taiwan_json(raw)})
+    except (ValueError, TypeError):
+        return None
+
+
+def _taiwan_json(value: Any) -> Any:
+    if isinstance(value, str):
+        return taiwan_text(value)
+    if isinstance(value, list):
+        return [_taiwan_json(v) for v in value]
+    if isinstance(value, dict):
+        return {k: v if k == "type" else _taiwan_json(v) for k, v in value.items()}
+    return value
 
 
 class Model(Protocol):
