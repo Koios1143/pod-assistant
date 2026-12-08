@@ -123,6 +123,8 @@ def taiwan_text(text: str) -> str:
         text = text.replace(word, taiwan)
     # 「扩展」當動詞時 s2twp 也換成「擴充套件」（#174 列了幾種，#199 又看到「擴充套件為更廣泛的…」）：後面接的是動詞的補語就換回「擴充」
     text = re.sub(r"擴充套件(?=[為成到至了著過]|可|性|開|出)", "擴充", text)
+    # 「卸载」s2twp 一律換成「解除安裝」（uninstall）；卸下模型、模組、驅動，或「自動卸載」是 unload（#209：「閒置 10 分鐘後會自動解除安裝」）
+    text = re.sub(r"解除安裝(?=\s*[^，。；\s]{0,3}(?:模型|模組|驅動|GPU|獨顯|顯示卡|記憶體))|(?<=自動)解除安裝|(?<=被)解除安裝(?=[，。；]|$)", "卸載", text)
     for i, word in enumerate(_KEEP):
         text = text.replace(chr(0xE000 + i), word)
     return text
