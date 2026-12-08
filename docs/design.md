@@ -539,6 +539,10 @@ active 或 away 時按 **Ctrl+L**（或 `qs -p ui ipc call pod log`）開關一�
   放在 `$XDG_RUNTIME_DIR/pod-assistant/math`，在 `Segment.math` 標出「原文 → 圖檔」。畫不出來的（`\begin{…}` 環境等）照原文顯示。
 - UI：對話框與對話紀錄把原文換成圖片；行內的和文字同一行，`$$` 的單獨一行。打字機效果打到式子結尾才換成圖片，之前照原文一個字一個字出來。
 - matplotlib 加在 daemon 的 uv 專案裡（不是系統套件）。
+- 和內文融在一起（#296，使用者：「在字體上很不協調，在一群文字當中看起來很突兀」）：同色（Theme.ink）、同字級（20 px，單獨一行 22 px）、
+  同一個字型家族（直立字與 \text 用 IBM Plex Sans TC，變數用 IBM Plex Sans 斜體——使用者同意下載字型，裝在 ~/.local/share/fonts/ibm-plex-sans，
+  沒有時退回直立的 Plex Sans TC）；基線：Qt 的 vertical-align: middle 把圖片中心對到基線上方約 0.35 個字高（量的），
+  所以在圖片上或下補透明的列，讓公式的基線剛好落在文字的基線上。
 
 ### 不用簡體字（2026-12-08 #286）
 
