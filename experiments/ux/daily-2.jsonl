@@ -196,3 +196,4 @@
 {"id": "d396", "query": "Pod 是誰做的", "intent": "fact", "expect": "none", "note": "#208 之前答成遊戲角色"}
 {"id": "d397", "query": "Pod 的外觀可以換嗎", "intent": "fact", "expect": "none", "note": "#208 之前反問要哪一種"}
 {"id": "d398", "query": "Pod 吃多少記憶體", "intent": "fact", "expect": "pod/resources", "note": "#210 之前答成整台電腦的記憶體"}
+{"id": "d399", "query": "nvidia 最新的顯卡是哪張", "intent": "realtime", "expect": "none", "note": "#211：搜尋結果寫 RTX 50、RTX 40，模型答 RTX 40 最新；之後 3/3 RTX 50（2/3 多說「預計 2026 年後半推出」）"}
