@@ -1,0 +1,38 @@
+schema  = 1
+id      = "audio/unmute"
+kind    = "command"
+title   = "取消靜音"
+summary = "喇叭取消靜音（明確設定，不是切換：已經是這個狀態時不會反過來）"
+tags    = ["audio", "mute"]
+trust   = "curated"
+
+[source]
+type = "manual"
+
+[match]
+examples = ["取消靜音", "解除靜音", "把聲音打開", "恢復聲音"]
+keywords = ["取消靜音"]
+negative = ["靜音", "麥克風取消靜音", "音量調大"]
+
+[requires]
+cmd = ["wpctl"]
+pkg = ["wireplumber"]
+
+# 2026-12-08 #138：「幫我把音量靜音」「取消靜音」都接到 hyprland 的靜音鍵（切換）：已經靜音時說「靜音」反而會打開聲音
+[run]
+argv = ["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "0"]
+
+[risk]
+level   = "write"
+confirm = "never"   # 和按靜音鍵一樣
+
+[after]
+say = [{ tag = "report", text = "取消靜音了。" }]
+
+[explain]
+concept = """
+靜音鍵是「切換」：按一下靜音、再按一下恢復；Pod 用 wpctl set-mute 直接設成 0（1 是靜音、0 是取消），已經是這個狀態也不會反過來。"""
+alternatives = [
+  { tool = "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle", when = "想要和靜音鍵一樣切換" },
+]
+see_also = ["archwiki:WirePlumber"]

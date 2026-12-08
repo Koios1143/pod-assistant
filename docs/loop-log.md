@@ -138,6 +138,19 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #138 靜音是切換、wifi 開關（feat/mute-explicit；wifi 放棄）
+
+**情境**（dry-run 10:11–10:20）：靜音、取消靜音、下一首、在播什麼、把 wifi 關掉、藍牙關掉、隱藏檔幾個、找檔名有 report 的檔案。
+「幫我把音量靜音」「取消靜音」都接到 hyprland 的靜音鍵（切換）：已經靜音時說「靜音」反而會打開聲音，兩句的回報都是「已靜音或取消靜音」。
+「把 wifi 關掉」交給模型，提 `sudo rfkill block wifi`、說要 root（`nmcli radio wifi off` 不用）。
+**做了什麼**：curated `audio/mute`、`audio/unmute`（`wpctl set-mute @DEFAULT_AUDIO_SINK@ 1／0`，明確設定、不切換；write、confirm never），
+規則層加兩條（「靜音」「把聲音關掉」「取消靜音」「把聲音打開」；麥克風、問句、「靜音鍵在哪」不算），測試。
+**wifi 開關（放棄）**：network/wifi-on、wifi-off（nmcli radio）本身路由正確（「把 wifi 關掉」「wifi 打開」「關閉無線網路」都 Direct 正確），
+但 r059「wifi」被搶：7 → 12（Direct wifi-off）、拿掉 wifi 關鍵字 12、例句也拿掉 wifi 11（r059 變 NoMatch）。和 #29、#135 一樣，wifi 附近的語料不能再加，
+要先處理門檻與判斷的不穩定。檔案刪掉，沒有合併。
+**驗證**：pytest 1485；`index build` 後 eval 7、情境回歸 0；dry-run 靜音／取消靜音直接做，「麥克風是不是靜音」「把麥克風靜音」照舊。
+**看到但沒做**：「耳機接上去沒聲音」（r022 預期 audio-output-diagnose，沒寫）交給模型 8 秒，只叫使用者自己跑 wpctl。
+
 ### 2026-12-08 #137 小費與打折（feat/calc-percent）
 
 **情境**：#136 的「幫我算 15% 的小費，帳單 820 元」交給模型 6.9 秒，還提了一條 `echo '820 * 0.15' | bc` 要使用者確認。
