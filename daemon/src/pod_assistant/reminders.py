@@ -171,6 +171,15 @@ def wants_list(text: str) -> bool:
     return LIST_Q.fullmatch(text.strip()) is not None
 
 
+# 「我今天要做什麼」（#238：模型列出今天改過的檔案、說沒有在播音樂）：Pod 沒有行事曆或待辦清單，照實說，再列 Pod 的提醒
+AGENDA_Q = re.compile(r"(?:我)?(?:今天|明天|等一下|待會)?(?:要做什麼|要幹嘛|有什麼(?:事|行程|安排|計畫)|的行程|的待辦|的計畫)[？?]?|(?:我的)?(?:行程|行事曆|待辦(?:事項|清單)?)(?:是什麼|有哪些)?[？?]?")
+AGENDA_NOTE = "Pod 沒有接你的行事曆或待辦清單，只看得到 Pod 自己設定的提醒。要記事情可以說「下午三點提醒我交報告」。"
+
+
+def wants_agenda(text: str) -> bool:
+    return AGENDA_Q.fullmatch(text.strip()) is not None
+
+
 def cancel_target(text: str) -> str | None:
     """取消提醒的要求 → 要取消哪個（"" 表示沒指定、"*" 表示全部）；不是取消提醒就 None。"""
     t = text.strip()

@@ -685,6 +685,9 @@ class RouterBrain:
         elif reminders.howto(q.text):
             reply.add("report", reminders.USAGE)  # 規則層：提醒怎麼用（#67；原本模型講不相干的通知服務）
             nxt, kind = Idle(), "answer"
+        elif reminders.wants_agenda(q.text):
+            reply.add("report", reminders.AGENDA_NOTE)
+            nxt, kind = await self._reminders(turn, reply, None, q)
         elif reminders.wants_list(q.text) or (target := reminders.cancel_target(q.text)) is not None:
             nxt, kind = await self._reminders(turn, reply, None if reminders.wants_list(q.text) else target, q)
         elif self.private is not None and (handled := self._manage_learned(q.text, reply)) is not None:

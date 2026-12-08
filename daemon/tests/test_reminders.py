@@ -155,3 +155,9 @@ async def test_the_reminder_proposal_is_plain_and_the_command_is_in_the_explanat
     msgs = await h.choose(say.turn, "explain")
     shown = " ".join([t for m in msgs if hasattr(m, "segments") for t in texts(m)] + [m.content for m in msgs if hasattr(m, "content")])
     assert "完整指令：systemd-run --user" in shown
+
+
+def test_asking_for_the_days_plan_is_an_agenda_question():
+    from pod_assistant import reminders as r
+    assert r.wants_agenda("我今天要做什麼") and r.wants_agenda("我的行事曆") and r.wants_agenda("今天有什麼行程")
+    assert not r.wants_agenda("提醒我等一下要做什麼") and not r.wants_agenda("我今天要做什麼報告")
