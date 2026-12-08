@@ -788,3 +788,11 @@ def test_a_dangling_but_is_dropped_with_the_clause_before_it():
     # #200：「Pod 沒有情緒資料，但可以提供一個建議」拿掉前半句後剩「但可以提供…」
     say = (fb.Segment(tag="report", text="Pod 沒有查到當前的情緒資料，但可以提供一個簡單的建議：寫下來。"),)
     assert [s.text for s in fb.without_chat_clock(fb.Advice(kind="chat", say=say)).say] == ["可以提供一個簡單的建議：寫下來。"]
+
+
+def test_questions_about_pod_carry_the_facts():
+    """2026-12-08 #208：「Pod 會用到 GPU 嗎」答「全部在 CPU」、「Pod 是誰做的」答成遊戲角色。"""
+    msgs = fb.messages(fb.INSTRUCT, "Pod 會用到 GPU 嗎", {}, [])
+    assert "RTX 4060" in msgs[-1]["content"]
+    assert "RTX 4060" not in fb.messages(fb.INSTRUCT, "電池還剩多少", {}, [])[-1]["content"]
+    assert fb.asks_about_pod("你是誰") and not fb.asks_about_pod("nvidia 最新的顯卡是哪張")

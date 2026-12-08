@@ -192,3 +192,6 @@
 {"id": "d392", "query": "Pod 的設定檔在哪", "intent": "fact", "expect": "pod/config", "note": "#207 之前「pod 沒有裝」"}
 {"id": "d393", "query": "怎麼教 Pod 新的指令", "intent": "howto", "expect": "pod/learn-howto", "note": "#207 之前說沒有學習機制"}
 {"id": "d394", "query": "Pod 會不會把資料傳到網路上", "intent": "fact", "expect": "pod/privacy", "note": "#207 之前說全部在本機（網路搜尋會送查詢）"}
+{"id": "d395", "query": "Pod 會用到 GPU 嗎", "intent": "fact", "expect": "none", "note": "#208 之前「全部在 CPU」（查了 wiki 與網路）；之後照 POD_FACTS"}
+{"id": "d396", "query": "Pod 是誰做的", "intent": "fact", "expect": "none", "note": "#208 之前答成遊戲角色"}
+{"id": "d397", "query": "Pod 的外觀可以換嗎", "intent": "fact", "expect": "none", "note": "#208 之前反問要哪一種"}
