@@ -42,7 +42,7 @@
 15. ✋ r003（追問）、r040（soffice 是否收進標記二）→ 動到 eval 標記
 18. ✋ （#149）這台繁體中文的預設無襯線字型是 Symbols Nerd Font（不是中文字型），襯線、等寬是 Noto CJK 的 KR 版（部分漢字是韓國字形）。
     要不要在 ~/.config/fontconfig/fonts.conf 把 sans-serif／serif／monospace 的繁中優先改成 Noto Sans／Serif／Sans Mono CJK TC？（repo 外的設定，Pod 不改）
-17. ✋ （#146）r006「csie 的網路一直斷」的 FTS 分數 28.58，只比 `fused_t_min` 28.5 高 0.08：加任何 recipe（BM25 的文件數變了）它就掉到門檻下、階段一 NoMatch——
+17. ~~✋~~ （#204 已處理：使用者授權門檻可自行調整，fused_t_min 改 27）（#146）r006「csie 的網路一直斷」的 FTS 分數 28.58，只比 `fused_t_min` 28.5 高 0.08：加任何 recipe（BM25 的文件數變了）它就掉到門檻下、階段一 NoMatch——
     #135、#145 的 network-speed-diagnose、可能還有 #29、#138 都是這樣失敗的。#32 量過 `fused_t_min` 27–30 代價都是 7（25 以下 10），
     建議改成 27：代價不變、r006 多 1.5 分的餘裕，network-speed-diagnose（r007）就能加進來。門檻是使用者確認過的（P8），所以等使用者決定。
 16. ✋ （#121）這台關了螢幕之後按鍵不會亮回來（`misc.key_press_enables_dpms`、`mouse_move_enables_dpms` 都是 false、沒有 hypridle）。
@@ -147,6 +147,13 @@ answer 不會這樣（原理只在 ▸ 解說）。
 
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
+
+### 2026-12-08 #204 fused_t_min 28.5 → 27（feat/fused-t-min-27）
+
+- 使用者 2026-12-08：「門檻你可以自行調整驗證沒問題的」（✋ 17）。r006「csie 的網路一直斷」的 FTS 一直貼著 28.5（#146 28.58、#203 27.9 → 28.7），每加一份帶「網路」的 recipe 就掉到 NoMatch。
+- 做了什麼：`router.Thresholds.fused_t_min` 27.0。
+- 驗證：pytest 1565 過；eval 代價 7（沒有任何句子變差；階段一多了幾句 Clarify 交給判斷，判斷都選對）；ux 回歸 0（123 句）。
+  副作用：兩路都弱的句子多一些進 Clarify，多一次判斷（warm 約 0.3 秒）。
 
 ### 2026-12-08 #203 Wi-Fi 已連上卻常斷（feat/wifi-drops）
 
