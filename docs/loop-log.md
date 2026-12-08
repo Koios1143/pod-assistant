@@ -148,6 +148,16 @@ answer 不會這樣（原理只在 ▸ 解說）。
 使用者的新指示：每一輪假想使用情境，挑整體 UX 的刺（模型的回覆、呈現方式、畫面排版），不用等使用者意見，
 只要不破壞支柱、遵守資源與桌面安全的限制。每輪的情境句子放 `experiments/ux/*.jsonl`（不是評估基準）。
 
+### 2026-12-08 #216 「下載資料夾」「文件資料夾」聽得懂（feat/xdg-folder-names）
+
+- 情境（dry-run 測試 daemon，16:05–16:20，寫進 routing.jsonl）：藍牙耳機連不上、壓縮成 zip、下載資料夾佔多少空間、我的 IP、開 python 虛擬環境、今天的新聞、上次開機。
+- 問題：「下載資料夾佔多少空間」「文件資料夾多大」都列出整個家目錄——disk-usage-top 沒有資料夾 slot，slot 也只認英文的 Downloads。其他句子的表現正常。
+- 做了什麼：`slots.xdg_dir`／`named_dirs`：中文的使用者資料夾名稱（下載、文件、圖片／照片、音樂、影片、桌面、範本）＋「資料夾／目錄」
+  依 `~/.config/user-dirs.dirs` 對到實際路徑，句子、回答（「下載」）、could_be_answer 都認得；單獨的「下載」「桌面」不算（動詞、工作區）。
+  disk-usage-top 多了 `dir`（預設 ~），連檔案一起排（du -a），長檔名截斷。
+- 驗證：pytest 1583 passed；eval route --judge 總代價 7；scratch ux 0（新增 f216-1、f216-2）。
+- 下一步：「怎麼把這個資料夾壓縮成 zip」沒有情境時只能問（UI 送 context 仍是候選 3）。
+
 ### 2026-12-08 #215 這台的數字要有出處（feat/ground-numbers）
 
 - 情境（dry-run 測試 daemon，16:00 前後，寫進 routing.jsonl）：「幫我做個健康檢查」「這台的狀態摘要一下」「獨顯現在幾度」「電腦現在忙不忙」。

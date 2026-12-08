@@ -14,3 +14,10 @@
 {"id": "f101a", "query": "怎麼把資料夾同步到隨身碟", "intent": "howto", "expect": "none", "note": "#101 前：rsync /path/to/資料夾/ 的提案可以「執行…」（5 項警告）；現在只能複製並說明要換掉佔位"}
 {"id": "f112a", "query": "下載資料夾有幾個檔案", "intent": "fact", "expect": "recent-downloads", "note": "#112 前：判斷填 kind=pdf（句子沒說）→ 因為值來自模型多問一次確認、提案貼出整段 shell；現在直接列＋「共 78 個檔案」"}
 {"id": "f112b", "query": "找出家目錄裡大於 1G 的檔案", "intent": "fact", "expect": "files/big-files", "note": "#112 走 tldr 的 du 範例、問 path/to/directory；#113 big-files"}
+{"query": "藍牙耳機連不上"}
+{"query": "怎麼把這個資料夾壓縮成 zip"}
+{"query": "下載資料夾佔多少空間"}
+{"query": "文件資料夾多大"}
+{"query": "幫我開一個 python 的虛擬環境"}
+{"query": "今天有什麼新聞"}
+{"query": "上次開機是什麼時候"}
