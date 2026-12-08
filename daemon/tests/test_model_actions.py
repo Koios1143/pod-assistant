@@ -124,7 +124,7 @@ async def test_what_the_daemon_cannot_run_is_copy_only(tmp_path, command):
     ex = FakeExecutor()
     h = harness(tmp_path, FakeServer(propose(command)), ex)
     say = say_of(await h.query("做這件事"))
-    assert option_ids(say) == ["copy", "ok"]
+    assert option_ids(say) == ["ok", "copy"]
     for option in ("run", "confirm"):
         assert await h.choose(say.turn, option) == [State(pod="idle")]
     assert ex.calls == [] and h.actions() == []

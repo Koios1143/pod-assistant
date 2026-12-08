@@ -264,13 +264,14 @@ def options_for(pending: Pending) -> list[Option]:
                 opts.append(Option(id="explain", label="解說"))
             return opts + [Option(id="cancel", label="取消")]
         case AnswerNote():
-            return [Option(id="explain", label="解說"), Option(id="ok", label="了解")]
+            # 了解在前（2026-12-08 使用者：大多時候是了解，預設焦點應該在它；UI 停在第一個選項）
+            return [Option(id="ok", label="了解"), Option(id="explain", label="解說")]
         case ModelProposal(cmd=cmd, warnings=warnings, explained=explained):
             run = Option(id="run", label="執行…" if warnings else "執行")
             return [run, COPY, *_explain_option(cmd, explained), Option(id="cancel", label="取消")]
         case ModelCopyOnly(cmd=cmd, explained=explained):
             copy = [COPY] if fb.copyable(cmd.text) else []
-            return [*copy, *_explain_option(cmd, explained), Option(id="ok", label="了解")]
+            return [Option(id="ok", label="了解"), *copy, *_explain_option(cmd, explained)]
         case ConfirmWithWarnings():
             # 取消在前：UI 每次都停在第一個選項，多按一下 Enter 只會取消
             return [Option(id="cancel", label="取消"), Option(id="confirm", label="確定執行")]
@@ -278,7 +279,9 @@ def options_for(pending: Pending) -> list[Option]:
             return [Option(id="ok", label="了解"), BUNKER]
         case BunkerOffer(inner=inner):
             opts = options_for(inner)
-            return [*opts[:-1], BUNKER, opts[-1]]  # 最後一個是取消／了解，留在最後
+            if opts[-1].id == "cancel":
+                return [*opts[:-1], BUNKER, opts[-1]]  # 取消留在最後
+            return [*opts, BUNKER]
         case BunkerDraft():
             return [Option(id="cancel", label="取消")]
         case LearnOffer():

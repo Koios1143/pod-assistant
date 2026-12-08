@@ -123,7 +123,7 @@ async def test_bunker_flow_previews_then_sends_only_on_submit(tmp_path, monkeypa
     monkeypatch.setattr(bunker, "local_redactor", lambda: R)
     h, posted = with_bunker(tmp_path, {"kind": "propose", "say": [{"tag": "report", "text": "列出權限。"}], "command": "ls -l"})
     first = say_of(await h.query("/home/koios/a 打不開"))
-    assert option_ids(first) == ["explain", "bunker", "ok"]
+    assert option_ids(first) == ["ok", "explain", "bunker"]
 
     drafted = await h.choose(first.turn, "bunker")
     [panel] = [m for m in drafted if isinstance(m, Panel)]

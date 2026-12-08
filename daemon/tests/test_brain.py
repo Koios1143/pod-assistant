@@ -308,7 +308,7 @@ async def test_answer_keeps_context_behind_explain(tmp_path):
     h = Harness(tmp_path, FakeExecutor(), DIRECT, texts=[NOTE])
     say = say_of(await h.query("交換"))
     assert texts(say) == ["report:交換視窗要按 Super + Ctrl + 方向鍵。"]
-    assert option_ids(say) == ["explain", "ok"]
+    assert option_ids(say) == ["ok", "explain"]
     assert texts(say_of(await h.choose(say.turn, "explain"))) == ["report:寫在 hyprland.lua 第 352 行。"]
 
     again = say_of(await h.query("交換"))
@@ -393,7 +393,7 @@ async def test_auto_read_shows_the_result_first_and_keeps_the_concept_behind_exp
     h = Harness(tmp_path, FakeExecutor({"prober": "awake\n"}), DIRECT)
     say = say_of(await h.query("探測"))
     assert texts(say) == ["report:awake"]
-    assert option_ids(say) == ["explain", "ok"]
+    assert option_ids(say) == ["ok", "explain"]
     explained = texts(say_of(await h.choose(say.turn, "explain")))
     assert explained == ["report:探測會讀取硬體狀態。", "report:參數：\n-q：安靜模式", "report:完整指令：prober -q"]
 

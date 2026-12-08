@@ -78,7 +78,7 @@ async def test_answer_says_it_came_from_the_model_and_labels_the_explanation(tmp
     say = say_of(await h.query("怎麼看 IP"))
     assert texts(say) == ["report:用 ip addr 看。"]
     assert [seg.source for seg in say.segments] == ["model"]  # UI 在前綴旁標「本地模型・未經確認」
-    assert option_ids(say) == ["explain", "ok"]
+    assert option_ids(say) == ["ok", "explain"]
     explained = say_of(await h.choose(say.turn, "explain"))
     assert texts(explained) == ["report:（以下由本地模型撰寫，未經確認）預設網路卡\n第二行"]
 
@@ -166,7 +166,7 @@ async def test_a_vet_crash_is_copy_only_and_the_turn_is_recorded(tmp_path, monke
     h = harness(tmp_path, FakeServer(propose("df -h")), ex)
     say = say_of(await h.query("磁碟空間"))
     assert texts(say)[-1] == "alert:檢查指令時出錯。Pod 沒辦法代為執行，可以複製到終端機自己執行。指令：df -h"
-    assert option_ids(say) == ["copy", "ok"] and ex.calls == []
+    assert option_ids(say) == ["ok", "copy"] and ex.calls == []
     assert h.routing()[0]["fallback"]["vet"] == {"gate": "error", "reason": "檢查指令時出錯"}
 
 
@@ -178,7 +178,7 @@ async def test_missing_program_is_copy_only(tmp_path):
     assert texts(say)[-1] == (
         "report:這個作法要用到 docker，目前在 PATH 上找不到，需要先安裝提供它的套件。Pod 沒辦法代為執行，可以複製到終端機自己執行。指令：docker run nginx"
     )
-    assert option_ids(say) == ["copy", "ok"] and ex.calls == []
+    assert option_ids(say) == ["ok", "copy"] and ex.calls == []
     assert h.routing()[0]["fallback"]["vet"] == {"gate": "missing", "reason": "這個作法要用到 docker，目前在 PATH 上找不到，需要先安裝提供它的套件"}
 
 
@@ -190,7 +190,7 @@ async def test_sudo_is_shown_in_full_and_never_executed(tmp_path):
     assert texts(say)[-1] == (
         "alert:這個指令需要 root 權限（要輸入密碼，Pod 沒有終端機可以輸入）。Pod 沒辦法代為執行，可以複製到終端機自己執行。指令：sudo pacman -Syu"
     )
-    assert option_ids(say) == ["copy", "ok"]
+    assert option_ids(say) == ["ok", "copy"]
     assert await h.choose(say.turn, "run") == [State(pod="idle")]
     assert ex.calls == [] and h.actions() == []
 
