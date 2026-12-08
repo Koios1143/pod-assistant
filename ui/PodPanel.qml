@@ -67,10 +67,13 @@ PanelWindow {
             width: parent.width; height: 38
             color: Theme.bg2
             Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.rail }
-            Text {
-                anchors { left: parent.left; leftMargin: 16; verticalCenter: parent.verticalCenter }
-                text: root.title; color: Theme.accent
-                font.family: Theme.face; font.pixelSize: 16
+            // Same header as the dialog box (#222): a thin accent line on top, a small square and the spaced title
+            Rectangle { width: parent.width; height: 2; color: Theme.accent; opacity: 0.7 }
+            Row {
+                anchors { left: parent.left; leftMargin: 18; verticalCenter: parent.verticalCenter }
+                spacing: 10
+                Rectangle { width: 10; height: 10; color: Theme.accent; anchors.verticalCenter: parent.verticalCenter }
+                Text { text: root.title; color: Theme.accent; font.family: Theme.face; font.pixelSize: 15; font.letterSpacing: 2 }
             }
             Text {
                 id: close

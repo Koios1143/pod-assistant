@@ -234,17 +234,28 @@ Scope {
     }
     readonly property string logText: {
         if (log.length === 0) return '<p><font color="' + Theme.muted + '">這次叫出 Pod 之後還沒有對話。</font></p>';
+        // Same language as the dialog box (#222, docs/ui-rubric.md): each turn starts with what the user said, set apart by a rule;
+        // Pod's segments sit under it, indented, with the prefix as a small spaced label like the box's header line.
+        const label = (t, c) => '<span style="font-size:13px; letter-spacing:3px; color:' + c + '">' + t + "</span>";
         const rows = [];
+        let first = true;
         for (const e of log) {
-            if (e.who === "user")
-                rows.push('<p style="margin-top:14px"><font color="' + Theme.muted + '">你：</font>' + esc(e.text) + "</p>");
-            else if (e.who === "choice")
-                rows.push('<p><font color="' + Theme.muted + '">▸ ' + esc(e.text) + "</font></p>");
-            else for (const g of e.segments)
-                rows.push('<p><font color="' + (g.tag === "alert" ? Theme.alert : Theme.accent) + '">' + (tagNames[g.tag] || g.tag) + "</font>"
-                    + ((sourceNames[g.source] || g.note) ? '<font color="' + Theme.muted + '">〔' + esc(sourceNames[g.source] || g.note) + "〕</font>" : "")
-                    + '<font color="' + (g.tag === "alert" ? Theme.alert : Theme.accent) + '">：</font>'
-                    + (/\n {2,}/.test(g.text) ? '<font face="' + Theme.mono + '">' + esc(g.text) + "</font>" : esc(g.text)) + "</p>");
+            if (e.who === "user") {
+                if (!first) rows.push('<hr style="background-color:' + Theme.rail + '; height:1px; border:none">');
+                rows.push('<p style="margin-top:6px; margin-bottom:8px">' + label("你", Theme.muted) + "&nbsp;&nbsp;"
+                    + '<span style="color:' + Theme.selInk + '; font-size:18px">' + esc(e.text) + "</span></p>");
+            } else if (e.who === "choice") {
+                rows.push('<p style="margin-left:18px; margin-bottom:6px">' + label("▸ " + esc(e.text), Theme.muted) + "</p>");
+            } else for (const g of e.segments) {
+                const c = g.tag === "alert" ? Theme.alert : Theme.accent;
+                const note = sourceNames[g.source] || g.note;
+                const table = /\n {2,}/.test(g.text);
+                const body = table ? '<span style="font-family:' + Theme.mono + '; font-size:15px">' + esc(g.text) + "</span>" : esc(g.text);
+                // The label stays on the text's line (one line per short segment); a note from the model goes after the text
+                rows.push('<p style="margin-left:18px; margin-bottom:6px">' + label(tagNames[g.tag] || g.tag, c) + "&nbsp;&nbsp;" + body
+                    + (note ? "&nbsp;&nbsp;" + label(esc(note), Theme.muted) : "") + "</p>");
+            }
+            first = false;
         }
         return rows.join("");
     }
